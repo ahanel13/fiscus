@@ -74,12 +74,18 @@ export function NotificationBell({
   onNavigate,
   className,
   iconClassName = 'size-5',
+  row,
 }: {
   householdId: string;
   /** Goes to an app path. */
   onNavigate: (to: string) => void;
   className?: string;
   iconClassName?: string;
+  /**
+   * As a row of the sidebar, the height of its links whether it's open or not, so nothing below
+   * moves when it opens: the icon, then "Notifications" and the count once it's open.
+   */
+  row?: { open: boolean };
 }) {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
@@ -109,25 +115,51 @@ export function NotificationBell({
     onError: (e) => toast((e as ApiError).title, { tone: 'error' }),
   });
 
+  const count = unread ? unreadLabel(unread) : null;
+  const trigger = row ? (
+    <button
+      type="button"
+      aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+      onClick={() => setOpen(true)}
+      className="relative flex h-8 w-full items-center gap-3 whitespace-nowrap rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+    >
+      <Bell aria-hidden className="size-4 shrink-0" />
+      {row.open ? <span>Notifications</span> : null}
+      {count ? (
+        <span
+          aria-hidden
+          className={clsx(
+            'min-w-4 rounded-full bg-accent px-1 text-center text-[10px] leading-4 font-semibold text-accent-fg',
+            row.open ? 'ml-auto' : 'absolute top-0 left-6',
+          )}
+        >
+          {count}
+        </span>
+      ) : null}
+    </button>
+  ) : null;
+
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
-        onPress={() => setOpen(true)}
-        className={clsx('relative', className)}
-      >
-        <Bell aria-hidden className={iconClassName} />
-        {unread ? (
-          <span
-            aria-hidden
-            className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] leading-4 font-semibold text-accent-fg"
-          >
-            {unreadLabel(unread)}
-          </span>
-        ) : null}
-      </Button>
+      {trigger ?? (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+          onPress={() => setOpen(true)}
+          className={clsx('relative', className)}
+        >
+          <Bell aria-hidden className={iconClassName} />
+          {unread ? (
+            <span
+              aria-hidden
+              className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-accent px-1 text-[10px] leading-4 font-semibold text-accent-fg"
+            >
+              {unreadLabel(unread)}
+            </span>
+          ) : null}
+        </Button>
+      )}
       <Dialog title="Notifications" variant="drawer" isOpen={open} onOpenChange={setOpen}>
         {(close) => (
           <div className="space-y-3">

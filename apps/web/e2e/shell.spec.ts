@@ -753,23 +753,35 @@ test('the sidebar is icons until you point at it, its links work collapsed, and 
   await signIn(page);
   await page.goto(`${householdUrl}/budget`);
   const nav = page.getByRole('navigation', { name: 'Main' }).first();
+  const rows = ['Dashboard', 'Accounts', 'Budget', 'Reports', 'Household settings'];
+  const tops = () =>
+    Promise.all(
+      rows.map(async (name) =>
+        Math.round((await nav.getByRole('link', { name, exact: true }).boundingBox())!.y),
+      ),
+    );
   await page.mouse.move(900, 400);
   // Collapsed: group labels aren't shown, but every link keeps its name.
-  await expect(nav.getByText('Money', { exact: true })).toHaveCount(0);
-  await nav.getByRole('link', { name: 'Transactions', exact: true }).click();
-  await expect(page).toHaveURL(/\/transactions/);
-  // Pointing at it opens it.
-  await page.mouse.move(900, 400);
+  await expect(nav.getByText('Money', { exact: true })).toBeHidden();
+  const collapsed = await tops();
+  // Pointing at it opens it, and nothing moves up or down: each row is where it was.
   await nav.hover();
   await expect(nav.getByText('Money', { exact: true })).toBeVisible();
+  expect(await tops()).toEqual(collapsed);
+  // A click on a collapsed link goes there.
+  await page.mouse.move(900, 400);
+  await expect(nav.getByText('Money', { exact: true })).toBeHidden();
+  await nav.getByRole('link', { name: 'Transactions', exact: true }).click();
+  await expect(page).toHaveURL(/\/transactions/);
   // Kept open, it stays open after the pointer leaves, and after a reload.
+  await nav.hover();
   await nav.getByRole('button', { name: 'Keep it open' }).click();
   await page.mouse.move(900, 400);
   await page.reload();
   await expect(nav.getByText('Money', { exact: true })).toBeVisible();
   await nav.getByRole('button', { name: 'Let it collapse' }).click();
   await page.mouse.move(900, 400);
-  await expect(nav.getByText('Money', { exact: true })).toHaveCount(0);
+  await expect(nav.getByText('Money', { exact: true })).toBeHidden();
 });
 
 test('you arrange your own accounts list, and it stays arranged (#48)', async ({ page }) => {

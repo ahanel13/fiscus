@@ -164,14 +164,15 @@ export function AppShell() {
             collapsed={!open}
             onOpenChange={setMenuOpen}
           />
-          <div className={clsx('mx-3 mb-2 flex items-center gap-1', !open && 'flex-col')}>
+          {/* Every row is the same height open or not, so nothing moves when it opens. */}
+          <div className="mx-3 mb-2">
             <Button
               variant="secondary"
               onPress={() => setPaletteOpen(true)}
               aria-label={open ? undefined : 'Search'}
               className={clsx(
                 'font-normal text-muted',
-                open ? 'min-w-0 flex-1 justify-start' : 'w-10 justify-center px-0',
+                open ? 'w-full justify-start' : 'w-10 justify-center px-0',
               )}
             >
               <Search aria-hidden className="size-4 shrink-0" />
@@ -184,20 +185,22 @@ export function AppShell() {
                 </>
               ) : null}
             </Button>
-            {/* The bell (#130), at the top of every page. */}
-            <NotificationBell householdId={householdId} onNavigate={actions.go} />
+          </div>
+          {/* The bell (#130), a row of its own. */}
+          <div className="px-3">
+            <NotificationBell householdId={householdId} onNavigate={actions.go} row={{ open }} />
           </div>
           <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-3 py-2">
             {groups.map((g) => (
               <div key={g}>
                 {GROUP_LABELS[g] ? (
-                  open ? (
-                    <p className="whitespace-nowrap px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">
-                      {GROUP_LABELS[g]}
-                    </p>
-                  ) : (
-                    <div aria-hidden className="mx-2 mb-2 h-px bg-border" />
-                  )
+                  // The label's height either way; collapsed, a line in its place.
+                  <p className="relative whitespace-nowrap px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                    <span className={open ? undefined : 'invisible'}>{GROUP_LABELS[g]}</span>
+                    {open ? null : (
+                      <span aria-hidden className="absolute inset-x-2 top-2 h-px bg-border" />
+                    )}
+                  </p>
                 ) : null}
                 <ul>
                   {sections
@@ -209,7 +212,7 @@ export function AppShell() {
                           aria-current={isActive(s) ? 'page' : undefined}
                           title={open ? undefined : s.label}
                           className={clsx(
-                            'relative flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm',
+                            'relative flex h-8 items-center gap-3 whitespace-nowrap rounded-lg px-3 text-sm',
                             isActive(s)
                               ? 'bg-surface-2 font-medium'
                               : 'text-muted hover:bg-surface-2 hover:text-fg',
@@ -240,7 +243,7 @@ export function AppShell() {
             <Link
               to={`/h/${householdId}/settings`}
               title={open ? undefined : 'Household settings'}
-              className="flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+              className="flex h-8 items-center gap-3 whitespace-nowrap rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg"
             >
               <Settings aria-hidden className="size-4 shrink-0" />
               <span className={open ? undefined : 'sr-only'}>Household settings</span>
@@ -265,7 +268,7 @@ export function AppShell() {
               title={
                 open ? undefined : pinned ? 'Let the sidebar collapse' : 'Keep the sidebar open'
               }
-              className="mt-1 flex w-full items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+              className="mt-1 flex h-8 w-full items-center gap-3 whitespace-nowrap rounded-lg px-3 text-sm text-muted hover:bg-surface-2 hover:text-fg"
             >
               {pinned ? (
                 <PanelLeftClose aria-hidden className="size-4 shrink-0" />
