@@ -71,6 +71,62 @@ export const monthOf = (index: number) =>
 
 /** The most a projection runs to: ten years. */
 const MAX_MONTHS = 120;
+/** The furthest "when it gets there" looks with growth: a hundred years. */
+const MAX_REACH = 1200;
+
+/** The expected growth rate a savings goal starts with: 5% a year (#140). */
+export const DEFAULT_GROWTH_BPS = 500;
+
+/** What `minor` becomes after `months` at a yearly rate in basis points, compounding (#140). */
+export const grown = (minor: number, growthBps: number, months: number) =>
+  growthBps === 0 || minor === 0 ? minor : minor * (1 + growthBps / 10_000) ** (months / 12);
+
+/** What a goal grows from, and how fast (#140): its percentage claims, at its expected rate. */
+export interface Growth {
+  /** What its percentage claims are worth now: they move with their balances (G2). */
+  growingMinor?: number;
+  /** Its expected yearly growth rate in basis points; 0 or unset for none. */
+  growthBps?: number;
+}
+
+/**
+ * What a goal has at the end of the `k`-th month from now (this month is 1): what moves in each
+ * month at its pace, and its percentage claims growing at its expected rate (G18, #140). What moves
+ * in isn't assumed to grow: it can go to any of its accounts.
+ */
+export function projectedAt(
+  g: Growth & { progressMinor: number; paceMinor: number },
+  k: number,
+): number {
+  const growing = Math.min(g.growingMinor ?? 0, g.progressMinor);
+  return g.progressMinor - growing + grown(growing, g.growthBps ?? 0, k) + g.paceMinor * k;
+}
+
+/** How many months, counting this one, until it reaches its target; null when it never would. */
+export function monthsToTarget(
+  g: Growth & { progressMinor: number; targetMinor: number; paceMinor: number },
+): number | null {
+  const left = g.targetMinor - g.progressMinor;
+  if (left <= 0) return 0;
+  const growing = (g.growthBps ?? 0) > 0 && (g.growingMinor ?? 0) > 0;
+  if (!growing) return g.paceMinor > 0 ? Math.ceil(left / g.paceMinor) : null;
+  for (let k = 1; k <= MAX_REACH; k++) if (projectedAt(g, k) >= g.targetMinor) return k;
+  return null;
+}
+
+/**
+ * The month's amount that reaches the target in `months` (counting this one), with its percentage
+ * claims growing meanwhile (#140); null when growth alone gets there, or there are no months.
+ */
+export function planToMake(
+  g: Growth & { progressMinor: number; targetMinor: number },
+  months: number,
+): number | null {
+  if (months < 1) return null;
+  const without = projectedAt({ ...g, paceMinor: 0 }, months);
+  const need = g.targetMinor - without;
+  return need > 0 ? Math.ceil(need / months) : null;
+}
 
 /**
  * A goal's pace (G18): the average that moved in over the last three full months, or its plan
@@ -156,23 +212,25 @@ export function goalHistory(input: {
  * Status and projection (walkthrough §4, #137), as `goalPace` works it out, with `ahead` when it's
  * a month's plan or more past the steady line (a month's steady amount, without a plan).
  */
-export function goalProgress(g: {
-  goalId: string;
-  thisMonth: string;
-  monthFraction: number;
-  firstMonth: string;
-  targetMinor: number;
-  targetDate: string | null;
-  planMinor: number | null;
-  shortMinor: number;
-  /** What it has now. */
-  progressMinor: number;
-  months: GoalProgressMonth[];
-  /** What moved in, by month. */
-  moved: ReadonlyMap<string, number>;
-  /** Where it began: what it had as its first month ended (or its reader's window's first). */
-  start: { month: string; minor: number };
-}): GoalProgress {
+export function goalProgress(
+  g: {
+    goalId: string;
+    thisMonth: string;
+    monthFraction: number;
+    firstMonth: string;
+    targetMinor: number;
+    targetDate: string | null;
+    planMinor: number | null;
+    shortMinor: number;
+    /** What it has now. */
+    progressMinor: number;
+    months: GoalProgressMonth[];
+    /** What moved in, by month. */
+    moved: ReadonlyMap<string, number>;
+    /** Where it began: what it had as its first month ended (or its reader's window's first). */
+    start: { month: string; minor: number };
+  } & Growth,
+): GoalProgress {
   const pace = paceOf(g);
   const now = monthIndex(g.thisMonth);
   const steady = g.targetDate
@@ -192,13 +250,24 @@ export function goalProgress(g: {
     thisMonth: g.thisMonth,
     paceMinor: pace.paceMinor,
     steady: steady ? { ...steady, at: now - 1 + g.monthFraction } : null,
+    ...(g.growingMinor !== undefined ? { growingMinor: g.growingMinor } : {}),
+    ...(g.growthBps !== undefined ? { growthBps: g.growthBps } : {}),
   });
+  const growth = {
+    progressMinor: g.progressMinor,
+    growingMinor: g.growingMinor,
+    growthBps: g.growthBps,
+  };
   // This month counts, as the status's projection does.
   const projection: GoalProgress['projection'] = [];
   const left = g.targetMinor - g.progressMinor;
-  if (left > 0 && pace.paceMinor > 0) {
+  const grows = (g.growthBps ?? 0) > 0 && (g.growingMinor ?? 0) > 0;
+  if (left > 0 && (pace.paceMinor > 0 || grows)) {
     for (let k = 0; k < MAX_MONTHS; k++) {
-      const savedMinor = Math.min(g.targetMinor, g.progressMinor + pace.paceMinor * (k + 1));
+      const savedMinor = Math.min(
+        g.targetMinor,
+        Math.round(projectedAt({ ...growth, paceMinor: pace.paceMinor }, k + 1)),
+      );
       projection.push({ month: monthOf(now + k), savedMinor });
       if (savedMinor >= g.targetMinor) break;
     }
@@ -206,8 +275,10 @@ export function goalProgress(g: {
   const atRisk = status.status === 'at_risk';
   let planMinor: number | null = null;
   if (atRisk && g.targetDate) {
-    const months = monthIndex(g.targetDate.slice(0, 7)) - now + 1;
-    if (months >= 1) planMinor = Math.ceil(left / months);
+    planMinor = planToMake(
+      { ...growth, targetMinor: g.targetMinor },
+      monthIndex(g.targetDate.slice(0, 7)) - now + 1,
+    );
   }
   return {
     goalId: g.goalId,
@@ -228,13 +299,16 @@ export function goalProgress(g: {
  * A savings goal's status and where its pace leads (walkthrough §4): `done`, `short` (an account
  * backing it holds less than its claims, G3), and for a goal with a date, `on_track`, `ahead` or
  * `at_risk` at its pace. Without a date there's no status, just progress. This month counts: a
- * pace that covers what's left reaches the target this month.
+ * pace that covers what's left reaches the target this month. Percentage claims grow at the goal's
+ * expected rate meanwhile (#140).
  */
 export function savingsPace(g: PaceInput): GoalPace {
   const left = g.targetMinor - g.progressMinor;
   if (left <= 0) return { status: 'done', projectedMonth: null, monthsLate: null };
   const pace = g.paceMinor ?? g.planMinor ?? 0;
-  const projected = pace > 0 ? monthIndex(g.thisMonth) + Math.ceil(left / pace) - 1 : null;
+  // Its percentage claims grow at its expected rate as well (G18, #140).
+  const months = monthsToTarget({ ...g, paceMinor: pace });
+  const projected = months === null ? null : monthIndex(g.thisMonth) + months - 1;
   const projectedMonth = projected === null ? null : monthOf(projected);
   if (g.shortMinor > 0) return { status: 'short', projectedMonth, monthsLate: null };
   if (!g.targetDate) return { status: null, projectedMonth, monthsLate: null };
@@ -255,7 +329,7 @@ export function savingsPace(g: PaceInput): GoalPace {
 }
 
 /** What `savingsPace` takes. */
-export interface PaceInput {
+export interface PaceInput extends Growth {
   progressMinor: number;
   targetMinor: number;
   targetDate: string | null;

@@ -249,6 +249,12 @@ free (G3): money spent since isn't there to earmark. A goal that's been put away
 history as **spent**, apart from claims changed, and doesn't count against anyone's contributions
 (#133).
 
+**G29. Each savings goal has an expected growth rate, 5% unless changed.** Its percentage claims
+grow at it, compounding monthly, when Fiscus works out whether it's on track, when it gets there,
+and what a month needs to make its date. Fixed claims don't, and neither does what moves in each
+month: it can land in a plain savings account. So "on track" leans cautious, and a goal can reach
+its target on growth alone. The rate is the goal's (0% to 30%), set on New goal and when editing.
+
 ---
 
 ## 8. Paying down debt
@@ -391,6 +397,7 @@ A Mine goal only ever notifies you.
 | G26 | Whoever may categorize a purchase may pay for it from a goal they see; a goal of your own, only for what's yours alone | #139 |
 | G27 | Unlinking, deleting or splitting it gives each claim back what it took, as far as the account has free | #139 |
 | G28 | Spending from a goal shows as spent, and isn't a contribution taken back | #139, #133 |
+| G29 | A savings goal's percentage claims grow at its expected rate (5% unless changed); fixed claims and new money don't | #140 |
 
 ## Open questions
 

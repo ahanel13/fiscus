@@ -79,6 +79,9 @@ export const goalClaimSchema = z
     'A fixed amount, or a percentage',
   );
 
+/** A savings goal's expected yearly growth rate (#140), in basis points (5% = 500), 0–30%. */
+const growthBps = z.number().int().min(0).max(3000);
+
 export const createGoalSchema = z.object({
   name: z.string().trim().min(1).max(80),
   /** Defaults to the household's with two or more of you, else yours. */
@@ -86,6 +89,8 @@ export const createGoalSchema = z.object({
   targetMinor: money,
   targetDate: isoDateSchema.nullable().optional(),
   planMinor: z.number().int().min(0).max(1_000_000_000_00).nullable().optional(),
+  /** Its percentage claims grow at it in "on track" (G18, #140); 5% when not given. */
+  growthBps: growthBps.optional(),
   icon: goalLook.icon.optional(),
   color: goalLook.color.optional(),
   claims: z
@@ -134,6 +139,8 @@ export const updateGoalSchema = z
     minimumMinor: minimum.nullable(),
     /** The day its minimum is due, as a bill from the goal (G23); null for none. */
     dueDay: dueDay.nullable(),
+    /** A savings goal's expected yearly growth rate (#140). */
+    growthBps,
     ...goalLook,
   })
   .partial()
@@ -275,6 +282,11 @@ export interface Goal {
   targetMinor: number;
   targetDate: string | null;
   planMinor: number | null;
+  /**
+   * Its expected yearly growth rate in basis points (#140): its percentage claims grow at it in
+   * its status and projection (G18). A pay-down goal's is unused.
+   */
+  growthBps: number;
   /** Priority: 0 comes first, and gives way last (G19). */
   position: number;
   /** The claims added up (G2); for a debt, how far it's come down from its target (G9). */

@@ -19,6 +19,7 @@ import {
   type createPayDownSchema,
   type DebtAccount,
   debtPace,
+  DEFAULT_GROWTH_BPS,
   estimatedMinimum,
   formatMoney,
   type Goal,
@@ -36,6 +37,7 @@ import {
   type GoalProgress,
   monthIndex,
   monthOf,
+  planToMake,
   takeFromLowest,
   type updateGoalSchema,
 } from '@fiscus/shared';
@@ -188,6 +190,7 @@ export class GoalsService {
           targetMinor: input.targetMinor,
           targetDate: input.targetDate ?? null,
           planMinor: input.planMinor ?? null,
+          growthBps: input.growthBps ?? DEFAULT_GROWTH_BPS,
           icon: input.icon ?? null,
           color: input.color ?? null,
           position: last?.n ?? 0,
@@ -290,6 +293,9 @@ export class GoalsService {
     return this.scope.run(ctx, async (tx, activity) => {
       const row = await findGoal(tx, goalId);
       checkCanEdit(ctx, row);
+      if (row.kind === 'pay_down' && patch.growthBps !== undefined) {
+        throw new Problem(422, 'not_saving', 'Only a savings goal has a growth rate');
+      }
       if (
         row.kind !== 'pay_down' &&
         (patch.aprBps !== undefined ||
@@ -739,6 +745,11 @@ export class GoalsService {
         months: history,
         moved: movedOf(moved, goalId),
         start: await startOf(tx, row, firstMonth, window, ranges),
+        // Its percentage claims grow at its expected rate (G18, #140).
+        growingMinor: goal.claims
+          .filter((c) => c.percentBps !== null)
+          .reduce((s, c) => s + c.valueMinor, 0),
+        growthBps: goal.growthBps,
       });
     });
   }
@@ -1084,12 +1095,21 @@ function present(ctx: HouseholdContext, g: GoalRow, at: Context, extra?: PaceExt
   const short = list
     .filter((c) => c.amountMinor !== null)
     .reduce((s, c) => s + Math.min(c.shortMinor, c.amountMinor!), 0);
+  // Its percentage claims grow at its expected rate (G18, #140).
+  const growth = {
+    growingMinor: list.filter((c) => c.percentBps !== null).reduce((s, c) => s + c.valueMinor, 0),
+    growthBps: g.growthBps,
+  };
   let toMakeDate: number | null = null;
   if (g.targetDate && !done && !g.archivedAt && !debt) {
     const [y, m] = g.targetDate.split('-').map(Number) as [number, number];
     const [ty, tm] = thisMonth.split('-').map(Number) as [number, number];
     const months = (y - ty) * 12 + (m - tm) + 1;
-    if (months >= 1) toMakeDate = Math.ceil((g.targetMinor - progress) / months);
+    // Growth alone may get there: then nothing more a month is needed.
+    if (months >= 1) {
+      toMakeDate =
+        planToMake({ ...growth, progressMinor: progress, targetMinor: g.targetMinor }, months) ?? 0;
+    }
   }
   const pace: Goal['pace'] = g.archivedAt
     ? { status: done ? 'done' : null, projectedMonth: null, monthsLate: null }
@@ -1111,6 +1131,7 @@ function present(ctx: HouseholdContext, g: GoalRow, at: Context, extra?: PaceExt
           planMinor: g.planMinor,
           shortMinor: short,
           thisMonth,
+          ...growth,
           ...extra,
         });
   return {
@@ -1121,6 +1142,7 @@ function present(ctx: HouseholdContext, g: GoalRow, at: Context, extra?: PaceExt
     targetMinor: g.targetMinor,
     targetDate: g.targetDate,
     planMinor: g.planMinor,
+    growthBps: g.growthBps,
     position: g.position,
     progressMinor: progress,
     shortMinor: short,
