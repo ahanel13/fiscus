@@ -1,0 +1,134 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Equity · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="">Reports</a><a class="on">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div class="row"><h1>Investments</h1></div>
+          <div class="row">
+            <span class="seg"
+              ><span class="on">Everyone's</span><span>Ours</span><span>Mine</span></span
+            ><span class="btn">Add a grant</span>
+          </div>
+        </div>
+        <div class="content">
+          <div class="tabsbar">
+            <span>Holdings</span><span>Allocation</span><span class="on">Equity</span
+            ><span>Accounts</span>
+          </div>
+          <div class="summary">
+            <div>
+              <div class="muted small">Vested</div>
+              <div class="big">$7,080.00</div>
+              <div class="small muted">60 of 120 kept, in the Brokerage</div>
+            </div>
+            <div>
+              <div class="muted small">Unvested</div>
+              <div class="big">$47,200.00</div>
+              <div class="small muted">400 shares at $118.00</div>
+            </div>
+            <div>
+              <div class="muted small">Next 12 months</div>
+              <div class="big">$18,880.00</div>
+              <div class="small muted">160 shares in 4 vests</div>
+            </div>
+            <div>
+              <div class="muted small">Net worth</div>
+              <div class="big">$612,400.00</div>
+              <div class="small muted">plus $47,200.00 unvested, not in it</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <div>
+                <h2 style="margin: 0">Northwind RSUs · 2025 grant</h2>
+                <div class="small muted">
+                  Alex’s · NWND · granted Dec 1, 2025 · 520 shares · 120 at a one-year cliff, then
+                  40 a quarter
+                </div>
+              </div>
+              <span class="btn secondary sm">Edit</span>
+            </div>
+            <div class="bar" style="max-width: none; height: 10px; margin-top: 12px">
+              <b style="width: 23.1%"></b>
+            </div>
+            <div class="row spread small" style="margin-top: 6px">
+              <span>120 vested Dec 1: 60 sold for taxes, 60 in the Brokerage</span
+              ><span class="muted">400 to vest by Jun 2029</span>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <div>
+                <h2 style="margin: 0">Northwind options · 2023 grant</h2>
+                <div class="small muted">
+                  Alex’s · ISO · 300 shares, all vested · strike $124.00
+                </div>
+              </div>
+              <span class="badge warn">Under water</span>
+            </div>
+            <div class="small" style="margin-top: 8px">
+              At $118.00 they’re worth nothing to exercise today: the spread is −$6.00 a share.
+              Expires Jun 2033.
+            </div>
+          </div>
+          <div>
+            <div class="row spread">
+              <h2 style="margin: 0">Coming up</h2>
+              <span class="small link">On the calendar</span>
+            </div>
+            <div class="list" style="margin-top: 8px">
+              <div class="item">
+                <span class="grow"
+                  ><b>Mar 1</b> · 40 Northwind RSUs
+                  <span class="small muted">· into the Brokerage</span></span
+                ><span class="amount">$4,720.00</span>
+              </div>
+              <div class="item">
+                <span class="grow"><b>Jun 1</b> · 40 Northwind RSUs</span
+                ><span class="amount">$4,720.00</span>
+              </div>
+              <div class="item">
+                <span class="grow"><b>Sep 1</b> · 40 Northwind RSUs</span
+                ><span class="amount">$4,720.00</span>
+              </div>
+              <div class="item">
+                <span class="grow"><b>Dec 1</b> · 40 Northwind RSUs</span
+                ><span class="amount">$4,720.00</span>
+              </div>
+            </div>
+            <div class="small muted" style="margin-top: 8px">
+              At today’s price. A vest adds the shares to the Brokerage and counts as income that
+              month in reports, never as cash in a budget.
+              <span class="link">Tell me a week ahead</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#342), not the built app</div>
+  </body>
+</html>

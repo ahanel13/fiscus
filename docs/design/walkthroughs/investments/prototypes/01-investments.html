@@ -1,0 +1,239 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Investments · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="">Reports</a><a class="on">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div class="row"><h1>Investments</h1></div>
+          <div class="row">
+            <span class="seg"
+              ><span class="on">Everyone's</span><span>Ours</span><span>Mine</span></span
+            >
+            <span class="select fit stepper">1 year</span><span class="btn secondary">Add</span>
+          </div>
+        </div>
+        <div class="content">
+          <div class="tabsbar">
+            <span class="on">Holdings</span><span>Allocation</span><span>Equity</span
+            ><span>Accounts</span>
+          </div>
+          <div class="summary">
+            <div>
+              <div class="muted small">Value now</div>
+              <div class="big">$144,700.00</div>
+              <div class="small muted">+$23,400.00 over the year</div>
+            </div>
+            <div>
+              <div class="muted small">What you put in</div>
+              <div class="big">+$14,900.00</div>
+              <div class="small muted">contributions less withdrawals</div>
+            </div>
+            <div>
+              <div class="muted small">What the market did</div>
+              <div class="big pos">+$8,500.00</div>
+              <div class="small muted">gains, dividends and fees</div>
+            </div>
+            <div>
+              <div class="muted small">Return, 1 year</div>
+              <div class="big">+6.8%</div>
+              <div class="small muted">time-weighted · yours, with timing, +6.3%</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <div class="legend">
+                <span><i></i>Value</span><span><i class="dash"></i>What you put in</span>
+              </div>
+              <span class="small muted">The gap between the lines is what the market did</span>
+            </div>
+            <svg
+              class="chart"
+              viewBox="0 0 860 210"
+              role="img"
+              aria-label="Value and contributions over a year"
+            >
+              <line class="grid" x1="40" y1="45.7" x2="860" y2="45.7" />
+              <line class="grid" x1="40" y1="118" x2="860" y2="118" />
+              <line class="grid" x1="40" y1="190" x2="860" y2="190" />
+              <text x="0" y="49">$145k</text>
+              <text x="0" y="122">$130k</text>
+              <text x="0" y="194">$115k</text>
+              <polyline
+                class="contrib"
+                points="40,159.4 110,155.5 180,151.5 250,147.4 320,139.2 390,135 460,131 530,122 600,113 670,104 740,96 810,91 850,87"
+              />
+              <polyline
+                class="line"
+                points="40,159.4 110,150 180,141 250,148 320,162 390,140 460,124 530,112 600,96 670,84 740,70 810,58 850,45.7"
+              />
+              <circle class="set" cx="850" cy="45.7" r="4" />
+              <text x="40" y="208">Feb 2026</text>
+              <text x="430" y="208">Aug</text>
+              <text x="800" y="208">Jan 2027</text>
+              <text class="label" x="268" y="182">April: down, not a loss of what you put in</text>
+            </svg>
+          </div>
+          <div class="card" style="padding: 8px 12px">
+            <table class="tbl" style="margin: 0">
+              <tr>
+                <th>Security</th>
+                <th class="amount">Quantity</th>
+                <th class="amount">Price</th>
+                <th class="amount">Value</th>
+                <th class="amount">Weight</th>
+                <th class="amount">Gain</th>
+                <th class="amount">Today</th>
+              </tr>
+              <tr>
+                <td>
+                  <span class="tick">VFFVX</span> Target Retirement 2055
+                  <span class="tag">Fund</span>
+                  <div class="small muted">Alex’s 401(k)</div>
+                </td>
+                <td class="amount">1,400</td>
+                <td class="amount">
+                  $41.50
+                  <div class="small muted">Jan 29</div>
+                </td>
+                <td class="amount">$58,100.00</td>
+                <td class="amount">40.2%</td>
+                <td class="amount pos">
+                  +$9,420.00
+                  <div class="small">+19.4%</div>
+                </td>
+                <td class="amount muted">—</td>
+              </tr>
+              <tr class="sel">
+                <td>
+                  <span class="tick">VTI</span> Total Stock Market <span class="tag">ETF</span>
+                  <div class="small muted">Brokerage, Sam’s Roth IRA</div>
+                </td>
+                <td class="amount">100</td>
+                <td class="amount">$295.00</td>
+                <td class="amount">$29,500.00</td>
+                <td class="amount">20.4%</td>
+                <td class="amount pos">
+                  +$6,140.00
+                  <div class="small">+26.3%</div>
+                </td>
+                <td class="amount pos">+0.4%</td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="tick">FXAIX</span> 500 Index <span class="tag">Fund</span>
+                  <div class="small muted">Alex’s 401(k)</div>
+                </td>
+                <td class="amount">120</td>
+                <td class="amount">$217.50</td>
+                <td class="amount">$26,100.00</td>
+                <td class="amount">18.0%</td>
+                <td class="amount muted">
+                  —
+                  <div class="small link">Add a cost basis</div>
+                </td>
+                <td class="amount pos">+0.4%</td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="tick">BND</span> Total Bond Market <span class="tag">ETF</span>
+                  <div class="small muted">Sam’s Roth IRA</div>
+                </td>
+                <td class="amount">150</td>
+                <td class="amount">$74.00</td>
+                <td class="amount">$11,100.00</td>
+                <td class="amount">7.7%</td>
+                <td class="amount neg">
+                  −$240.00
+                  <div class="small">−2.1%</div>
+                </td>
+                <td class="amount">0.0%</td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="tick">NWND</span> Northwind <span class="tag">Stock</span>
+                  <div class="small muted">Brokerage</div>
+                </td>
+                <td class="amount">60</td>
+                <td class="amount">$118.00</td>
+                <td class="amount">$7,080.00</td>
+                <td class="amount">4.9%</td>
+                <td class="amount pos">
+                  +$1,380.00
+                  <div class="small">+24.2%</div>
+                </td>
+                <td class="amount neg">−1.2%</td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="tick">VXUS</span> Total International <span class="tag">ETF</span>
+                  <div class="small muted">Brokerage</div>
+                </td>
+                <td class="amount">80</td>
+                <td class="amount">$66.00</td>
+                <td class="amount">$5,280.00</td>
+                <td class="amount">3.6%</td>
+                <td class="amount pos">
+                  +$410.00
+                  <div class="small">+8.4%</div>
+                </td>
+                <td class="amount pos">+0.2%</td>
+              </tr>
+              <tr>
+                <td>
+                  <span class="tick">Cash</span>
+                  <div class="small muted">Brokerage</div>
+                </td>
+                <td class="amount"></td>
+                <td class="amount"></td>
+                <td class="amount">$1,440.00</td>
+                <td class="amount">1.0%</td>
+                <td class="amount"></td>
+                <td class="amount"></td>
+              </tr>
+              <tr>
+                <td>
+                  Sam’s Coinbase <span class="tag">Balance only</span>
+                  <div class="small muted">Sam keeps what’s in it private</div>
+                </td>
+                <td class="amount"></td>
+                <td class="amount"></td>
+                <td class="amount">$6,100.00</td>
+                <td class="amount">4.2%</td>
+                <td class="amount"></td>
+                <td class="amount"></td>
+              </tr>
+            </table>
+            <div class="small muted" style="padding: 8px">
+              Gains leave out FXAIX, whose cost basis isn’t known, rather than count it all as gain.
+              VFFVX’s price is from Jan 29; “Today” shows only for prices under a day old.
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#342), not the built app</div>
+  </body>
+</html>

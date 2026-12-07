@@ -1,0 +1,127 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A home · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="">Reports</a><a class="on">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div>
+            <div class="small muted">Accounts › Something else you own</div>
+            <div class="row">
+              <h1>House</h1>
+              <span class="badge">Ours</span><span class="badge">Home</span>
+            </div>
+          </div>
+          <div class="row">
+            <span class="btn">Update value</span><span class="btn secondary">⋯</span>
+          </div>
+        </div>
+        <div class="content">
+          <div class="alert warn row spread">
+            <span
+              ><b>Still about $480,000.00?</b> You last set it on Jan 20, 2026, over a year
+              ago.</span
+            >
+            <span class="row"
+              ><span class="btn secondary sm">Yes, still</span
+              ><span class="btn sm">Update</span></span
+            >
+          </div>
+          <div class="summary three">
+            <div>
+              <div class="muted small">Value</div>
+              <div class="big">$480,000.00</div>
+              <div class="small muted">set Jan 20, 2026 · no trend</div>
+            </div>
+            <div>
+              <div class="muted small">Mortgage</div>
+              <div class="big">−$312,600.00</div>
+              <div class="small muted">Harbor Mortgage, synced today</div>
+            </div>
+            <div>
+              <div class="muted small">What you own of it</div>
+              <div class="big">$167,400.00</div>
+              <div class="small muted">35% of its value</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <div class="legend">
+                <span><i></i>Values you set</span
+                ><span
+                  ><i class="dash" style="border-top-color: var(--accent)"></i>Along a trend</span
+                >
+              </div>
+              <span class="small muted">Each value you set is kept, with its date</span>
+            </div>
+            <svg
+              class="chart"
+              viewBox="0 0 860 170"
+              role="img"
+              aria-label="Values set over four years"
+            >
+              <line class="grid" x1="40" y1="30" x2="860" y2="30" />
+              <line class="grid" x1="40" y1="150" x2="860" y2="150" />
+              <text x="0" y="34">$480k</text>
+              <text x="0" y="154">$400k</text>
+              <polyline class="line" points="60,150 300,96 560,30 840,30" />
+              <polyline class="trend" points="840,30 850,30" />
+              <circle class="set" cx="60" cy="150" r="4" />
+              <circle class="set" cx="300" cy="96" r="4" />
+              <circle class="set" cx="560" cy="30" r="4" />
+              <text x="44" y="168">Jun 2023 · bought</text>
+              <text x="270" y="122">Oct 2024</text>
+              <text x="530" y="20">Jan 2026</text>
+              <text x="790" y="168">Today</text>
+            </svg>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <div>
+                <h2 style="margin: 0">A suggestion: $497,000.00</h2>
+                <div class="small muted">
+                  From the home-value provider your server uses, as of Jan 31. Nothing changes
+                  unless you accept it.
+                </div>
+              </div>
+              <span class="row"
+                ><span class="btn secondary sm">Dismiss</span
+                ><span class="btn sm">Use it</span></span
+              >
+            </div>
+          </div>
+          <div class="card">
+            <div class="row spread"><b>Gain value over time</b><span class="toggle"></span></div>
+            <div class="small muted" style="margin-top: 4px">
+              Off: the value stays where you set it. On, it grows by a rate you choose until you set
+              it again.
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#342), not the built app</div>
+  </body>
+</html>

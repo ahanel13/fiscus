@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Investments on a phone · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="phone">
+      <div class="topbar"><span>Investments</span><span class="muted">1Y ▾</span></div>
+      <div class="content">
+        <div class="seg" style="margin-left: 0">
+          <span class="on">Everyone's</span><span>Ours</span><span>Mine</span>
+        </div>
+        <div class="card" style="margin-top: 12px">
+          <div class="muted small">Value now</div>
+          <div class="big">$144,700.00</div>
+          <div class="small">+$14,900.00 put in · <span class="pos">+$8,500.00 market</span></div>
+          <div class="small muted">Return +6.8% time-weighted</div>
+          <svg
+            class="chart"
+            viewBox="0 0 340 90"
+            style="margin-top: 8px"
+            role="img"
+            aria-label="Value and contributions"
+          >
+            <polyline
+              class="contrib"
+              points="0,74 50,70 100,66 150,60 200,52 250,44 300,38 340,34"
+            />
+            <polyline
+              class="line"
+              points="0,74 50,62 100,68 125,78 150,62 200,48 250,34 300,22 340,12"
+            />
+          </svg>
+        </div>
+        <div class="row" style="margin-top: 12px; gap: 6px">
+          <span class="badge ok">Holdings</span><span class="badge">Allocation</span
+          ><span class="badge">Equity</span><span class="badge">Accounts</span>
+        </div>
+        <div class="list" style="margin-top: 10px">
+          <div class="item">
+            <span class="grow"
+              ><b>VFFVX</b>
+              <div class="small muted">Target 2055 · Jan 29 price</div></span
+            ><span class="amount"
+              >$58,100.00
+              <div class="small pos">+$9,420.00</div></span
+            >
+          </div>
+          <div class="item">
+            <span class="grow"
+              ><b>VTI</b>
+              <div class="small muted">2 accounts</div></span
+            ><span class="amount"
+              >$29,500.00
+              <div class="small pos">+$6,140.00</div></span
+            >
+          </div>
+          <div class="item">
+            <span class="grow"
+              ><b>FXAIX</b>
+              <div class="small muted">500 Index</div></span
+            ><span class="amount"
+              >$26,100.00
+              <div class="small muted">—</div></span
+            >
+          </div>
+          <div class="item">
+            <span class="grow"
+              ><b>BND</b>
+              <div class="small muted">Total Bond</div></span
+            ><span class="amount"
+              >$11,100.00
+              <div class="small neg">−$240.00</div></span
+            >
+          </div>
+          <div class="item">
+            <span class="grow"
+              ><b>NWND</b>
+              <div class="small muted">Northwind</div></span
+            ><span class="amount"
+              >$7,080.00
+              <div class="small pos">+$1,380.00</div></span
+            >
+          </div>
+          <div class="item">
+            <span class="grow"
+              ><b>Sam’s Coinbase</b>
+              <div class="small muted">Balance only</div></span
+            ><span class="amount">$6,100.00</span>
+          </div>
+        </div>
+        <div style="height: 70px"></div>
+      </div>
+      <div class="tabs">
+        <div>Dashboard</div>
+        <div>Transactions</div>
+        <div>Budget</div>
+        <div>Accounts</div>
+        <div class="on">More</div>
+      </div>
+    </div>
+    <div class="proto">Prototype (#342), not the built app</div>
+  </body>
+</html>
