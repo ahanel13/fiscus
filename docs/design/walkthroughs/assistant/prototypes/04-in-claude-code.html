@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>In Claude Code · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+    <style>
+      body {
+        background: #0f1513;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="terminal">
+      <div class="you">
+        &gt; How much did we spend on groceries last month, and is that more than usual?
+      </div>
+      <!-- prettier-ignore -->
+      <pre class="box"><span class="tool">● fiscus · GetSpendingByCategory</span>
+<span class="faint">  { "range": "2026-11", "groupBy": "category", "category": "Groceries", "lens": "everyone" }
+  ⎿ Groceries: $742.18 across 11 transactions (Fresh Market $512.40, Costco $229.78)</span></pre>
+      <!-- prettier-ignore -->
+      <pre class="box"><span class="tool">● fiscus · GetSpendingByCategory</span>
+<span class="faint">  { "range": "2026-05..2026-10", "groupBy": "month", "category": "Groceries" }
+  ⎿ 6 months: $588.20, $612.75, $640.10, $598.44, $655.90, $630.12 · average $620.92</span></pre>
+      <!-- prettier-ignore -->
+      <pre class="box"><span class="tool">● fiscus · GetBudget</span>
+<span class="faint">  { "month": "2026-11" }
+  ⎿ Household budget, Groceries: $650.00 budgeted, $742.18 spent, $92.18 over</span></pre>
+      <p>
+        You spent <b>$742.18</b> on groceries in November across 11 purchases, mostly Fresh Market
+        ($512.40) and one Costco run ($229.78).
+      </p>
+      <p>
+        That’s about <b>$121 more</b> than your six-month average of $620.92, and $92.18 over the
+        $650.00 in your household budget. The Costco trip accounts for most of the difference.
+      </p>
+      <p class="faint">
+        From Fiscus: GetSpendingByCategory (Nov; May–Oct by month), GetBudget (Nov). Everything you
+        can see in The Riveras, Ours and yours.
+      </p>
+      <div class="you" style="margin-top: 18px">
+        &gt; Move that Costco one to Household supplies, and make a rule so Costco always goes
+        there.
+      </div>
+      <!-- prettier-ignore -->
+      <pre class="box"><span class="tool">● fiscus · GetTransactions</span>
+<span class="faint">  { "search": "Costco", "startDate": "2026-11-01", "endDate": "2026-11-30" }
+  ⎿ 1 transaction: 01a2…, Nov 18, Costco, −$229.78, Groceries</span></pre>
+      <!-- prettier-ignore -->
+      <pre class="box"><span class="tool">● fiscus · UpdateTransaction</span>
+<span class="faint">  { "transactionId": "01a2…", "categoryId": "01a0…" }
+  ⎿ Groceries → Household supplies · change batch 7f3c…</span></pre>
+      <!-- prettier-ignore -->
+      <pre class="box"><span class="tool">● fiscus · PreviewRule</span>
+<span class="faint">  { "conditions": { "merchant": "Costco" }, "actions": { "categoryId": "01a0…" } }
+  ⎿ Would change 13 past transactions (Sep 2025 – Oct 2026) from Groceries</span></pre>
+      <p>
+        Done: the November Costco run is in Household supplies. A Costco rule would also change 13
+        earlier purchases from Groceries. Make it for new ones only, or apply it to those 13 too?
+      </p>
+      <p class="faint">
+        Each change is in The Riveras’ activity as Alex’s, made with “Claude Code on the laptop”.
+        RevertTransactionChangeBatch, or Undo in Fiscus, puts it back.
+      </p>
+    </div>
+    <div class="proto">Prototype (#346), not the built app</div>
+  </body>
+</html>
