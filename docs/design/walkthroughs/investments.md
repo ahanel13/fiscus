@@ -11,9 +11,10 @@ Its decisions are **I1–I16**, collected [at the end](#decisions). Monarch is t
 keep, and what Fiscus should do better. When the features ship, this is updated to match the built
 screens and becomes their user guide.
 
-**Status: draft for review.** The decisions are proposals. Screens (HTML prototypes, as for
-[goals](goals/prototypes/)) follow once the decisions are settled, so the review is about what
-it does first, not how it looks.
+**Status: designed.** The decisions were settled with the draft (#558). The screens are static HTML
+prototypes in [`investments/prototypes/`](investments/prototypes/), styled with the app's tokens,
+as for [goals](goals/prototypes/). Each is labeled as a prototype; they show what Fiscus should do,
+not the built app, and are replaced by screenshots as the features ship.
 
 The household is the Riveras again, Alex and Sam, **Hybrid**, seen by Alex in early 2027:
 
@@ -32,6 +33,8 @@ The household is the Riveras again, Alex and Sam, **Hybrid**, seen by Alex in ea
 
 **Investments** in the sidebar opens one page for every investment account you can see, with each
 account's own page one click away.
+
+![Investments](investments/01-investments.png)
 
 The top of the page:
 - **Value now** and its change over the range (the range control as elsewhere, ADR 0011), split
@@ -53,9 +56,14 @@ The top of the page:
 Opening a row shows **where it's held** (each account's lots: date, quantity, basis), its price
 history, and its transactions: buys, sells, dividends, splits, fees.
 
+![A holding](investments/02-holding.png)
+
 **One account up close** is the same page scoped to it, plus its cash, its contributions this
-year against the limit when the account is tax-advantaged (M8 owns the limits, ADR 0010), and
+year against the limit when the account is tax-advantaged (M8 owns the limits, ADR 0010, and tracks
+them through the year, #563), and
 its activity.
+
+![One account](investments/03-account.png)
 
 **I1. Holdings merge by security across accounts, and show where each is held.** Owning VTI in
 three accounts is one row of $X, with its three accounts inside. Monarch lists per account, which
@@ -87,6 +95,8 @@ later (M8); gains on screen follow the account's method.
 cash, real estate, crypto, other), and switchable to **sector**, **account**, **tax treatment**
 (taxable, tax-deferred, tax-free; ADR 0010's account tax treatment) and **owner** (yours, Sam's,
 Ours; I9). A treemap on desktop, bars on a phone.
+
+![Allocation](investments/04-allocation.png)
 
 **I6. A fund counts by what's in it, when that's known.** A total-market fund is mostly US stocks;
 a target-date fund is a mix that changes. Look-through uses free fund data where it exists (the
@@ -128,6 +138,8 @@ each with its type (RSU, ISO, NSO, RSA, ESPP), the company and ticker, the numbe
 grant date and price, and the **vesting schedule** (a cliff, then monthly or quarterly; or custom
 dates and amounts).
 
+![Equity](investments/05-equity.png)
+
 What it shows:
 - **Vested and unvested**, in shares and today's value. Options show their **spread** (price less
   strike) and are worth nothing below water.
@@ -154,6 +166,8 @@ shares and their value.
 **Add account → Something else you own**: a home, a car, crypto, collectibles, or other. Each has
 a value you set, with a date, and optionally a **trend**:
 
+![Something else you own](investments/06-add-asset.png)
+
 | Kind | Trend | Notes |
 |---|---|---|
 | Home, land | appreciation, % a year (default none) | A mortgage can be linked, so equity shows |
@@ -165,6 +179,8 @@ a value you set, with a date, and optionally a **trend**:
 is a balance snapshot (the same history as any account, ADR 0011), and the trend carries it
 forward daily until the next. The value always says when it was last set, and asks again after a
 year.
+
+![A home](investments/07-house.png)
 
 **I14. Crypto counts as holdings, by coin and quantity, priced like securities.** So it's in
 allocation and performance as any holding, not a single opaque number.
@@ -187,6 +203,8 @@ until replaced. Synced accounts' prices come with their holdings and are used wh
 
 ## 7. On a phone
 
+![Investments on a phone](investments/08-phone-investments.png)
+
 - Investments opens on value, return and the chart; holdings are a list below, one line each
   (name, value, gain), opening to the same detail.
 - Allocation is bars, not a treemap.
@@ -195,6 +213,8 @@ until replaced. Synced accounts' prices come with their holdings and are used wh
 ---
 
 ## 8. Empty, loading, and error states
+
+![No investments yet, and its other states](investments/09-empty.png)
 
 | Where | State | What shows |
 |---|---|---|
@@ -241,7 +261,7 @@ manual assets, a benchmark.
 
 ## Decisions
 
-| # | Decision (proposed) | Shapes |
+| # | Decision | Shapes |
 |---|---|---|
 | I1 | Holdings merge by security across accounts, showing where each is held | #142, #144 |
 | I2 | Return is time-weighted (headline) with money-weighted beside it | #144 |

@@ -1,0 +1,163 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A holding · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="">Reports</a><a class="on">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div class="row"><h1>Investments</h1></div>
+          <div class="row">
+            <span class="seg"
+              ><span class="on">Everyone's</span><span>Ours</span><span>Mine</span></span
+            >
+          </div>
+        </div>
+        <div class="content" style="opacity: 0.45">
+          <div class="tabsbar">
+            <span class="on">Holdings</span><span>Allocation</span><span>Equity</span
+            ><span>Accounts</span>
+          </div>
+          <div class="summary">
+            <div>
+              <div class="muted small">Value now</div>
+              <div class="big">$144,700.00</div>
+            </div>
+            <div>
+              <div class="muted small">What you put in</div>
+              <div class="big">+$14,900.00</div>
+            </div>
+            <div>
+              <div class="muted small">What the market did</div>
+              <div class="big">+$8,500.00</div>
+            </div>
+            <div>
+              <div class="muted small">Return, 1 year</div>
+              <div class="big">+6.8%</div>
+            </div>
+          </div>
+          <div class="card" style="height: 420px"></div>
+        </div>
+        <div class="drawer" style="width: 500px">
+          <div class="row spread">
+            <div>
+              <h1 style="font-size: 22px">VTI</h1>
+              <div class="muted">Vanguard Total Stock Market ETF · ETF · US stocks</div>
+            </div>
+            <span class="btn ghost">✕</span>
+          </div>
+          <div class="summary three" style="margin-top: 14px">
+            <div>
+              <div class="muted small">Value</div>
+              <div class="big">$29,500.00</div>
+              <div class="small muted">100 at $295.00</div>
+            </div>
+            <div>
+              <div class="muted small">Cost basis</div>
+              <div class="big">$23,360.00</div>
+              <div class="small muted">from lots</div>
+            </div>
+            <div>
+              <div class="muted small">Gain</div>
+              <div class="big pos">+$6,140.00</div>
+              <div class="small muted">+26.3%</div>
+            </div>
+          </div>
+          <svg
+            class="chart"
+            viewBox="0 0 460 90"
+            style="margin-top: 12px"
+            role="img"
+            aria-label="Price over a year"
+          >
+            <polyline
+              class="line"
+              points="0,70 40,62 80,55 120,64 160,80 200,60 240,48 280,44 320,36 360,30 400,24 455,14"
+            />
+            <text x="0" y="88">$248</text>
+            <text x="420" y="88">$295</text>
+          </svg>
+          <h2 style="margin-top: 14px">Where it’s held</h2>
+          <table class="tbl" style="margin-top: 0">
+            <tr>
+              <th>Account</th>
+              <th class="amount">Quantity</th>
+              <th class="amount">Basis</th>
+              <th class="amount">Value</th>
+            </tr>
+            <tr>
+              <td>
+                Brokerage <span class="tag">Ours</span>
+                <div class="small muted">Basis from the bank</div>
+              </td>
+              <td class="amount">60</td>
+              <td class="amount">$13,980.00</td>
+              <td class="amount">$17,700.00</td>
+            </tr>
+            <tr>
+              <td>
+                Sam’s Roth IRA <span class="tag">Sam’s · view-only</span>
+                <div class="small muted">Lots, first in first out</div>
+              </td>
+              <td class="amount">40</td>
+              <td class="amount">$9,380.00</td>
+              <td class="amount">$11,800.00</td>
+            </tr>
+            <tr class="sub">
+              <td>Mar 4, 2024 · bought</td>
+              <td class="amount">25</td>
+              <td class="amount">$5,650.00</td>
+              <td class="amount">$7,375.00</td>
+            </tr>
+            <tr class="sub">
+              <td>Sep 9, 2025 · bought</td>
+              <td class="amount">15</td>
+              <td class="amount">$3,730.00</td>
+              <td class="amount">$4,425.00</td>
+            </tr>
+          </table>
+          <h2 style="margin-top: 16px">Activity</h2>
+          <div class="list">
+            <div class="item">
+              <span class="grow"
+                >Dividend <span class="small muted">· Brokerage · Dec 26</span></span
+              ><span class="amount">$64.20</span>
+            </div>
+            <div class="item">
+              <span class="grow"
+                >Bought 15 <span class="small muted">· Sam’s Roth IRA · Sep 9</span></span
+              ><span class="amount">$3,730.00</span>
+            </div>
+            <div class="item">
+              <span class="grow"
+                >Dividend <span class="small muted">· Brokerage · Sep 25</span></span
+              ><span class="amount">$58.80</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#342), not the built app</div>
+  </body>
+</html>

@@ -1,0 +1,71 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>No investments yet · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="">Reports</a><a class="on">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div class="row"><h1>Investments</h1></div>
+        </div>
+        <div class="content">
+          <div class="card setup">
+            <h2 style="font-size: 18px">Nothing to show here yet</h2>
+            <p class="muted">
+              Investments shows what you own across your brokerage and retirement accounts:
+              holdings, how they’ve done, and how they’re spread. It fills in from accounts you
+              connect or add.
+            </p>
+            <div class="grid3" style="margin-top: 16px">
+              <div class="choice">
+                <b>Connect a brokerage</b>
+                <div class="small muted">Holdings and prices come with each sync.</div>
+              </div>
+              <div class="choice">
+                <b>Add an account by hand</b>
+                <div class="small muted">Enter holdings, or import a CSV of trades.</div>
+              </div>
+              <div class="choice">
+                <b>Add equity or something else</b>
+                <div class="small muted">Stock grants, a home, a car, crypto.</div>
+              </div>
+            </div>
+          </div>
+          <div class="small muted" style="margin-top: 28px">
+            The same page, connected but not read yet, and with the price provider down:
+          </div>
+          <div class="alert info">
+            <b>Reading your holdings from Fidelity…</b> This happens once, the first time you open
+            Investments, and can take a minute. Then they update with each sync.
+          </div>
+          <div class="alert warn">
+            <b>Prices are from Feb 1.</b> The price provider couldn’t be reached today. The last
+            prices are kept, each with its date, and everything else works.
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#342), not the built app</div>
+  </body>
+</html>

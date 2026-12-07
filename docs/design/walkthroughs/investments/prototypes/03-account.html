@@ -1,0 +1,149 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>One account · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="">Reports</a><a class="on">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div>
+            <div class="small muted">Investments › Accounts</div>
+            <div class="row">
+              <h1>Alex’s 401(k)</h1>
+              <span class="badge">Yours</span><span class="badge">Tax-deferred</span>
+            </div>
+          </div>
+          <div class="row">
+            <span class="select fit stepper">1 year</span><span class="btn secondary">⋯</span>
+          </div>
+        </div>
+        <div class="content">
+          <div class="summary">
+            <div>
+              <div class="muted small">Value now</div>
+              <div class="big">$84,200.00</div>
+              <div class="small muted">Fidelity · synced 2 hours ago</div>
+            </div>
+            <div>
+              <div class="muted small">What you put in</div>
+              <div class="big">+$12,000.00</div>
+              <div class="small muted">your pay and your employer’s</div>
+            </div>
+            <div>
+              <div class="muted small">What the market did</div>
+              <div class="big pos">+$5,900.00</div>
+              <div class="small muted">over the year</div>
+            </div>
+            <div>
+              <div class="muted small">Return, 1 year</div>
+              <div class="big">+8.1%</div>
+              <div class="small muted">time-weighted · with timing +7.6%</div>
+            </div>
+          </div>
+          <div class="grid2 top">
+            <div class="card">
+              <h2>Contributions this year</h2>
+              <div class="row spread">
+                <span class="big">$2,000.00</span><span class="muted">of $24,500.00 limit</span>
+              </div>
+              <div class="bar">
+                <b style="width: 8.2%"></b><i class="pace" style="left: 8.3%"></i>
+              </div>
+              <div class="small muted" style="margin-top: 8px">
+                On pace for the limit by December at $1,875.00 a month. Your employer’s match
+                doesn’t count toward it.
+              </div>
+            </div>
+            <div class="card">
+              <h2>Cash</h2>
+              <div class="big">$0.00</div>
+              <div class="small muted">Everything’s invested</div>
+            </div>
+          </div>
+          <div class="card" style="padding: 8px 12px">
+            <table class="tbl" style="margin: 0">
+              <tr>
+                <th>Security</th>
+                <th class="amount">Quantity</th>
+                <th class="amount">Price</th>
+                <th class="amount">Value</th>
+                <th class="amount">Cost basis</th>
+                <th class="amount">Gain</th>
+              </tr>
+              <tr>
+                <td><span class="tick">VFFVX</span> Target Retirement 2055</td>
+                <td class="amount">1,400</td>
+                <td class="amount">
+                  $41.50
+                  <div class="small">
+                    <span class="badge warn">Jan 29</span> <span class="link">Set a price</span>
+                  </div>
+                </td>
+                <td class="amount">$58,100.00</td>
+                <td class="amount">$48,680.00</td>
+                <td class="amount pos">+$9,420.00</td>
+              </tr>
+              <tr>
+                <td><span class="tick">FXAIX</span> 500 Index</td>
+                <td class="amount">120</td>
+                <td class="amount">$217.50</td>
+                <td class="amount">$26,100.00</td>
+                <td class="amount muted">—</td>
+                <td class="amount muted">
+                  —
+                  <div class="small link">Add a cost basis</div>
+                </td>
+              </tr>
+            </table>
+            <div class="small muted" style="padding: 8px">
+              Fidelity didn’t send FXAIX’s cost basis, so its gain is unknown and left out of the
+              account’s gain, not counted as all gain. VFFVX’s price is a few days old: the price
+              provider doesn’t carry it, so it comes with Fidelity’s holdings.
+            </div>
+          </div>
+          <div>
+            <h2>Activity</h2>
+            <div class="list">
+              <div class="item">
+                <span class="grow"
+                  >Contribution · VFFVX <span class="small muted">· Jan 15</span></span
+                ><span class="amount">$1,000.00</span>
+              </div>
+              <div class="item">
+                <span class="grow"
+                  >Employer match · VFFVX <span class="small muted">· Jan 15</span></span
+                ><span class="amount">$500.00</span>
+              </div>
+              <div class="item">
+                <span class="grow">Fee <span class="small muted">· Dec 31</span></span
+                ><span class="amount neg">−$18.40</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#342), not the built app</div>
+  </body>
+</html>

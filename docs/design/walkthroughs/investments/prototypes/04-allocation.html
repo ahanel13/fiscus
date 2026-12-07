@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Allocation · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="">Reports</a><a class="on">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div class="row"><h1>Investments</h1></div>
+          <div class="row">
+            <span class="seg"
+              ><span class="on">Everyone's</span><span>Ours</span><span>Mine</span></span
+            >
+          </div>
+        </div>
+        <div class="content">
+          <div class="tabsbar">
+            <span>Holdings</span><span class="on">Allocation</span><span>Equity</span
+            ><span>Accounts</span>
+          </div>
+          <div class="row spread">
+            <span class="seg" style="margin-left: 0"
+              ><span class="on">Asset class</span><span>Sector</span><span>Account</span
+              ><span>Tax treatment</span><span>Owner</span></span
+            >
+            <span class="small muted">$144,700.00 in view</span>
+          </div>
+          <div class="tree" style="grid-template-columns: 65fr 35fr">
+            <div style="background: #0e6b57"><b>US stocks</b>65.0% · $94,054.00</div>
+            <div
+              style="
+                display: grid;
+                grid-template-rows: 18.1fr 11.7fr 5.2fr;
+                gap: 3px;
+                padding: 0;
+                background: var(--bg);
+              "
+            >
+              <div style="background: #3d8b77; padding: 10px 12px">
+                <b>International stocks</b>18.1% · $26,196.00
+              </div>
+              <div style="background: #6f8f86; padding: 10px 12px">
+                <b>Bonds</b>11.7% · $16,910.00
+              </div>
+              <div style="display: grid; grid-template-columns: 4.2fr 1fr; gap: 3px">
+                <div style="background: #8f5300; padding: 4px 10px">Crypto 4.2%</div>
+                <div style="background: #9aa5a0; padding: 4px 6px">1%</div>
+              </div>
+            </div>
+          </div>
+          <div class="small muted">
+            Funds count by what’s in them: VFFVX is 54% US stocks, 36% international and 10% bonds,
+            from its fund report.
+            <b>FXAIX isn’t looked through</b> and counts as US stocks, its own class. Sam’s Coinbase
+            counts as crypto by its balance; what’s in it is Sam’s.
+          </div>
+          <div class="grid2">
+            <div class="card">
+              <div class="row spread">
+                <h2 style="margin: 0">Against your target mix</h2>
+                <span class="link small">Edit target</span>
+              </div>
+              <div style="margin-top: 12px">
+                <div class="hbar">
+                  <span>US stocks</span
+                  ><span class="track"><b style="width: 65%"></b><i style="left: 60%"></i></span
+                  ><span class="amount">+5.0 pts</span>
+                </div>
+                <div class="hbar">
+                  <span>International</span
+                  ><span class="track"><b style="width: 18.1%"></b><i style="left: 25%"></i></span
+                  ><span class="amount">−6.9 pts</span>
+                </div>
+                <div class="hbar">
+                  <span>Bonds</span
+                  ><span class="track"><b style="width: 11.7%"></b><i style="left: 15%"></i></span
+                  ><span class="amount">−3.3 pts</span>
+                </div>
+                <div class="hbar">
+                  <span>Crypto, cash</span
+                  ><span class="track"><b style="width: 5.2%"></b><i style="left: 0%"></i></span
+                  ><span class="amount">+5.2 pts</span>
+                </div>
+              </div>
+              <div class="small muted" style="margin-top: 10px">
+                The mark is the household’s target: 60 / 25 / 15.
+              </div>
+            </div>
+            <div class="card">
+              <h2>What stands out</h2>
+              <div class="list" style="border: none">
+                <div class="item" style="padding: 8px 0">
+                  <span class="grow">Your top 3 holdings are <b>79%</b> of what you hold.</span
+                  ><span class="btn ghost sm">✕</span>
+                </div>
+                <div class="item" style="padding: 8px 0">
+                  <span class="grow"
+                    ><b>VTI and FXAIX overlap 82%</b>: much of what one holds, the other does
+                    too.</span
+                  ><span class="btn ghost sm">✕</span>
+                </div>
+                <div class="item" style="padding: 8px 0">
+                  <span class="grow"
+                    >Northwind is <b>5%</b> of what you hold. With Alex’s 400 unvested shares it
+                    would be <b>28%</b>.</span
+                  ><span class="btn ghost sm">✕</span>
+                </div>
+              </div>
+              <div class="small muted" style="margin-top: 4px">
+                These describe; they don’t advise. A dismissed one comes back only when it changes.
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <h2 style="margin: 0">Northwind</h2>
+              <span class="badge">Changed for the household</span>
+            </div>
+            <div class="small muted" style="margin-top: 4px">
+              Its sector is set to Technology (the provider says Industrials). Everyone who holds it
+              sees the same. <span class="link">Undo</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#342), not the built app</div>
+  </body>
+</html>
