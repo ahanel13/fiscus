@@ -163,6 +163,12 @@ counts it, and the month lists it as `fromGoals`. Contributions leave spending o
 `fiscus_goal_contributions()`), and a goal's history shows it as **spent**, apart from claims
 changed. Who may pay from a goal, and what comes back, are walkthrough G26–G28.
 
+Expected growth is built (#140): each savings goal has a yearly rate (`goals.growth_bps`, migration
+`0125`), 5% unless changed, from 0% to 30%. Its percentage claims grow at it, compounding monthly,
+in its status, its projection and what a month needs to make its date (`projectedAt()`,
+`monthsToTarget()` and `planToMake()` in `goal-progress.ts`). Fixed claims and what moves in each
+month don't grow (walkthrough G29).
+
 
 Nothing on goals' screens. Just enough that M5 adds goals without changing the budget engine:
 - **The budget engine (built in #98) learns line kinds.** A budget line is a category or a goal. The goal kind is

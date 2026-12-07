@@ -45,6 +45,11 @@ export const goals = pgTable(
     targetDate: date({ mode: 'string' }),
     /** The monthly plan (G16); also its budget line's amount, once budgets have goal lines. */
     planMinor: money('plan_minor'),
+    /**
+     * Its expected yearly growth rate in basis points (#140): its percentage claims grow at it in
+     * "on track" and the projection (G18). 5% unless changed.
+     */
+    growthBps: integer().notNull().default(500),
     /** Priority (G19): lower comes first; the highest number gives way to a shortfall first. */
     position: integer().notNull().default(0),
     /** Its look: an icon (lucide's name) on a color, `#rrggbb`; null for the default. */
@@ -87,6 +92,7 @@ export const goals = pgTable(
     check('goals_plan', sql`${t.planMinor} IS NULL OR ${t.planMinor} >= 0`),
     check('goals_debt', sql`(${t.kind} = 'pay_down') = (${t.accountId} IS NOT NULL)`),
     check('goals_apr', sql`${t.aprBps} IS NULL OR ${t.aprBps} BETWEEN 0 AND 10000`),
+    check('goals_growth', sql`${t.growthBps} BETWEEN 0 AND 3000`),
     check('goals_minimum', sql`${t.minimumMinor} IS NULL OR ${t.minimumMinor} >= 0`),
     check(
       'goals_due_day',

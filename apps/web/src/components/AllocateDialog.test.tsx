@@ -17,6 +17,7 @@ const goal = (g: Partial<Goal> & Pick<Goal, 'id' | 'name'>): Goal => ({
   targetMinor: 500_000,
   targetDate: null,
   planMinor: null,
+  growthBps: 500,
   position: 0,
   progressMinor: 0,
   shortMinor: 0,

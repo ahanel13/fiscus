@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  DEFAULT_GROWTH_BPS,
   formatMoney,
   type Goal,
   type GoalAccount,
@@ -8,6 +9,7 @@ import {
   type GoalShortfall,
   type GoalsOverview,
   type HouseholdMember,
+  planToMake,
   splitByClaims,
 } from '@fiscus/shared';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
@@ -546,6 +548,10 @@ function GoalDialog({
   const [target, setTarget] = useState<number | null>(goal?.targetMinor ?? null);
   const [date, setDate] = useState<string | null>(goal?.targetDate ?? null);
   const [plan, setPlan] = useState<number | null>(goal?.planMinor ?? null);
+  // Its expected yearly growth, in percent as typed (#140); 5% to start.
+  const [growth, setGrowth] = useState(String((goal?.growthBps ?? DEFAULT_GROWTH_BPS) / 100));
+  const growthBps = Math.round(Number(growth) * 100);
+  const growthValid = growth.trim() !== '' && growthBps >= 0 && growthBps <= 3000;
   const [icon, setIcon] = useState<GoalIconName | null>(goal?.icon ?? null);
   const [color, setColor] = useState<string | null>(goal?.color ?? null);
   // A photo chosen and not yet sent, or the one it has taken off; null: as it was.
@@ -609,7 +615,24 @@ function GoalDialog({
     const n = (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth()) + 1;
     return n >= 1 ? n : null;
   })();
-  const toMake = target && months ? Math.max(0, Math.ceil((target - funded) / months)) : null;
+  // Percentage claims grow at its expected rate meanwhile (G18, #140).
+  const growingNow =
+    accounts.reduce((s, a) => {
+      const d = claims[a.accountId]!;
+      return s + (d.on && d.kind === 'percent' ? worth(a, d) : 0);
+    }, 0) + others.filter((c) => c.percentBps !== null).reduce((s, c) => s + c.valueMinor, 0);
+  const toMake =
+    target && months
+      ? (planToMake(
+          {
+            progressMinor: funded,
+            targetMinor: target,
+            growingMinor: growingNow,
+            growthBps: growthValid ? growthBps : 0,
+          },
+          months,
+        ) ?? 0)
+      : null;
 
   const save = useMutation({
     mutationFn: async () => {
@@ -629,6 +652,7 @@ function GoalDialog({
             targetMinor: target,
             targetDate: date,
             planMinor: plan,
+            growthBps,
             icon,
             color,
             claims: chosen.map((a) => ({
@@ -646,6 +670,7 @@ function GoalDialog({
           ...(target !== goal.targetMinor ? { targetMinor: target } : {}),
           ...(date !== goal.targetDate ? { targetDate: date } : {}),
           ...(plan !== goal.planMinor ? { planMinor: plan } : {}),
+          ...(growthBps !== goal.growthBps ? { growthBps } : {}),
           ...(icon !== goal.icon ? { icon } : {}),
           ...(color !== goal.color ? { color } : {}),
         };
@@ -685,6 +710,7 @@ function GoalDialog({
   const err = save.error as ApiError | null;
   const valid =
     name.trim() &&
+    growthValid &&
     target &&
     target > 0 &&
     accounts.every((a) => {
@@ -864,6 +890,24 @@ function GoalDialog({
             </p>
           ) : null}
         </div>
+        {goal?.kind === 'pay_down' ? null : (
+          <div className="space-y-1">
+            <TextField
+              label="Expected growth a year"
+              value={growth}
+              inputMode="decimal"
+              onChange={(v) => setGrowth(v.replace(/[^0-9.]/g, ''))}
+              isDisabled={!canEdit}
+              isInvalid={!growthValid}
+              errorMessage="From 0% to 30%"
+              className="w-40"
+            />
+            <p className="text-xs text-muted">
+              Percent. Percentage claims grow at this when Fiscus works out whether it’s on track
+              and when it gets there. Fixed amounts and what you put in each month don’t.
+            </p>
+          </div>
+        )}
         {goal && goal.kind === 'save' && goal.scope === 'household' && shared ? (
           <WhoPutIn
             householdId={householdId}

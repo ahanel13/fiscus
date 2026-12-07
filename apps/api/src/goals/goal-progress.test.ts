@@ -106,6 +106,8 @@ describe('goals: progress and status', () => {
       targetMinor: 1200000,
       targetDate: `${month(6)}-28`,
       planMinor: 50000,
+      // No expected growth, so the projection is what moves in (growth: goal-growth.test.ts).
+      growthBps: 0,
       claims: [
         { accountId: acct.harbor, amountMinor: 300000 },
         { accountId: acct.brokerage, percentBps: 2000 },

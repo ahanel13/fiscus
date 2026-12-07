@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
-import { goalHistory, goalProgress, paceOf, savingsPace, steadyAt } from './goal-progress.js';
+import {
+  goalHistory,
+  goalProgress,
+  grown,
+  monthsToTarget,
+  paceOf,
+  planToMake,
+  savingsPace,
+  steadyAt,
+} from './goal-progress.js';
 
 const fixed = (accountId: string, amountMinor: number) => ({
   accountId,
@@ -183,6 +192,87 @@ describe('savingsPace (walkthrough §4)', () => {
       savingsPace({ ...base, progressMinor: 500_000, paceMinor: 1_000, steady: s }).status,
     ).toBe('at_risk');
     expect(savingsPace({ ...base, progressMinor: 600_000, steady: s }).status).toBe('done');
+  });
+});
+
+describe('expected growth (#140, G18)', () => {
+  const base = {
+    progressMinor: 300_000,
+    targetMinor: 600_000,
+    targetDate: '2027-05-01',
+    planMinor: 50_000,
+    shortMinor: 0,
+    thisMonth: '2026-11',
+  };
+
+  it('compounds a yearly rate month by month', () => {
+    expect(grown(100_000, 1000, 12)).toBeCloseTo(110_000, 6);
+    expect(grown(100_000, 0, 12)).toBe(100_000);
+  });
+
+  it('grows percentage claims, not fixed ones or what moves in', () => {
+    // Without growth: $250 a month covers $3,000 in 12 months, so October.
+    expect(savingsPace({ ...base, paceMinor: 25_000 }).projectedMonth).toBe('2027-10');
+    // All of it in percentage claims at 10%: September.
+    expect(
+      savingsPace({ ...base, paceMinor: 25_000, growingMinor: 300_000, growthBps: 1000 })
+        .projectedMonth,
+    ).toBe('2027-09');
+    // In fixed claims, nothing grows.
+    expect(
+      savingsPace({ ...base, paceMinor: 25_000, growingMinor: 0, growthBps: 1000 }).projectedMonth,
+    ).toBe('2027-10');
+  });
+
+  it('can get there on growth alone, and says when it never would', () => {
+    expect(monthsToTarget({ ...base, paceMinor: 0, growingMinor: 300_000, growthBps: 1000 })).toBe(
+      88,
+    );
+    expect(
+      savingsPace({
+        ...base,
+        paceMinor: 0,
+        planMinor: null,
+        growingMinor: 300_000,
+        growthBps: 1000,
+      }).projectedMonth,
+    ).toBe('2034-02');
+    expect(monthsToTarget({ ...base, paceMinor: 0, growingMinor: 0, growthBps: 1000 })).toBeNull();
+  });
+
+  it('asks less a month to make the date when claims grow', () => {
+    expect(planToMake(base, 7)).toBe(42_858);
+    expect(planToMake({ ...base, growingMinor: 300_000, growthBps: 1000 }, 7)).toBe(40_407);
+    // Growth alone makes it: nothing more a month.
+    expect(planToMake({ ...base, growingMinor: 300_000, growthBps: 3000 }, 40)).toBeNull();
+    expect(planToMake(base, 0)).toBeNull();
+  });
+
+  it('projects with growth, and offers the plan that makes the date', () => {
+    const p = goalProgress({
+      goalId: 'g',
+      thisMonth: '2026-11',
+      monthFraction: 0.5,
+      firstMonth: '2026-01',
+      targetMinor: 600_000,
+      targetDate: '2027-05-01',
+      planMinor: 0,
+      shortMinor: 0,
+      progressMinor: 300_000,
+      months: [],
+      moved: new Map([
+        ['2026-08', 25_000],
+        ['2026-09', 25_000],
+        ['2026-10', 25_000],
+      ]),
+      start: { month: '2026-01', minor: 0 },
+      growingMinor: 300_000,
+      growthBps: 1000,
+    });
+    expect(p.pace).toMatchObject({ status: 'at_risk', projectedMonth: '2027-09' });
+    expect(p.projection.at(-1)).toEqual({ month: '2027-09', savedMinor: 600_000 });
+    expect(p.projection[0]!.savedMinor).toBe(Math.round(300_000 * 1.1 ** (1 / 12) + 25_000));
+    expect(p.fixes).toEqual({ planMinor: 40_407, month: '2027-09' });
   });
 });
 
