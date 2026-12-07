@@ -285,6 +285,8 @@ export async function runRules(
     ).map((s) => [s.transactionId, s.goalId]),
   );
 
+  const alone = liveMembers.size === 1;
+
   const plans: Plan[] = [];
   for (const row of candidates) {
     const personSet = new Set(overwrite ? [] : Object.keys(row.fieldVersions));
@@ -355,7 +357,10 @@ export async function runRules(
         !personSet.has('goalId') &&
         row.amountMinor < 0 &&
         !row.transferGroupId &&
-        (goal.memberId === null || goal.memberId === rule.memberId)
+        (goal.memberId === null ||
+          goal.memberId === rule.memberId ||
+          // On their own, the author's household rule may pay from their own goals.
+          (alone && rule.memberId === null && goal.memberId === rule.authorMemberId))
       ) {
         plan.goal = goal.id;
         plan.by.goalId = rule.id;

@@ -238,7 +238,8 @@ and those it's shared with in full; never a viewer. That lowers claims on accoun
 Alex's private savings included: the goal's claims are for spending on it, and the others see only
 the claim, never the account (G7). A goal of your own pays only for what's yours alone, and no one
 else sees that it did (G15). A rule pays from a goal its scope sees: a household rule from the
-household's goals, yours from yours too.
+household's goals, yours from yours too. On your own, every rule is the household's and your goals
+are yours, so a household rule may pay from them; once someone joins, it stops.
 
 **G27. Taking it back gives back what it took, as far as there's room.** Unlinking, deleting or
 splitting a purchase puts each claim back by what it took from it, never past what the account has

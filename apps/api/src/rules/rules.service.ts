@@ -46,7 +46,12 @@ export class RulesService {
 
   async create(ctx: HouseholdContext, input: CreateInput): Promise<Rule> {
     return this.scope.run(ctx, async (tx, activity) => {
-      await this.#checkActions(tx, input.actions, input.scope === 'mine' ? ctx.memberId : null);
+      await this.#checkActions(
+        tx,
+        ctx,
+        input.actions,
+        input.scope === 'mine' ? ctx.memberId : null,
+      );
       const memberId = input.scope === 'mine' ? ctx.memberId : null;
       const [{ last }] = (await tx
         .select({ last: max(rules.position) })
@@ -87,6 +92,7 @@ export class RulesService {
       // You become its author, so its transfer account must be one you own.
       await this.#checkActions(
         tx,
+        ctx,
         patch.actions ?? (before.actions as RuleActions),
         before.memberId,
       );
@@ -246,7 +252,12 @@ export class RulesService {
    * A transfer goes to an account you own (TXN-08), and recording its other side needs a manual
    * account that follows its transactions (transfers.md §3). Checked again whenever it runs.
    */
-  async #checkActions(tx: Executor, actions: RuleActions, memberId: string | null) {
+  async #checkActions(
+    tx: Executor,
+    ctx: HouseholdContext,
+    actions: RuleActions,
+    memberId: string | null,
+  ) {
     if (actions.goalId) {
       // A savings goal the rule's scope sees: the household's rules pay from the household's
       // goals; yours, from yours too (G6, G14, G15). Checked again whenever it runs.
@@ -254,7 +265,17 @@ export class RulesService {
         .select({ kind: goals.kind, memberId: goals.memberId, archivedAt: goals.archivedAt })
         .from(goals)
         .where(eq(goals.id, actions.goalId));
-      if (!goal || (goal.memberId !== null && goal.memberId !== memberId)) {
+      // On your own, a household rule is yours as much as the goal is: no one else to see it.
+      const alone =
+        memberId === null &&
+        goal?.memberId === ctx.memberId &&
+        (
+          await tx
+            .select({ id: householdMembers.id })
+            .from(householdMembers)
+            .where(isNull(householdMembers.leftAt))
+        ).length === 1;
+      if (!goal || (goal.memberId !== null && goal.memberId !== memberId && !alone)) {
         throw new Problem(
           422,
           'invalid_goal',

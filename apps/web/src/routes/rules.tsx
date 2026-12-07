@@ -605,7 +605,10 @@ export function RuleEditor({
   // Savings goals it may pay from (G14): a household rule, the household's; yours, yours too.
   const goalList = useQuery(goalsQuery(householdId)).data?.goals ?? [];
   const savingsGoals = goalList.filter(
-    (g) => g.kind === 'save' && (scope === 'mine' || g.scope === 'household' || g.id === d.goalId),
+    (g) =>
+      g.kind === 'save' &&
+      // On your own, a household rule may pay from your goals too: no one else sees it.
+      (scope === 'mine' || g.scope === 'household' || members.length <= 1 || g.id === d.goalId),
   );
   const chooseScope = rule === null && members.length > 1;
   const valid =
@@ -970,7 +973,9 @@ export function RuleEditor({
               <p className="text-xs text-muted">
                 Purchases it matches lower the goal’s claims, and count in their category without
                 counting against it.
-                {scope === 'household' ? ' A household rule pays from the household’s goals.' : ''}
+                {scope === 'household' && members.length > 1
+                  ? ' A household rule pays from the household’s goals.'
+                  : ''}
               </p>
             </RemovablePart>
           ) : null}

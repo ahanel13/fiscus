@@ -366,6 +366,53 @@ describe('spending from a goal', () => {
     expect(again.body.data).toEqual({ changed: 0 });
   });
 
+  it('lets a household rule pay from your own goal when you’re the only one in it', async () => {
+    const C = new TestClient(app);
+    await C.post('/api/v1/auth/signup', {
+      email: 'solo@spend.test',
+      password: 'spend test Password1!',
+      displayName: 'solo',
+    });
+    const solo = (
+      await C.post('/api/v1/households', {
+        name: 'Solo',
+        baseCurrency: 'USD',
+        timezone: 'UTC',
+        financeStyle: 'hybrid',
+      })
+    ).body.data.id as string;
+    const at = (p: string) => `/api/v1/households/${solo}${p}`;
+    const savings = (
+      await C.post(at('/accounts'), {
+        type: 'depository',
+        subtype: 'savings',
+        name: 'Savings',
+        openingBalance: { amountMinor: 100000, asOf: yesterday },
+      })
+    ).body.data.id as string;
+    const own = await C.post(at('/goals'), {
+      name: 'Bike',
+      scope: 'mine',
+      targetMinor: 90000,
+      claims: [{ accountId: savings, amountMinor: 50000 }],
+    });
+    expect(own.status, JSON.stringify(own.body)).toBe(201);
+    const rule = await C.post(at('/rules'), {
+      conditions: { description: { op: 'contains', value: 'Bike shop' } },
+      actions: { goalId: own.body.data.id },
+    });
+    expect(rule.status, JSON.stringify(rule.body)).toBe(201);
+    const t = await C.post(at('/transactions'), {
+      accountId: savings,
+      date: today,
+      amountMinor: -20000,
+      displayName: 'Bike shop',
+    });
+    await C.post(at(`/rules/${rule.body.data.id}/apply`), {});
+    const paid = (await C.get(at(`/transactions/${t.body.data.id}`))).body.data as Transaction;
+    expect(paid.goalSpend).toMatchObject({ goalName: 'Bike', coveredMinor: 20000, byRule: true });
+  });
+
   it('pays from a goal in bulk, each on its own', async () => {
     const a = await purchase(acct.visa, -1000, 'Snack');
     const b = await purchase(acct.visa, 1000, 'Snack refund');

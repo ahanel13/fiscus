@@ -91,7 +91,9 @@ export function PaidFromGoal({
         {goals.map((g) => (
           <SelectItem key={g.id} id={g.id} textValue={g.name}>
             {g.name}
-            {g.scope === 'mine' ? <span className="text-muted"> · yours</span> : null}
+            {g.scope === 'mine' && members.length > 1 ? (
+              <span className="text-muted"> · yours</span>
+            ) : null}
           </SelectItem>
         ))}
       </Select>
