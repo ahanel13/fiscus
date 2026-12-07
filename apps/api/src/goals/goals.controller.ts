@@ -9,6 +9,7 @@ import {
   goalClaimSchema,
   type GoalContributions,
   goalImageSchema,
+  goalScopeChangeSchema,
   type GoalProgress,
   type GoalsOverview,
   orderGoalsSchema,
@@ -176,6 +177,16 @@ export class GoalsController {
     @Param('goalId', UuidPipe) goalId: string,
   ): Promise<{ data: GoalProgress }> {
     return { data: await this.goals.progress(ctx, goalId) };
+  }
+
+  /** Whose it is (G30): the household's, or yours. */
+  @Put(':goalId/scope')
+  async setScope(
+    @Household() ctx: HouseholdContext,
+    @Param('goalId', UuidPipe) goalId: string,
+    @Body(new ZodPipe(goalScopeChangeSchema)) body: z.infer<typeof goalScopeChangeSchema>,
+  ): Promise<{ data: Goal }> {
+    return { data: await this.goals.setScope(ctx, goalId, body.scope) };
   }
 
   /** Puts it away, or brings it back. */

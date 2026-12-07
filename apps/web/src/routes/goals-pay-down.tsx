@@ -366,15 +366,19 @@ export function DebtDialog({
   householdId,
   goal,
   currency,
+  shared,
   onClose,
 }: {
   householdId: string;
   goal: Goal;
   currency: string;
+  /** Two or more in the household: it can be the household's or yours (G30). */
+  shared: boolean;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
   const d = goal.debt!;
+  const [scope, setScope] = useState(goal.scope);
   const [name, setName] = useState(goal.name);
   const [target, setTarget] = useState<number | null>(goal.targetMinor);
   const [date, setDate] = useState<string | null>(goal.targetDate);
@@ -414,6 +418,10 @@ export function DebtDialog({
           body: patch,
           headers: { 'if-match': `"v${goal.version}"` },
         });
+      }
+      // Whose it is goes last: it changes the goal's version.
+      if (scope !== goal.scope) {
+        await api('PUT', `${base(householdId)}/goals/${goal.id}/scope`, { body: { scope } });
       }
       const url = `${base(householdId)}/goals/${goal.id}/image`;
       if (photo === 'remove') await api('DELETE', url);
@@ -460,6 +468,7 @@ export function DebtDialog({
           }
           onRemovePhoto={() => setPhoto(goal.imageVersion ? 'remove' : null)}
         />
+        {shared ? <WhoseGoal value={scope} onChange={setScope} was={goal.scope} /> : null}
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="Name" value={name} onChange={setName} />
           <AmountInput
@@ -524,5 +533,43 @@ export function DebtDialog({
         </DialogActions>
       </div>
     </Dialog>
+  );
+}
+
+/**
+ * Whose a goal is (G30), when changing it: the household's, which everyone sees and which goes in
+ * the shared budget, or yours, which only you see and which goes in your own (G4, G15).
+ */
+export function WhoseGoal({
+  value,
+  was,
+  onChange,
+  isDisabled,
+}: {
+  value: Goal['scope'];
+  was: Goal['scope'];
+  onChange: (scope: Goal['scope']) => void;
+  isDisabled?: boolean;
+}) {
+  return (
+    <div className="space-y-1">
+      <RadioGroup
+        label="Whose"
+        value={value}
+        onChange={(v) => onChange(v as Goal['scope'])}
+        orientation="horizontal"
+        isDisabled={isDisabled}
+      >
+        <Radio value="household">Ours</Radio>
+        <Radio value="mine">Mine, only you see it</Radio>
+      </RadioGroup>
+      {value !== was ? (
+        <p className="text-xs text-muted">
+          {value === 'mine'
+            ? 'Only you will see it, and its plan moves to your own budget. Everyone sees that it’s now yours.'
+            : 'Everyone will see it, and its plan moves to the shared budget.'}
+        </p>
+      ) : null}
+    </div>
   );
 }

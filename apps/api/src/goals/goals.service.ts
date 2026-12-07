@@ -396,6 +396,92 @@ export class GoalsService {
   }
 
   /**
+   * Changes whose a goal is (G15, G30): the household's becomes yours, or yours the household's.
+   * Yours, only you see it, so it may take only what's yours: claims on accounts you own, a debt you
+   * own, and purchases that were yours alone. Its line moves to that scope's budget (G4), and
+   * zero-based money moved to or from it in the other budget goes, as its line isn't there any more.
+   */
+  async setScope(
+    ctx: HouseholdContext,
+    goalId: string,
+    scope: 'household' | 'mine',
+  ): Promise<Goal> {
+    return this.scope.run(ctx, async (tx, activity) => {
+      const row = await findGoal(tx, goalId);
+      checkCanEdit(ctx, row);
+      const was = row.memberId === null ? 'household' : 'mine';
+      if (was === scope) return this.#one(tx, ctx, goalId);
+      if (scope === 'mine') {
+        const notYours = new Problem(
+          422,
+          'not_all_yours',
+          'Only a goal on what’s yours can be yours',
+          'It draws on, or pays down, an account you don’t own. Its owners take that claim off first.',
+        );
+        const claims = await tx
+          .select({ accountId: goalClaims.accountId })
+          .from(goalClaims)
+          .where(eq(goalClaims.goalId, goalId));
+        for (const a of [
+          ...claims.map((c) => c.accountId),
+          ...(row.accountId ? [row.accountId] : []),
+        ]) {
+          if ((await accountClaimed(tx, a)).length === 0) throw notYours;
+        }
+        // A goal of your own pays only for what's yours alone (G15, #139).
+        const { rows } = await tx.execute<{ n: number }>(sql`
+          SELECT count(*)::int AS n FROM goal_spends s
+          LEFT JOIN transactions t ON t.id = s.transaction_id
+          WHERE s.goal_id = ${goalId}::uuid AND (t.id IS NULL OR coalesce(
+            (SELECT array_agg(a.member_id) FROM transaction_attributions a
+             WHERE a.transaction_id = t.id),
+            (SELECT array_agg(o.member_id) FROM fiscus_owners_on(t.account_id, t.effective_date) o))
+            IS DISTINCT FROM ARRAY[${ctx.memberId}::uuid])`);
+        if ((rows[0]?.n ?? 0) > 0) {
+          throw new Problem(
+            422,
+            'shared_spending',
+            'It paid for something that wasn’t yours alone',
+            'Take those purchases off the goal first.',
+          );
+        }
+      } else if (row.accountId) {
+        const [debt] = (await debtsOf(tx, [row.accountId])).values();
+        if (debt?.private) {
+          throw new Problem(
+            422,
+            'private_debt',
+            'This account is private',
+            'Everyone sees the household’s goals, and its balance with them. Share the account first.',
+          );
+        }
+      }
+      // Its line leaves the other budget: money moved to or from it there goes with it.
+      await tx.execute(sql`
+        DELETE FROM budget_moves m USING budgets b
+        WHERE b.id = m.budget_id AND (m.from_goal_id = ${goalId}::uuid OR m.to_goal_id = ${goalId}::uuid)
+          AND ${scope === 'mine' ? sql`b.member_id IS NULL` : sql`b.member_id IS NOT NULL`}`);
+      const [updated] = await tx
+        .update(goals)
+        .set({
+          memberId: scope === 'mine' ? ctx.memberId : null,
+          version: sql`${goals.version} + 1`,
+        })
+        .where(eq(goals.id, goalId))
+        .returning(goalColumns);
+      // Everyone saw it go, or sees it arrive; nothing more of a goal of your own (G15).
+      await activity.record({
+        action: scope === 'mine' ? 'goal.made_yours' : 'goal.shared',
+        targetType: 'goal',
+        targetId: goalId,
+        metadata: { name: updated!.name },
+        visibleToHousehold: true,
+      });
+      return this.#one(tx, ctx, goalId);
+    });
+  }
+
+  /**
    * Puts a goal away, or brings it back (GOAL-03/04). Away, its claims end (the money stays,
    * unclaimed) and what they were worth is kept to show; back, it starts with no accounts and goes
    * last in priority.

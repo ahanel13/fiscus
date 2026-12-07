@@ -255,6 +255,15 @@ and what a month needs to make its date. Fixed claims don't, and neither does wh
 month: it can land in a plain savings account. So "on track" leans cautious, and a goal can reach
 its target on growth alone. The rate is the goal's (0% to 30%), set on New goal and when editing.
 
+**G30. A goal can change whose it is.** Editing a goal offers **Whose: Ours / Mine**, in a
+household of two or more. The household's becomes yours only when it takes nothing that isn't
+yours: its claims are on accounts you own, a pay-down goal's debt is one you own (a joint card you
+alone pay off is fine), and any purchases it paid for were yours alone (G15). Yours becomes the
+household's unless it's on a private debt, whose balance everyone would see. Its plan moves to
+that scope's budget (G4), and money moved to or from it in the other budget (zero-based) goes, as
+its line isn't there any more. Everyone sees in the household's activity that it became yours, or
+the household's.
+
 ---
 
 ## 8. Paying down debt
@@ -398,6 +407,7 @@ A Mine goal only ever notifies you.
 | G27 | Unlinking, deleting or splitting it gives each claim back what it took, as far as the account has free | #139 |
 | G28 | Spending from a goal shows as spent, and isn't a contribution taken back | #139, #133 |
 | G29 | A savings goal's percentage claims grow at its expected rate (5% unless changed); fixed claims and new money don't | #140 |
+| G30 | A goal can change between Ours and Mine; Mine only when everything it takes is yours, Ours unless on a private debt | #132, #134 |
 
 ## Open questions
 

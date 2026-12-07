@@ -51,7 +51,7 @@ import {
   TextField,
   toast,
 } from '../components/ui.js';
-import { DebtDialog, ManageDebts, PayDown } from './goals-pay-down.js';
+import { DebtDialog, ManageDebts, PayDown, WhoseGoal } from './goals-pay-down.js';
 
 // Goals (#132, #134, #136, #137, #138; goals walkthrough §1–§5, §8): savings goals that draw on
 // accounts by claims, a fixed amount or a percentage of each (G2), and paying down loans and cards
@@ -387,6 +387,7 @@ export function GoalsPage() {
           householdId={householdId}
           goal={editing}
           currency={currency}
+          shared={shared}
           onClose={() => setEditing(null)}
         />
       ) : editing && data ? (
@@ -680,6 +681,10 @@ function GoalDialog({
             headers: { 'if-match': `"v${goal.version}"` },
           });
         }
+        // Whose it is goes after: it changes the goal's version (G30).
+        if (scope !== goal.scope) {
+          await api('PUT', `${base(householdId)}/goals/${goal.id}/scope`, { body: { scope } });
+        }
         await sendPhoto(goal.id);
       }
       for (const a of accounts) {
@@ -752,6 +757,14 @@ function GoalDialog({
             isDisabled={!canEdit}
             placeholder="A trip, a house, a cushion"
           />
+          {shared && goal ? (
+            <WhoseGoal
+              value={scope}
+              was={goal.scope}
+              onChange={setScope}
+              isDisabled={!goal.canEdit}
+            />
+          ) : null}
           {shared && !goal ? (
             <RadioGroup
               label="Whose"
