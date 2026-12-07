@@ -340,6 +340,11 @@ export interface BudgetMonth {
    * your own, yours. An allowance's category has it as its amount, set in the household's budget.
    */
   allowances: AllowanceLine[];
+  /**
+   * Purchases paid from a goal this month (G6, #139): shown in their category, marked with the
+   * goal, and counted against nothing (the category's limit, flex, Ready to assign, a bucket).
+   */
+  fromGoals: { categoryId: string; goalId: string; goalName: string; amountMinor: number }[];
   view: BudgetMonthView;
 }
 

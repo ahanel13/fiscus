@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { accounts, type Executor, householdMembers, rules, transactions } from '@fiscus/db';
+import { accounts, type Executor, goals, householdMembers, rules, transactions } from '@fiscus/db';
 import { accessLevels, type EngineRule, runRules } from '@fiscus/ledger';
 import type {
   createRuleSchema,
@@ -46,7 +46,12 @@ export class RulesService {
 
   async create(ctx: HouseholdContext, input: CreateInput): Promise<Rule> {
     return this.scope.run(ctx, async (tx, activity) => {
-      await this.#checkActions(tx, input.actions);
+      await this.#checkActions(
+        tx,
+        ctx,
+        input.actions,
+        input.scope === 'mine' ? ctx.memberId : null,
+      );
       const memberId = input.scope === 'mine' ? ctx.memberId : null;
       const [{ last }] = (await tx
         .select({ last: max(rules.position) })
@@ -85,7 +90,12 @@ export class RulesService {
       const [before] = await tx.select().from(rules).where(eq(rules.id, id));
       if (!before) throw problems.notFound();
       // You become its author, so its transfer account must be one you own.
-      await this.#checkActions(tx, patch.actions ?? (before.actions as RuleActions));
+      await this.#checkActions(
+        tx,
+        ctx,
+        patch.actions ?? (before.actions as RuleActions),
+        before.memberId,
+      );
       const [row] = await tx
         .update(rules)
         .set({
@@ -242,7 +252,42 @@ export class RulesService {
    * A transfer goes to an account you own (TXN-08), and recording its other side needs a manual
    * account that follows its transactions (transfers.md §3). Checked again whenever it runs.
    */
-  async #checkActions(tx: Executor, actions: RuleActions) {
+  async #checkActions(
+    tx: Executor,
+    ctx: HouseholdContext,
+    actions: RuleActions,
+    memberId: string | null,
+  ) {
+    if (actions.goalId) {
+      // A savings goal the rule's scope sees: the household's rules pay from the household's
+      // goals; yours, from yours too (G6, G14, G15). Checked again whenever it runs.
+      const [goal] = await tx
+        .select({ kind: goals.kind, memberId: goals.memberId, archivedAt: goals.archivedAt })
+        .from(goals)
+        .where(eq(goals.id, actions.goalId));
+      // On your own, a household rule is yours as much as the goal is: no one else to see it.
+      const alone =
+        memberId === null &&
+        goal?.memberId === ctx.memberId &&
+        (
+          await tx
+            .select({ id: householdMembers.id })
+            .from(householdMembers)
+            .where(isNull(householdMembers.leftAt))
+        ).length === 1;
+      if (!goal || (goal.memberId !== null && goal.memberId !== memberId && !alone)) {
+        throw new Problem(
+          422,
+          'invalid_goal',
+          memberId === null
+            ? 'Choose one of the household’s goals for a household rule'
+            : 'Choose a goal you see',
+        );
+      }
+      if (goal.kind !== 'save' || goal.archivedAt) {
+        throw new Problem(422, 'invalid_goal', 'Only a savings goal that isn’t put away pays');
+      }
+    }
     const t = actions.transferTo;
     if (!t) return;
     if ((await accessLevels(tx)).get(t.accountId) !== 'owner') {

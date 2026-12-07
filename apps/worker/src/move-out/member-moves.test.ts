@@ -236,6 +236,20 @@ describe('moving out', () => {
         .replaceAll('$5', `'${savings}'`)
         .replaceAll('$6', `'${joint}'`),
     );
+    // Paid from goals (#139): the boat from Sam's trip (both move), groceries from the household's
+    // house (the purchase moves, the goal stays).
+    await h.owner.query(
+      `INSERT INTO goal_spends (transaction_id, household_id, goal_id, covered_minor) VALUES
+         ($1, $3, $4, 9000), ($2, $3, $5, 4000);
+       INSERT INTO goal_spend_draws (transaction_id, household_id, account_id, amount_minor) VALUES
+         ($1, $3, $6, 9000), ($2, $3, $6, 4000);`
+        .replaceAll('$1', `'${onBoat}'`)
+        .replaceAll('$2', `'${forAda}'`)
+        .replaceAll('$3', `'${H}'`)
+        .replaceAll('$4', `'${trip}'`)
+        .replaceAll('$5', `'${house}'`)
+        .replaceAll('$6', `'${savings}'`),
+    );
     const rule = randomUUID();
     await h.owner.query(
       `INSERT INTO rules (id, household_id, member_id, author_member_id, position, conditions, actions)
@@ -469,6 +483,13 @@ describe('moving out', () => {
       household_id: H,
     });
     expect(await q('SELECT 1 FROM goal_claims WHERE goal_id = $1', [house])).toEqual([]);
+    // A spend moves when its purchase and goal both do; one that would span households goes.
+    expect(await q('SELECT transaction_id, household_id FROM goal_spends ORDER BY 1')).toEqual([
+      { transaction_id: onBoat, household_id: N },
+    ]);
+    expect(await q('SELECT transaction_id, household_id FROM goal_spend_draws ORDER BY 1')).toEqual(
+      [{ transaction_id: onBoat, household_id: N }],
+    );
     expect(
       await one('SELECT household_id, member_id, conditions, actions FROM rules WHERE id = $1', [
         rule,

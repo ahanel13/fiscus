@@ -43,6 +43,7 @@ import { api, type ApiError } from '../api/client.js';
 import {
   accountsQuery,
   categoriesQuery,
+  goalsQuery,
   householdQuery,
   membersQuery,
   reviewCountQuery,
@@ -57,6 +58,7 @@ import { CategoryName } from '../components/CategoryName.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { MerchantLogo } from '../components/MerchantLogo.js';
 import { PageHeader } from '../components/PageHeader.js';
+import { PaidFromGoal } from '../components/PaidFromGoal.js';
 import { RecurringDialog } from '../components/RecurringDialog.js';
 import {
   Alert,
@@ -119,6 +121,7 @@ import { CountsIn } from './budget.js';
 type Data<T> = { data: T };
 const base = (householdId: string) => `/api/v1/households/${householdId}`;
 const ALL = '__all__';
+const NO_GOAL = '__no_goal__';
 
 export function useInvalidateLedger(householdId: string) {
   const queryClient = useQueryClient();
@@ -368,6 +371,12 @@ export function TransactionList({
           <span className="min-w-0 truncate">{transferLabel(t, members)}</span>
         </Badge>
       ) : null}
+      {t.goalSpend ? (
+        // Paid from a goal (G6): in its category, not counted against it.
+        <Badge tone="positive" className="max-w-full min-w-0">
+          <span className="min-w-0 truncate">from {t.goalSpend.goalName}</span>
+        </Badge>
+      ) : null}
       {t.excluded ? <Badge>Excluded</Badge> : null}
       {t.dateEdited ? <Badge>Date moved</Badge> : null}
     </>
@@ -615,6 +624,11 @@ export function TransactionsPage() {
     useQuery({ ...reviewCountQuery(householdId), enabled: household.you.role !== 'viewer' }).data
       ?.count ?? 0;
 
+  // Savings goals purchases can be paid from (G6, G14), for the bulk bar.
+  const savingsGoals = (
+    useQuery({ ...goalsQuery(householdId), enabled: household.you.role !== 'viewer' }).data
+      ?.goals ?? []
+  ).filter((g) => g.kind === 'save');
   const bulk = useMutation({
     mutationFn: (changes: Record<string, unknown>) =>
       api<Data<BulkUpdateResult>>('PATCH', `${base(householdId)}/transactions`, {
@@ -871,6 +885,29 @@ export function TransactionsPage() {
                 >
                   Mark reviewed
                 </Button>
+                {savingsGoals.length ? (
+                  <div className="w-56">
+                    <Select
+                      aria-label="Paid from a goal"
+                      placeholder="Paid from a goal…"
+                      value={null}
+                      onChange={(v) =>
+                        v && bulk.mutate({ goalId: v === NO_GOAL ? null : String(v) })
+                      }
+                    >
+                      {[
+                        ...savingsGoals.map((g) => (
+                          <SelectItem key={g.id} id={g.id} textValue={`From ${g.name}`}>
+                            From {g.name}
+                          </SelectItem>
+                        )),
+                        <SelectItem key={NO_GOAL} id={NO_GOAL} textValue="Not from a goal">
+                          Not from a goal
+                        </SelectItem>,
+                      ]}
+                    </Select>
+                  </div>
+                ) : null}
                 {ownsAny ? (
                   <MoveToAccount
                     householdId={householdId}
@@ -1416,6 +1453,14 @@ export function TransactionDetails({
           <p className="text-xs text-muted">You can see this transaction but not change it.</p>
         )}
       </Form>
+
+      <PaidFromGoal
+        householdId={householdId}
+        t={t}
+        members={members}
+        groups={groups}
+        onChanged={invalidate}
+      />
 
       {members.length > 1 ? (
         <section className="space-y-2">

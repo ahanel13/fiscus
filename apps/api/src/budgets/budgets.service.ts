@@ -215,6 +215,7 @@ export class BudgetsService {
           definition.goals.map((g) => g.id),
         ),
         allowances: allowancesIn(month, definition.allowances),
+        fromGoals: await fromGoalsIn(tx, ledger.get(month)),
         view: viewOf(out.kind, out.view, definition, month),
       };
     });
@@ -1559,4 +1560,36 @@ function withPeriod(
       },
     ],
   };
+}
+
+/**
+ * Purchases paid from goals in a month (G6, #139), by category and goal, with the goal's name: in
+ * their category, counted against nothing.
+ */
+async function fromGoalsIn(
+  tx: Executor,
+  activity: MonthActivity | undefined,
+): Promise<BudgetMonth['fromGoals']> {
+  const pairs = [...(activity?.fromGoalsMinor ?? new Map<string, Map<string, number>>())].flatMap(
+    ([categoryId, byGoal]) =>
+      [...byGoal].map(([goalId, amountMinor]) => ({ categoryId, goalId, amountMinor })),
+  );
+  if (pairs.length === 0) return [];
+  const names = new Map(
+    (
+      await tx
+        .select({ id: goals.id, name: goals.name })
+        .from(goals)
+        .where(
+          inArray(
+            goals.id,
+            pairs.map((p) => p.goalId),
+          ),
+        )
+    ).map((g) => [g.id, g.name]),
+  );
+  return pairs.flatMap((p) => {
+    const goalName = names.get(p.goalId);
+    return goalName ? [{ ...p, goalName }] : [];
+  });
 }

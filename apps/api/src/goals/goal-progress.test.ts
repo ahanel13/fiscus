@@ -151,8 +151,22 @@ describe('goals: progress and status', () => {
     expect(p.thisMonth).toBe(month(0));
     expect(p.months).toEqual([
       // Earmarking $3,000 and 20% of $10,000 is progress, not saving (G11).
-      { month: month(-4), savedMinor: 500000, movedMinor: 0, marketMinor: 0, claimsMinor: 500000 },
-      { month: month(-3), savedMinor: 500000, movedMinor: 150000, marketMinor: 0, claimsMinor: 0 },
+      {
+        month: month(-4),
+        savedMinor: 500000,
+        movedMinor: 0,
+        marketMinor: 0,
+        claimsMinor: 500000,
+        spentMinor: 0,
+      },
+      {
+        month: month(-3),
+        savedMinor: 500000,
+        movedMinor: 150000,
+        marketMinor: 0,
+        claimsMinor: 0,
+        spentMinor: 0,
+      },
       // The brokerage account's fall is the market's, never a missed month (G12).
       {
         month: month(-2),
@@ -160,9 +174,24 @@ describe('goals: progress and status', () => {
         movedMinor: 150000,
         marketMinor: -20000,
         claimsMinor: 0,
+        spentMinor: 0,
       },
-      { month: month(-1), savedMinor: 480000, movedMinor: 150000, marketMinor: 0, claimsMinor: 0 },
-      { month: month(0), savedMinor: 480000, movedMinor: 0, marketMinor: 0, claimsMinor: 0 },
+      {
+        month: month(-1),
+        savedMinor: 480000,
+        movedMinor: 150000,
+        marketMinor: 0,
+        claimsMinor: 0,
+        spentMinor: 0,
+      },
+      {
+        month: month(0),
+        savedMinor: 480000,
+        movedMinor: 0,
+        marketMinor: 0,
+        claimsMinor: 0,
+        spentMinor: 0,
+      },
     ]);
     expect(p.steady).toEqual({
       fromMonth: month(-4),
@@ -218,7 +247,14 @@ describe('goals: progress and status', () => {
     const seen = (await progress(V, goal.trip)).body.data as GoalProgress;
     // Vic and Sam joined this month: its history from then on, and nothing before is known.
     expect(seen.months).toEqual([
-      { month: month(0), savedMinor: 480000, movedMinor: 0, marketMinor: 0, claimsMinor: 0 },
+      {
+        month: month(0),
+        savedMinor: 480000,
+        movedMinor: 0,
+        marketMinor: 0,
+        claimsMinor: 0,
+        spentMinor: 0,
+      },
     ]);
     // Its pace is still what moved over three months: accounts aren't windowed.
     expect(seen.pace).toMatchObject({ status: 'on_track', paceMinor: 150000 });

@@ -63,6 +63,7 @@ export function describeActions(
     tags: Map<string, string>;
     members: Map<string, string>;
     accounts?: Map<string, string>;
+    goals?: Map<string, string>;
   },
 ): string {
   const parts: string[] = [];
@@ -85,6 +86,7 @@ export function describeActions(
         (a.transferTo.recordIfMissing ? ', recorded there if missing' : ''),
     );
   }
+  if (a.goalId) parts.push(`paid from ${names.goals?.get(a.goalId) ?? 'a goal'}`);
   const text = parts.join(' · ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

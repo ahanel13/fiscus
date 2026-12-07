@@ -56,6 +56,9 @@ export const MEMBER_MOVE_TABLES: Record<string, MemberMoveRule> = {
   goal_claims: 'moves',
   goal_plans: 'moves',
   goal_claim_events: 'moves',
+  // A purchase paid from a goal moves when both do; otherwise the link is dropped (#139).
+  goal_spends: 'moves',
+  goal_spend_draws: 'moves',
   rules: 'moves',
   // What their data uses, so the new household starts out matching.
   categories: 'copied',

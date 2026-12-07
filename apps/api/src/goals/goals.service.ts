@@ -724,6 +724,7 @@ export class GoalsService {
             m.byGoalAccount.get(goalId) ?? new Map<string, number>(),
           ]),
         ),
+        spent: await spentFrom(tx, goalId, ranges.budgetStartDay),
       });
       return goalProgress({
         goalId,
@@ -1252,4 +1253,24 @@ async function record(
     metadata,
     visibleToHousehold: row.memberId === null,
   });
+}
+
+/**
+ * What purchases took from a goal's claims (G6, #139), less what came back, by budget month (G10):
+ * from its claims' history, which says what each change was worth (0124).
+ */
+async function spentFrom(
+  tx: Executor,
+  goalId: string,
+  startDay: number,
+): Promise<Map<string, number>> {
+  const { rows } = await tx.execute<{ month: string; spent: string }>(sql`
+    SELECT fiscus_budget_month_of((e.at AT TIME ZONE h.timezone)::date, ${startDay}::integer) AS month,
+      sum(CASE WHEN e.reason = 'spent' THEN e.worth_minor ELSE -e.worth_minor END)::text AS spent
+    FROM goal_claim_events e
+    JOIN households h ON h.id = e.household_id
+    WHERE e.goal_id = ${goalId}::uuid AND e.reason IN ('spent', 'returned')
+      AND e.worth_minor IS NOT NULL
+    GROUP BY 1`);
+  return new Map(rows.map((r) => [r.month, Number(r.spent)]));
 }

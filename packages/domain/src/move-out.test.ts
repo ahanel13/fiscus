@@ -316,6 +316,16 @@ describe('moveRule', () => {
     ).toEqual({ conditions: { categoryId: null }, actions: { markReviewed: true } });
   });
 
+  it('pays from a goal only when the goal moves too (#139)', () => {
+    const withGoals = { ...maps, goals: new Set(['trip']) };
+    expect(
+      moveRule({ conditions: { direction: 'out' }, actions: { goalId: 'trip' } }, withGoals),
+    ).toEqual({ conditions: { direction: 'out' }, actions: { goalId: 'trip' } });
+    expect(
+      moveRule({ conditions: { direction: 'out' }, actions: { goalId: 'house' } }, withGoals),
+    ).toBeNull();
+  });
+
   it('ends a rule with nothing left to do', () => {
     expect(
       moveRule({ conditions: { direction: 'out' }, actions: { attribution: [] } }, maps),

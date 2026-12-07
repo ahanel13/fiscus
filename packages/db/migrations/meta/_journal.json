@@ -862,6 +862,20 @@
       "when": 1795473278117,
       "tag": "0122_member_move_deferrable",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1795473279117,
+      "tag": "0123_goal_spending",
+      "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1795473280117,
+      "tag": "0124_goal_spending_rls",
+      "breakpoints": true
     }
   ]
 }

@@ -586,6 +586,29 @@ export class MemberMoves {
       );
     }
 
+    // Purchases paid from a goal (#139): the link goes with them when the purchase and its goal
+    // both move. A purchase leaving its goal behind, or a goal leaving the purchase, drops the
+    // link; what it took stays spent, as it was (goals walkthrough G27).
+    const movingGoals = uuids(p.goals);
+    await exec(
+      tx,
+      sql`UPDATE goal_spend_draws SET household_id = ${N}
+          WHERE household_id = ${H} AND transaction_id IN (
+            SELECT transaction_id FROM goal_spends WHERE household_id = ${H}
+              AND goal_id = ANY (${movingGoals}) AND transaction_id IN (${moving}))`,
+    );
+    await exec(
+      tx,
+      sql`UPDATE goal_spends SET household_id = ${N}
+          WHERE household_id = ${H} AND goal_id = ANY (${movingGoals})
+            AND transaction_id IN (${moving})`,
+    );
+    await exec(
+      tx,
+      sql`DELETE FROM goal_spends WHERE household_id = ${H}
+            AND (goal_id = ANY (${movingGoals}) OR transaction_id IN (${moving}))`,
+    );
+
     // The accounts, and what's under them.
     await exec(
       tx,
@@ -770,6 +793,7 @@ export class MemberMoves {
       accounts: new Set(p.accounts),
       categories: new Map(Object.entries(p.categories)),
       tags: new Map(Object.entries(p.tags)),
+      goals: new Set(p.goals),
     };
     for (const r of ruleRows) {
       const moved = moveRule(r, maps);

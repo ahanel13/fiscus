@@ -19,6 +19,7 @@ import {
 import { bytea, id, money, timestamps, versioning } from '../columns.js';
 import { accounts } from './accounts.js';
 import { householdMembers, households } from './households.js';
+import { transactions } from './ledger.js';
 
 // Goals (#131; goals walkthrough, goals and budgets G1–G22). A savings goal draws on accounts by
 // claims: part of a balance, as a fixed amount or a percentage (G2). Progress is the claims added
@@ -174,6 +175,10 @@ export const goalClaimReason = pgEnum('goal_claim_reason', [
   'gave_way',
   /** Ended with its account: closed, or no longer the owner's to claim (G8). */
   'ended',
+  /** Lowered by a purchase paid from the goal (G6, G20, #139): `transaction_id` says which. */
+  'spent',
+  /** Given back when that purchase stopped being paid from it, as far as the account has free. */
+  'returned',
 ]);
 
 /**
@@ -194,6 +199,10 @@ export const goalClaimEvents = pgTable(
     amountAfterMinor: bigint({ mode: 'number' }),
     percentBeforeBps: integer(),
     percentAfterBps: integer(),
+    /** The purchase, for `spent` and `returned` (#139). No foreign key: history outlives it. */
+    transactionId: uuid(),
+    /** What a `spent` or `returned` change was worth, positive: a percentage's share in money. */
+    worthMinor: bigint({ mode: 'number' }),
     at: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -202,5 +211,63 @@ export const goalClaimEvents = pgTable(
       foreignColumns: [goals.householdId, goals.id],
     }).onDelete('cascade'),
     index().on(t.goalId, t.at),
+  ],
+);
+
+/**
+ * A purchase paid from a savings goal (G6, G14, #139): one goal per transaction. `covered_minor` is
+ * what the goal's claims paid; the rest counts as ordinary spending. Seen with the goal (G15);
+ * written only by fiscus_spend_from_goal() and fiscus_goal_spend_undo(), which lower and give back
+ * the claims (migration 0123).
+ */
+export const goalSpends = pgTable(
+  'goal_spends',
+  {
+    transactionId: uuid().primaryKey(),
+    householdId: uuid().notNull(),
+    goalId: uuid().notNull(),
+    coveredMinor: money('covered_minor').notNull(),
+    /** Who linked it; null when a rule did. */
+    memberId: uuid(),
+    /** The rule that linked it, if one did. No foreign key: a deleted rule leaves it be. */
+    ruleId: uuid(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.householdId, t.transactionId],
+      foreignColumns: [transactions.householdId, transactions.id],
+    }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.householdId, t.goalId],
+      foreignColumns: [goals.householdId, goals.id],
+    }).onDelete('cascade'),
+    index().on(t.goalId),
+    check('goal_spends_covered', sql`${t.coveredMinor} >= 0`),
+  ],
+);
+
+/**
+ * What a purchase took from each of its goal's claims (G20), so unlinking gives it back: an amount,
+ * and for a percentage claim the basis points that were.
+ */
+export const goalSpendDraws = pgTable(
+  'goal_spend_draws',
+  {
+    transactionId: uuid()
+      .notNull()
+      .references(() => goalSpends.transactionId, { onDelete: 'cascade' }),
+    householdId: uuid().notNull(),
+    accountId: uuid().notNull(),
+    amountMinor: money('amount_minor').notNull(),
+    percentBps: integer(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.transactionId, t.accountId] }),
+    check('goal_spend_draws_amount', sql`${t.amountMinor} > 0`),
+    check(
+      'goal_spend_draws_percent',
+      sql`${t.percentBps} IS NULL OR ${t.percentBps} BETWEEN 1 AND 10000`,
+    ),
   ],
 );

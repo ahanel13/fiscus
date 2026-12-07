@@ -169,6 +169,8 @@ export interface RuleIdMaps {
   accounts: ReadonlySet<string>;
   categories: ReadonlyMap<string, string>;
   tags: ReadonlyMap<string, string>;
+  /** Goals that move, keeping their ids: paying from any other no longer applies (#139). */
+  goals?: ReadonlySet<string>;
 }
 
 /**
@@ -210,6 +212,9 @@ export function moveRule(
     !(typeof transfer.accountId === 'string' && maps.accounts.has(transfer.accountId))
   ) {
     delete actions.transferTo;
+  }
+  if (typeof actions.goalId === 'string' && !maps.goals?.has(actions.goalId)) {
+    delete actions.goalId;
   }
   if (Object.keys(actions).length === 0) return null;
   return { conditions, actions };

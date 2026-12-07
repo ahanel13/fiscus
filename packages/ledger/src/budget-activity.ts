@@ -10,6 +10,7 @@ import {
   categories,
   categoryGroups,
   type Executor,
+  goalSpends,
   householdMembers,
   households,
   transactions,
@@ -82,16 +83,22 @@ export async function budgetActivity(
   const first = budgetMonthStart(from, startDay);
   const end = budgetMonthStart(addMonths(to, 1), startDay);
   const month = budgetMonthSql(date, startDay);
+  // Paid from a goal (G6, #139): shown in its category, never counted. Only the goals the reader
+  // sees (row-level security): a goal of someone else's own is never in their budget anyway.
+  const fromGoal = sql`least(coalesce(${goalSpends.coveredMinor}, 0), greatest(-${transactions.amountMinor}, 0))`;
   const rows = await tx
     .select({
       month,
       categoryId: transactions.categoryId,
       kind: categoryGroups.kind,
-      total: sql<string>`sum(${transactions.amountMinor})::text`,
+      goalId: goalSpends.goalId,
+      total: sql<string>`sum(${transactions.amountMinor} + ${fromGoal})::text`,
+      fromGoal: sql<string>`sum(${fromGoal})::text`,
     })
     .from(transactions)
     .leftJoin(categories, eq(categories.id, transactions.categoryId))
     .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
+    .leftJoin(goalSpends, eq(goalSpends.transactionId, transactions.id))
     .where(
       and(
         isNull(transactions.deletedAt),
@@ -104,13 +111,14 @@ export async function budgetActivity(
         lens,
       ),
     )
-    .groupBy(sql`1`, transactions.categoryId, categoryGroups.kind);
+    .groupBy(sql`1`, transactions.categoryId, categoryGroups.kind, goalSpends.goalId);
   const out = new Map<
     string,
     {
       spentMinor: Map<string, number>;
       incomeMinor: number;
       incomeByCategory: Map<string, number>;
+      fromGoalsMinor: Map<string, Map<string, number>>;
     }
   >();
   for (const r of rows) {
@@ -118,8 +126,18 @@ export async function budgetActivity(
       spentMinor: new Map<string, number>(),
       incomeMinor: 0,
       incomeByCategory: new Map<string, number>(),
+      fromGoalsMinor: new Map<string, Map<string, number>>(),
     };
     const total = Number(r.total);
+    const fromGoal = Number(r.fromGoal);
+    if (r.goalId && fromGoal > 0 && r.kind !== 'income') {
+      const id = r.categoryId ?? uncategorized?.id;
+      if (id) {
+        const byGoal = m.fromGoalsMinor.get(id) ?? new Map<string, number>();
+        byGoal.set(r.goalId, (byGoal.get(r.goalId) ?? 0) + fromGoal);
+        m.fromGoalsMinor.set(id, byGoal);
+      }
+    }
     if (r.kind === 'income') {
       m.incomeMinor += total;
       if (r.categoryId) {
@@ -157,6 +175,7 @@ export async function budgetActivity(
         spentMinor: out.get(k)?.spentMinor ?? new Map<string, number>(),
         incomeMinor: out.get(k)?.incomeMinor ?? 0,
         incomeByCategory: out.get(k)?.incomeByCategory ?? new Map<string, number>(),
+        fromGoalsMinor: out.get(k)?.fromGoalsMinor ?? new Map<string, Map<string, number>>(),
         contributionsMinor: contributed.get(k) ?? 0,
         savingsMovedMinor: saved.get(k) ?? 0,
         goalMovedMinor: toGoals.get(k)?.byGoal ?? new Map<string, number>(),

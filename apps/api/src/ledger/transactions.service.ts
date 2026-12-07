@@ -4,6 +4,7 @@ import {
   accounts,
   categories,
   type Executor,
+  goals,
   householdMembers,
   households,
   merchantLogos,
@@ -19,18 +20,23 @@ import {
   businessDaysApart,
   detectAround,
   detectTransfers,
+  goalSpendRefusal,
+  goalSpendsOf,
   type HouseholdRanges,
   householdRanges,
   linkable,
   linkTransfers,
   ownersOnDates,
+  previewGoalSpend,
   recomputeBalances,
+  spendFromGoal,
   SUGGEST_WINDOW_DAYS,
   TRANSFER_WINDOW_BUSINESS_DAYS,
   transactionDate,
   transferCategories,
   transferReview,
   type TransferReviewIds,
+  undoGoalSpend,
   unlinkTransfers,
   waitingForReview,
 } from '@fiscus/ledger';
@@ -41,6 +47,8 @@ import type {
   BulkUpdateResult,
   bulkUpdateTransactionsSchema,
   createTransactionSchema,
+  GoalSpendPreview,
+  goalSpendSchema,
   linkTransferPairsSchema,
   linkTransferSchema,
   LinkTransfersResult,
@@ -151,6 +159,43 @@ const ZERO_PERMISSIONS: Permissions = {
 };
 
 const forbidden = (detail: string) => problems.forbidden(detail);
+
+type GoalSpendInput = z.infer<typeof goalSpendSchema>;
+
+/** What the database said when a purchase couldn't be paid from a goal (G6, G14, #139). */
+function goalSpendProblem(err: unknown): never {
+  switch (goalSpendRefusal(err)) {
+    case 'forbidden':
+      throw forbidden('Only those who can categorize it can say a goal paid for it.');
+    case 'not_found':
+      throw problems.notFound();
+    case 'not_a_purchase':
+      throw new Problem(
+        422,
+        'not_a_purchase',
+        'Only a purchase is paid from a goal',
+        'Money in, transfers and transactions split into parts aren’t.',
+      );
+    case 'not_savings':
+      throw new Problem(
+        422,
+        'not_a_savings_goal',
+        'Only a savings goal pays for purchases',
+        'There’s no money in a debt to spend.',
+      );
+    case 'goal_archived':
+      throw new Problem(409, 'goal_archived', 'This goal is put away', 'Bring it back first.');
+    case 'not_yours_alone':
+      throw new Problem(
+        422,
+        'not_yours_alone',
+        'A goal of your own pays only for what’s yours alone',
+        'Pay for shared purchases from a goal of the household’s.',
+      );
+    default:
+      throw err;
+  }
+}
 
 /** How a note is bound for encryption: to its household, row, and author (also used by imports). */
 export const transactionNoteContext = (
@@ -765,6 +810,47 @@ export class TransactionsService {
       }
       if (result.updated.length === 0) return result;
 
+      // Paid from a goal, or from none (G6, #139): each on its own, as the database allows.
+      let recorded: Record<string, unknown> = changes;
+      if (changes.goalId !== undefined) {
+        const goal = changes.goalId ? await this.#goal(tx, changes.goalId) : null;
+        const paid: string[] = [];
+        for (const id of result.updated) {
+          try {
+            await tx.transaction(async (sp) => {
+              if (changes.goalId) await spendFromGoal(sp, id, changes.goalId);
+              else await undoGoalSpend(sp, id);
+            });
+            paid.push(id);
+          } catch (err) {
+            const refusal = goalSpendRefusal(err);
+            if (!refusal) throw err;
+            result.refused.push({
+              id,
+              code: refusal === 'forbidden' ? 'forbidden' : 'not_editable',
+            });
+          }
+        }
+        result.updated = result.updated.filter((id) => paid.includes(id));
+        for (const [accountId, ids] of byAccount) {
+          byAccount.set(
+            accountId,
+            ids.filter((id) => paid.includes(id)),
+          );
+        }
+        if (result.updated.length === 0) return result;
+        if (paid.length) {
+          await tx
+            .update(transactions)
+            .set({
+              fieldVersions: markPersonSet(['goalId']),
+              version: sql`${transactions.version} + 1`,
+            })
+            .where(inArray(transactions.id, paid));
+        }
+        // A goal of your own stays yours (G15).
+        if (goal && goal.memberId !== null) recorded = { ...changes, goalId: 'own' };
+      }
       const marksReviewed =
         changes.categoryId !== undefined &&
         !changes.reviewStatus &&
@@ -823,6 +909,7 @@ export class TransactionsService {
       }
       // One event per account, so each is visible only to members who can see that account.
       for (const [accountId, ids] of byAccount) {
+        if (ids.length === 0) continue;
         await activity.record({
           action: 'transaction.bulk_updated',
           targetType: 'account',
@@ -831,7 +918,7 @@ export class TransactionsService {
           metadata: { count: ids.length, fields: Object.keys(changes) },
           transactionIds: ids,
           changes: {
-            after: { ids, ...changes, ...(marksReviewed ? { reviewStatus: 'reviewed' } : {}) },
+            after: { ids, ...recorded, ...(marksReviewed ? { reviewStatus: 'reviewed' } : {}) },
           },
         });
       }
@@ -1267,6 +1354,102 @@ export class TransactionsService {
       }
       await unlinkTransfers(tx, activity, [row.transferGroupId], 'unlinked');
     });
+  }
+
+  /**
+   * Pays a purchase from a savings goal (goals and budgets G6, G20, #139): its claims come down by
+   * what it cost, and in the budget it shows in its category without counting. Whoever may
+   * categorize it can, from a goal they see; a goal of their own, for what's theirs alone.
+   */
+  async spendFromGoal(
+    ctx: HouseholdContext,
+    id: string,
+    input: GoalSpendInput,
+  ): Promise<Transaction> {
+    return this.scope.run(ctx, async (tx, activity) => {
+      const access = await this.#access(tx, ctx);
+      const row = await this.#visible(tx, id);
+      if (!this.#permissions(row, access).categorize) {
+        throw forbidden('Only those who can categorize it can say a goal paid for it.');
+      }
+      const goal = await this.#goal(tx, input.goalId);
+      const covered = await spendFromGoal(tx, id, input.goalId, input.accountIds).catch(
+        goalSpendProblem,
+      );
+      const [updated] = await tx
+        .update(transactions)
+        .set({
+          fieldVersions: markPersonSet(['goalId']),
+          version: sql`${transactions.version} + 1`,
+        })
+        .where(eq(transactions.id, id))
+        .returning();
+      await activity.record({
+        action: 'transaction.goal_spend_set',
+        targetType: 'transaction',
+        targetId: id,
+        accountId: row.accountId,
+        transactionIds: [id],
+        // A goal of your own stays yours (G15): the account's other owners see only that.
+        metadata:
+          goal.memberId === null
+            ? { goalId: goal.id, name: goal.name, coveredMinor: covered }
+            : { ownGoal: true },
+      });
+      return (await this.#present(tx, ctx, access, [updated!]))[0]!;
+    });
+  }
+
+  /** No longer paid from a goal: its claims get back what it took, as far as there's room (G3). */
+  async undoGoalSpend(ctx: HouseholdContext, id: string): Promise<void> {
+    await this.scope.run(ctx, async (tx, activity) => {
+      const access = await this.#access(tx, ctx);
+      const row = await this.#visible(tx, id);
+      if (!this.#permissions(row, access).categorize) {
+        throw forbidden('Only those who can categorize it can change what paid for it.');
+      }
+      if (!(await undoGoalSpend(tx, id).catch(goalSpendProblem))) throw problems.notFound();
+      await tx
+        .update(transactions)
+        .set({
+          fieldVersions: markPersonSet(['goalId']),
+          version: sql`${transactions.version} + 1`,
+        })
+        .where(eq(transactions.id, id));
+      await activity.record({
+        action: 'transaction.goal_spend_removed',
+        targetType: 'transaction',
+        targetId: id,
+        accountId: row.accountId,
+        transactionIds: [id],
+      });
+    });
+  }
+
+  /** What paying a purchase from a goal would do to its claims (G20), without doing it. */
+  async previewGoalSpend(
+    ctx: HouseholdContext,
+    id: string,
+    input: GoalSpendInput,
+  ): Promise<GoalSpendPreview> {
+    return this.scope.run(ctx, async (tx) => {
+      const access = await this.#access(tx, ctx);
+      const row = await this.#visible(tx, id);
+      if (!this.#permissions(row, access).categorize) {
+        throw forbidden('Only those who can categorize it can say a goal paid for it.');
+      }
+      return previewGoalSpend(tx, id, input.goalId, input.accountIds).catch(goalSpendProblem);
+    });
+  }
+
+  /** A goal the caller sees (row-level security, G15), else 404. */
+  async #goal(tx: Executor, id: string) {
+    const [goal] = await tx
+      .select({ id: goals.id, name: goals.name, memberId: goals.memberId })
+      .from(goals)
+      .where(eq(goals.id, id));
+    if (!goal) throw problems.notFound();
+    return goal;
   }
 
   async setAttribution(ctx: HouseholdContext, id: string, input: AttributionInput): Promise<void> {
@@ -1780,6 +1963,7 @@ export class TransactionsService {
     }
     const tagIds = await this.#tagIds(tx, ids);
     const transfers = await this.#transfers(tx, access, rows);
+    const spends = await goalSpendsOf(tx, ids);
     // Merchants' logos the worker has fetched (#423): one not fetched yet isn't offered.
     const logoIds = [...new Set(rows.flatMap((r) => (r.merchantLogoId ? [r.merchantLogoId] : [])))];
     const logos = new Set(
@@ -1847,6 +2031,7 @@ export class TransactionsService {
         hasSplits: r.hasSplits,
         transfer: transfers.get(r.id) ?? null,
         transferExternal: r.transferExternal,
+        goalSpend: spends.get(r.id) ?? null,
         can,
         version: r.version,
       };

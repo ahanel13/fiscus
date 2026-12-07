@@ -259,6 +259,7 @@ function Stat({ label, value, note }: { label: string; value: string | null; not
 /** Month by month, newest first: the chart's numbers as text (G11, G12, G17). */
 function Months({ progress: p, money }: { progress: GoalProgress; money: (n: number) => string }) {
   const rows = [...p.months].reverse().slice(0, 6);
+  const spending = rows.some((m) => m.spentMinor !== 0);
   return (
     <section aria-labelledby="by-month" className="space-y-2">
       <h3 id="by-month" className="text-sm font-medium">
@@ -280,6 +281,11 @@ function Months({ progress: p, money }: { progress: GoalProgress; money: (n: num
               <th scope="col" className="px-3 py-2 text-right font-normal">
                 Market
               </th>
+              {spending ? (
+                <th scope="col" className="px-3 py-2 text-right font-normal">
+                  Spent
+                </th>
+              ) : null}
               <th scope="col" className="px-3 py-2 text-right font-normal">
                 Claims changed
               </th>
@@ -296,6 +302,11 @@ function Months({ progress: p, money }: { progress: GoalProgress; money: (n: num
                 <td className="px-3 py-2 text-right">
                   {m.marketMinor ? money(m.marketMinor) : '—'}
                 </td>
+                {spending ? (
+                  <td className="px-3 py-2 text-right">
+                    {m.spentMinor ? money(-m.spentMinor) : '—'}
+                  </td>
+                ) : null}
                 <td className="px-3 py-2 text-right">
                   {m.claimsMinor ? money(m.claimsMinor) : '—'}
                 </td>

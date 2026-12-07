@@ -8,6 +8,7 @@ export * from './balances.js';
 export * from './budget-activity.js';
 export * from './engine.js';
 export * from './goal-lines.js';
+export * from './goal-spends.js';
 export * from './overlaps.js';
 export * from './owners.js';
 export * from './provider-balances.js';

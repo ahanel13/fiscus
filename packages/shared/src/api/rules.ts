@@ -68,6 +68,11 @@ export const ruleActionsSchema = z
         recordIfMissing: z.boolean().default(false),
       })
       .optional(),
+    /**
+     * Paid from this savings goal (goals and budgets G6, #139): the household's rules name the
+     * household's goals; yours, yours too.
+     */
+    goalId: z.uuid().optional(),
   })
   .strict()
   .refine((a) => Object.keys(a).length > 0, 'Add at least one action');
@@ -137,6 +142,8 @@ export interface RuleChange {
      * it to arrive.
      */
     transfer: [null, { accountId: string; outcome: 'link' | 'record' | 'wait' }];
+    /** Paid from a goal (#139): the goal it was paid from before, if any, and now. */
+    goalId: [string | null, string];
   }>;
 }
 

@@ -32,8 +32,16 @@ export interface BudgetCategory {
  * settle-ups, and excluded transactions already left out. Minor units, household currency.
  */
 export interface MonthActivity {
-  /** Spending per category, net of refunds: positive is money spent. */
+  /**
+   * Spending per category, net of refunds: positive is money spent. What goals paid for isn't in
+   * it (goals and budgets G6): see `fromGoalsMinor`.
+   */
   spentMinor: ReadonlyMap<string, number>;
+  /**
+   * Purchases paid from a goal (G6, #139), by category then goal: shown in their category, marked
+   * with the goal, and counted against nothing.
+   */
+  fromGoalsMinor?: ReadonlyMap<string, ReadonlyMap<string, number>>;
   /** Income attributed to the scope. */
   incomeMinor: number;
   /** The same income per income category: positive is money in. */

@@ -147,6 +147,8 @@ export const bulkUpdateTransactionsSchema = z.object({
       transferExternal: z.boolean(),
       addTagIds: z.array(z.uuid()).max(20),
       removeTagIds: z.array(z.uuid()).max(20),
+      /** Paid from this savings goal (G6, #139), or from none. */
+      goalId: z.uuid().nullable(),
     })
     .partial()
     .strict()
@@ -166,6 +168,46 @@ export const setSplitsSchema = z.object({
     .min(2)
     .max(50),
 });
+
+/**
+ * Pays a purchase from a savings goal (goals and budgets G6, G20, #139). `accountIds` are the
+ * accounts to take it from first, in order; the rest follow: bank accounts before investments,
+ * the largest claim first.
+ */
+export const goalSpendSchema = z.object({
+  goalId: z.uuid(),
+  accountIds: z.array(z.uuid()).max(50).optional(),
+});
+
+/** A purchase paid from a goal: what it took from each of the goal's claims (G6, G20). */
+export interface GoalSpend {
+  goalId: string;
+  goalName: string;
+  /** What the goal paid; the rest of the purchase counts as ordinary spending. */
+  coveredMinor: number;
+  draws: {
+    accountId: string;
+    /** Null for an account you can't see: only the claim shows (G7). */
+    accountName: string | null;
+    amountMinor: number;
+  }[];
+  /** A rule paid it from the goal, not a person. */
+  byRule: boolean;
+}
+
+/** What paying a purchase from a goal would do to its claims, before it's done. */
+export interface GoalSpendPreview {
+  goalId: string;
+  coveredMinor: number;
+  /** What the goal can't cover: it counts as ordinary spending. */
+  uncoveredMinor: number;
+  draws: {
+    accountId: string;
+    accountName: string | null;
+    beforeMinor: number;
+    afterMinor: number;
+  }[];
+}
 
 export const noteSchema = z.object({ body: z.string().trim().min(1).max(5000) });
 
@@ -244,6 +286,8 @@ export interface Transaction {
   transfer: TransferCounterpart | null;
   /** A transfer whose other side is in an account outside Fiscus: the review doesn't ask. */
   transferExternal: boolean;
+  /** Paid from a savings goal (G6, #139); null when it isn't, or the goal isn't yours to see. */
+  goalSpend: GoalSpend | null;
   /** What you may do with it (permissions §4.3–4.5, TXN-08). */
   can: {
     categorize: boolean;
