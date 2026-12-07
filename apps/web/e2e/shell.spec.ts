@@ -747,6 +747,31 @@ test('only the content scrolls: the page and sidebar stay put on a long list', a
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test('the sidebar is icons until you point at it, its links work collapsed, and it can stay open', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto(`${householdUrl}/budget`);
+  const nav = page.getByRole('navigation', { name: 'Main' }).first();
+  await page.mouse.move(900, 400);
+  // Collapsed: group labels aren't shown, but every link keeps its name.
+  await expect(nav.getByText('Money', { exact: true })).toHaveCount(0);
+  await nav.getByRole('link', { name: 'Transactions', exact: true }).click();
+  await expect(page).toHaveURL(/\/transactions/);
+  // Pointing at it opens it.
+  await page.mouse.move(900, 400);
+  await nav.hover();
+  await expect(nav.getByText('Money', { exact: true })).toBeVisible();
+  // Kept open, it stays open after the pointer leaves, and after a reload.
+  await nav.getByRole('button', { name: 'Keep it open' }).click();
+  await page.mouse.move(900, 400);
+  await page.reload();
+  await expect(nav.getByText('Money', { exact: true })).toBeVisible();
+  await nav.getByRole('button', { name: 'Let it collapse' }).click();
+  await page.mouse.move(900, 400);
+  await expect(nav.getByText('Money', { exact: true })).toHaveCount(0);
+});
+
 test('you arrange your own accounts list, and it stays arranged (#48)', async ({ page }) => {
   await signIn(page);
   await page.goto(`${householdUrl}/accounts`);
