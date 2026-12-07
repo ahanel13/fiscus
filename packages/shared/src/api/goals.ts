@@ -147,6 +147,9 @@ export const updateGoalSchema = z
   .strict()
   .refine((g) => Object.keys(g).length > 0, 'Nothing to change');
 
+/** Whose a goal is (G30): the household's, or yours. */
+export const goalScopeChangeSchema = z.object({ scope: goalScopeSchema });
+
 /** Priority (G19): every goal you see, highest first. */
 export const orderGoalsSchema = z.object({ ids: z.array(z.uuid()).min(1).max(200) });
 
