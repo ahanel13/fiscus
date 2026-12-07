@@ -301,7 +301,8 @@ export function ManageDebts({
       const d = data.debts.find((x) => x.accountId === accountId)!;
       if (on) {
         await api('POST', `${base(householdId)}/goals/pay-down`, {
-          body: { accountId, scope: shared && !d.private ? 'household' : 'mine' },
+          // Yours when it's yours alone, else the household's (G30).
+          body: { accountId, scope: shared && !d.private && !d.yoursAlone ? 'household' : 'mine' },
         });
       } else if (d.goalId) {
         await api('PUT', `${base(householdId)}/goals/${d.goalId}/archived`, {

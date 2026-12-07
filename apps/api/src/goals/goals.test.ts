@@ -470,7 +470,8 @@ describe('goals', () => {
     expect((await B.post(url('/goals/pay-down'), { accountId: loan })).body.code).toBe(
       'not_a_debt',
     );
-    // A member pays down their own card, for the household by default.
+    // A member pays down a card they alone own, shared with the household: theirs by default
+    // (G30); they can make it the household's.
     const card = (
       await B.post(url('/accounts'), {
         name: 'Sam card',
@@ -481,6 +482,6 @@ describe('goals', () => {
     ).body.data.id as string;
     const sams = await B.post(url('/goals/pay-down'), { accountId: card, name: 'Clear my card' });
     expect(sams.status, JSON.stringify(sams.body)).toBe(201);
-    expect(sams.body.data).toMatchObject({ scope: 'household', name: 'Clear my card' });
+    expect(sams.body.data).toMatchObject({ scope: 'mine', name: 'Clear my card' });
   });
 });

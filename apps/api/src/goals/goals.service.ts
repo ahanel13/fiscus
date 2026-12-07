@@ -75,6 +75,8 @@ interface Debt {
   name: string;
   type: 'credit' | 'loan';
   private: boolean;
+  /** You're its only owner. */
+  yoursAlone: boolean;
   closed: boolean;
   owedMinor: number;
   institution: InstitutionSummary | null;
@@ -154,6 +156,7 @@ export class GoalsService {
             aprBps: d.bank?.aprBps ?? null,
             minimumMinor: d.bank?.minimumMinor ?? null,
             private: d.private,
+            yoursAlone: d.yoursAlone,
             goalId: rows.find((g) => g.accountId === d.accountId)?.id ?? null,
           })),
         shortfalls: shortfalls(rows, claims, values, owned),
@@ -229,9 +232,13 @@ export class GoalsService {
       if (!debt || debt.closed) {
         throw new Problem(422, 'not_a_debt', 'A pay-down goal is on an open loan or card you see');
       }
+      // Yours when you're its only owner (private or shared with the household), else the
+      // household's, with two or more of you (G30).
       const scope =
         input.scope ??
-        (!debt.private && (await activeMembers(tx, ctx.householdId)) > 1 ? 'household' : 'mine');
+        (!debt.private && !debt.yoursAlone && (await activeMembers(tx, ctx.householdId)) > 1
+          ? 'household'
+          : 'mine');
       if (scope === 'household' && debt.private) {
         throw new Problem(
           422,
@@ -915,6 +922,9 @@ async function debtsOf(tx: Executor, ids?: string[]): Promise<Map<string, Debt>>
       minimumMinor: accountLiabilities.minimumPaymentMinor,
       nextDueDate: accountLiabilities.nextDueDate,
       hasLiability: sql<boolean>`${accountLiabilities.accountId} IS NOT NULL`,
+      // Owned by the caller alone: a goal on it starts as theirs (G30).
+      yoursAlone: sql<boolean>`coalesce((SELECT array_agg(o.member_id) FROM account_owners o
+        WHERE o.account_id = ${accounts.id}) = ARRAY[fiscus_member()], false)`,
     })
     .from(accounts)
     .leftJoin(connections, eq(connections.id, accounts.connectionId))
@@ -950,6 +960,7 @@ async function debtsOf(tx: Executor, ids?: string[]): Promise<Map<string, Debt>>
         name: r.name,
         type: r.type as Debt['type'],
         private: r.visibility === 'private',
+        yoursAlone: r.yoursAlone,
         closed: r.closedAt !== null,
         // What's owed is negative in Fiscus's sign; a card in credit owes nothing.
         owedMinor: Math.max(0, -(balances.get(r.accountId) ?? 0)),
