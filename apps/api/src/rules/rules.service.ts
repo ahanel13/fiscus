@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { accounts, type Executor, goals, householdMembers, rules, transactions } from '@fiscus/db';
-import { accessLevels, type EngineRule, runRules } from '@fiscus/ledger';
+import { accessLevels, type EngineRule, notOnHistoryCopy, runRules } from '@fiscus/ledger';
 import type {
   createRuleSchema,
   reorderRulesSchema,
@@ -308,12 +308,21 @@ export class RulesService {
     }
   }
 
-  /** Every transaction the caller can see (row-level security), not deleted. */
+  /**
+   * Every transaction the caller can see (row-level security), not deleted, and not on a read-only
+   * copy from a household someone left (#257): rules never change those.
+   */
   #visibleRows(tx: Parameters<Parameters<HouseholdScope['run']>[1]>[0]) {
     return tx
       .select()
       .from(transactions)
-      .where(and(isNull(transactions.deletedAt), eq(transactions.hasSplits, false)));
+      .where(
+        and(
+          isNull(transactions.deletedAt),
+          eq(transactions.hasSplits, false),
+          notOnHistoryCopy(transactions.accountId),
+        ),
+      );
   }
 }
 

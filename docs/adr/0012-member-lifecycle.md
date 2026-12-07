@@ -81,12 +81,16 @@ first, so the person leaving always consents personally.
 **Move out** shows the preview from one plan (`planMoveOut` in `@fiscus/domain`), which the move
 then follows, so #266's removal preview can reuse it. Starting asks for a recent sign-in, makes the
 new household with copies of this one's settings, and records the settle-up with each member. The
-worker then moves the data as `fiscus_maintenance` in five steps, each its own transaction (plan,
-copy categories and tags, move, joint accounts, leave), so a restart carries on after the last one
+worker then moves the data as `fiscus_maintenance` in six steps, each its own transaction (plan,
+copy categories and tags, move, copy what they could see, joint accounts, leave), so a restart carries on after the last one
 done; row ids are kept, and notes, account notes and bank secrets are re-encrypted. Joint accounts
-stay, with the leaver's share passed on in proportion from today. Not built yet: transferring a
-joint account with the co-owners' agreement (a consent request), the read-only history snapshot
-(#257), and moving private AI conversations and plans, which don't exist yet.
+stay, with the leaver's share passed on in proportion from today. The read-only history snapshot is built
+too (#257, budgeting walkthrough D38): the api makes a `history_copies` row in the new household
+with a statement (the household budget, shared goals, the settle-up ledger, purchases attributed to
+the leaver, and the activity-chain head), built as the leaver; the worker's step 4 copies the
+accounts they could see into it as closed accounts with new ids, and the database refuses any
+change to them. Not built yet: transferring a joint account with the co-owners' agreement (a
+consent request), and moving private AI conversations and plans, which don't exist yet.
 
 ### Joining: new members see the household from their join date
 A member who joins later (a new roommate, a new partner) sees **household-shared records only from

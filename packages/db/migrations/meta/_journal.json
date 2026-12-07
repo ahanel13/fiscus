@@ -883,6 +883,20 @@
       "when": 1796622557741,
       "tag": "0125_goal_growth",
       "breakpoints": true
+    },
+    {
+      "idx": 126,
+      "version": "7",
+      "when": 1796675990960,
+      "tag": "0126_history_copies",
+      "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1796676002474,
+      "tag": "0127_history_copies_read_only",
+      "breakpoints": true
     }
   ]
 }

@@ -17,7 +17,8 @@ const NOT_BUILT: Record<string, string> = {
   'HH-11': 'Owner audit log, separate from the activity feed',
   'HH-13': 'Data export (M11, #254)',
   'HH-15': 'Departure protection (#62)',
-  'HH-16': 'Departure package (#62)',
+  'HH-16':
+    'Departure package: the export (#254) and removal (#266); the snapshot is in departures/move-out.test.ts',
   'ACC-10': 'Full account numbers (M2)',
   'TXN-07': 'Assigning reviewers (#45)',
   'TOK-01': 'Personal access tokens (M10)',

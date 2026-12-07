@@ -258,6 +258,12 @@ export function MoveOutPlan({ householdId, p }: { householdId: string; p: MoveOu
           The categories and tags your data uses, so your new household starts out matching. They
           stay here too. Merchant names come with their transactions.
         </p>
+        <p className="text-muted">
+          And a read-only copy of what you can see here as you leave: joint and shared accounts with
+          their history (balances only where that’s all you see), the household’s budget and goals,
+          your settle-up, and purchases others made for you. Nobody can change it; you can delete
+          it.
+        </p>
         {copied.categories.length > 0 ? (
           <p>
             <span className="text-muted">Categories: </span>
@@ -368,10 +374,24 @@ export function MoveInCard({ householdId }: { householdId: string }) {
       </h2>
       <div className="space-y-3 text-sm text-muted" role="status">
         {done ? (
-          <p>
-            Your accounts, budget, goals and rules are here, with their history. You’ve left the
-            household you moved out of.
-          </p>
+          <>
+            <p>
+              Your accounts, budget, goals and rules are here, with their history. You’ve left the
+              household you moved out of.
+            </p>
+            <p>
+              You also kept a read-only copy of what you could see there: its joint and shared
+              accounts, its budget, goals and your settle-up.
+            </p>
+            <ButtonLink
+              size="sm"
+              variant="secondary"
+              to="/h/$householdId/settings/history"
+              params={{ householdId }}
+            >
+              See what you kept
+            </ButtonLink>
+          </>
         ) : move.status === 'failed' ? (
           <p>
             Nothing moved, and you’re still in the household you were leaving.{' '}

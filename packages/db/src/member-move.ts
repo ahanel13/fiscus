@@ -45,6 +45,9 @@ export const MEMBER_MOVE_TABLES: Record<string, MemberMoveRule> = {
   connections: 'moves',
   connection_secrets: 'moves',
   aggregation_credentials: 'stays',
+  // Copies they took from households they left before (#257): theirs, so they go on with them.
+  // Each departure adds one in the new household, with what they could see (D38).
+  history_copies: 'moves',
   // Their own budget, goals and rules.
   budgets: 'moves',
   budget_strategies: 'moves',

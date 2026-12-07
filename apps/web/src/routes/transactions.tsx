@@ -41,6 +41,7 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { type Key, type SortDescriptor, useLocale } from 'react-aria-components';
 import { api, type ApiError } from '../api/client.js';
 import {
+  accountQuery,
   accountsQuery,
   categoriesQuery,
   goalsQuery,
@@ -1664,6 +1665,11 @@ function FlagChange({
 
 function Notes({ householdId, t }: { householdId: string; t: Transaction }) {
   const invalidate = useInvalidateLedger(householdId);
+  // A read-only copy from a household you left (#257): not even your own note changes.
+  const copy = !!useQuery({
+    ...accountQuery(householdId, t.account?.id ?? ''),
+    enabled: !!t.account,
+  }).data?.historyCopyId;
   const [shared, setShared] = useState(t.sharedNote ?? '');
   const [mine, setMine] = useState(t.myNote ?? '');
   const save = useMutation({
@@ -1701,10 +1707,11 @@ function Notes({ householdId, t }: { householdId: string; t: Transaction }) {
         multiline
         value={mine}
         onChange={setMine}
+        isReadOnly={copy}
         description="Only you see this."
         maxLength={5000}
       />
-      {mine !== (t.myNote ?? '') ? (
+      {!copy && mine !== (t.myNote ?? '') ? (
         <Button
           variant="secondary"
           size="sm"

@@ -159,6 +159,10 @@ describe('MoveInCard', () => {
     move = { ...base, status: 'done', step: 5, finishedAt: '2026-11-23T10:01:00Z' };
     const { unmount } = wrap(<MoveInCard householdId={NEW} />);
     expect(await screen.findByText('You’ve moved in')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See what you kept' })).toHaveAttribute(
+      'href',
+      '/h/$householdId/settings/history',
+    );
     unmount();
     move = null;
     const { container } = wrap(<MoveInCard householdId={HH} />);

@@ -9,6 +9,7 @@ import { BudgetsService } from './budgets.service.js';
 @Module({
   imports: [HouseholdsModule],
   controllers: [BudgetsController, AllowancesController],
+  exports: [BudgetsService],
   providers: [BudgetsService, AllowancesService],
 })
 export class BudgetsModule {}

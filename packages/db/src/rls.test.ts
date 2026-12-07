@@ -48,6 +48,7 @@ describe('row-level security', () => {
     'goal_spend_draws',
     'goal_spends',
     'goals',
+    'history_copies',
     'import_batches',
     'import_profiles',
     'income_split_consents',

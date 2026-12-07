@@ -536,52 +536,54 @@ have to re-enter years of history (ADR 0012 step 3).
 agreement (a consent request, D34), and the read-only copy of shared history that goes with
 every departure (#257) come next; so does removing a member with the same plan (#266).
 
-**D38 (proposed, #257). Leaving takes a read-only copy of what you could already see.** Moving out
-(D37) takes what's yours. Everything else you saw stays with the household, but you shouldn't lose
-the record of it: years of a joint account, what you were paid back, what the shared budget said.
-ADR 0012 §Departures item 2 says the leaver gets a **read-only snapshot of everything they could
-already see**, as of the day they leave, and nobody can stop it.
+**D38 (#257). Leaving takes a read-only copy of what you could already see.** Moving out (D37)
+takes what's yours. Everything else you saw stays with the household, but you shouldn't lose the
+record of it: years of a joint account, what you were paid back, what the shared budget said. ADR
+0012 §Departures item 2 says the leaver gets a **read-only snapshot of everything they could already
+see**, as of the day they leave, and nobody can stop it.
 
-- **What's in it, as of the day you leave**, and only what you could see that day (permissions
-  §4):
+- **What's in it, as of the day you leave**, and only what you could see that day (permissions §4):
   - **Joint accounts** you co-owned, and accounts shared with you in full or view-only: their
-    transactions up to that day, with categories, tags, who each was for, and shared notes (never
-    others' private notes; yours, yes), and their balances. An account you saw only as a balance
-    gives its balances.
+    transactions up to that day, with categories, tags and notes (the shared note and yours, never
+    others' private ones), and their balances. An account you saw only as a balance gives its
+    balances.
   - **Purchases attributed to you** on accounts you couldn't see: the purchase, never the account
     (F1).
-  - **Shared budgets**: each month's amounts and what was spent, by category, as the budget showed
-    them.
-  - **Shared goals**: their progress, history and who put in (G7: a claim on an account you couldn't
-    see stays only a claim).
-  - **Your settle-up ledger**: every settle-up, split and payment between you and each member, and
-    the final settle-up already recorded by the move (D37).
-- **Not in it:** anything you couldn't see then, others' private notes, the household's activity
-  history (it stays tamper-evident where it is, ADR 0013), and nothing that happens after you leave.
-- **Where it shows, in your new household: proposal.** The accounts come as **closed, read-only
-  accounts** in an account group named after the household you left ("From The Riveras"), so
-  search, the transaction list, charts and reports work on them as on any account. They don't count
-  in net worth or any budget, since they aren't yours. The budgets, goals and settle-up ledger come
-  as a **statement**: a page under that group, as each showed them that day.
-- **Read-only means the database refuses changes**: no editing, categorizing, splitting, linking as
-  a transfer, or rules on them, for anyone, owners included. You can delete the whole copy (and
-  only the whole copy) from that page; nobody can change it.
-- **It's built with the move**, in the same job, from what you could see at the moment it runs, so
-  it never shows less than you had or more. Removing someone (#266) builds it the same way.
-- **The export** (HH-13) of your new household then includes it, so "a full export" in ADR 0012
+  - **The household's budget**: each month's amounts and what was spent, by category, as its year
+    view showed them, from the month your history in the household starts (HH-14).
+  - **Shared goals**: their progress and who put in (G7: a claim on an account you couldn't see
+    stays only a claim).
+  - **Your settle-up ledger**: every settle-up between you and another member, and the final
+    balances the move recorded (D37).
+  - **The household's activity-chain head** (its position and fingerprint, as household settings
+    shows them), so what's kept outside the server is a witness to what its history said then
+    (#264).
+- **Not in it:** anything you couldn't see then, others' private notes, who each purchase on a
+  joint account was for (those people aren't in your new household), transfers' links, the
+  household's activity history itself (it stays tamper-evident where it is, ADR 0013), and nothing
+  that happens after you leave.
+- **Where it shows, in your new household.** The accounts come as **closed, read-only accounts** in
+  an account group named after the household you left ("From The Riveras"), with new ids, so
+  search, the transaction list and their balance charts work on them as on any account. They don't
+  count in net worth, budgets, cash flow or Shared costs (their transactions are excluded), and
+  transfer detection and rules leave them alone. The rest is a **statement** under Household
+  settings → **From households you left**, linked from the move-in card and from each copied
+  account.
+- **Read-only means the database refuses changes**: no editing, categorizing, tagging, notes,
+  splitting, linking as a transfer, rules, goals' claims or bills on them, for anyone, owners
+  included (a trigger on accounts and everything under them, for the api and the worker; the api
+  answers `409 history_copy_read_only`). Merging a category into another moves them with it, so
+  they never point at one that's gone. You can delete the whole copy (and only the whole copy),
+  after a recent sign-in; nobody else sees it.
+- **It's made with the move.** The api builds the statement as you when you start (through the same
+  services your screens use, so it shows what you saw, never more), and the move job copies the
+  accounts in the same job, before you leave. Removing someone (#266) will build it the same way.
+  If you move out again, the copies go with you.
+- **The export** (HH-13) of your new household will include it, so "a full export" in ADR 0012
   needs nothing of its own.
 
-*Open questions, to settle before building:*
-- **Copied accounts or a statement for everything?** Copying accounts makes them searchable and
-  chartable, but every list, report and rule must leave read-only copies alone (a flag on
-  `accounts`, checked by the database). A frozen statement for everything (one document, encrypted
-  with the new household's key) is simpler and can't leak into live numbers, but you can only
-  read it, not search or chart it. Proposal: copied accounts for transactions, a statement for
-  budgets, goals and settle-up.
-- **Balance-only accounts:** include their balances, or leave them out as not really "history you
-  had"? Proposal: include, since you saw them.
-- **Size:** a decade of a busy joint account is tens of thousands of transactions; the move job
-  already copies at that scale for your own accounts.
+*Settled with the design:* copied accounts for transactions, a statement for budgets, goals and
+settle-up; balance-only accounts give their balances.
 
 ---
 
@@ -901,7 +903,7 @@ real.
 | D34 | Anyone can ask someone a split by income waits for; they have 14 days to answer, and asking changes nothing by itself | #265 |
 | D35 | A member can claim ownership once no owner has used Fiscus for 30 days; owners have 30 days' notice, and rejecting or using Fiscus ends it | #267 |
 | D36 | A shared goal's contributions are its claims growing with new money moved into each member's accounts, by ownership on joint ones; earmarks aren't anyone's | #133 |
-| D38 | (Proposed) Leaving takes a read-only copy of what you could see that day: joint accounts as closed read-only accounts, shared budgets, goals and settle-up as a statement | #257 |
+| D38 | Leaving takes a read-only copy of what you could see that day: joint and shared accounts as closed, read-only accounts, the household budget, shared goals and your settle-up as a statement | #257 |
 
 ## Open questions
 

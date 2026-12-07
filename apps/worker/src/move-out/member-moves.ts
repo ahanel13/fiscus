@@ -31,8 +31,11 @@ import { eq, sql, type SQL } from 'drizzle-orm';
 //    with the old household's key and encrypted with the new one's. One transaction: what points
 //    from one row to another (a goal's claims on an account, a pay-down goal's debt) is never half
 //    moved. Foreign keys are checked at its commit (migration 0122);
-// 4. joint accounts stay, without them: their share passes to the other owners;
-// 5. they leave the household (`left_at`), and both households' activity records it. The owners
+// 4. what they could see of everything else is copied, read-only (#257, D38): each joint or shared
+//    account, closed, in the copy the api made with the move, with new ids. Taken before step 5,
+//    while they still could see it;
+// 5. joint accounts stay, without them: their share passes to the other owners;
+// 6. they leave the household (`left_at`), and both households' activity records it. The owners
 //    are told.
 //
 // Each step records that it's done in the same transaction, so a crash carries on after the last
@@ -60,6 +63,16 @@ export interface StoredPlan {
   copyCategories: { from: string; id: string; groupId: string }[];
   copyGroups: { from: string; id: string }[];
   tags: Record<string, string>;
+  /**
+   * What they could see of the accounts that aren't theirs, copied into the read-only copy (#257,
+   * D38): each account, and whether its transactions come or only its balances. Absent for a move
+   * planned before copies existed.
+   */
+  history?: {
+    copyId: string;
+    groupId: string;
+    accounts: { id: string; transactions: boolean }[];
+  };
 }
 
 export interface MemberMoveOptions {
@@ -204,8 +217,9 @@ export class MemberMoves {
             const plan = current.plan as unknown as StoredPlan;
             if (next === 2) await this.#copy(tx, plan);
             if (next === 3) await this.#move(tx, plan);
-            if (next === 4) await this.#joint(tx, plan);
-            if (next === 5) await this.#leave(tx, plan, current.id, current.finalBalances);
+            if (next === 4) await this.#history(tx, plan);
+            if (next === 5) await this.#joint(tx, plan);
+            if (next === 6) await this.#leave(tx, plan, current.id, current.finalBalances);
           }
           await tx
             .update(memberMoves)
@@ -294,6 +308,66 @@ export class MemberMoves {
     const { plan } = await planMemberMoveOut(tx, move.fromHouseholdId, move.fromMemberId);
     if (plan.blockers.length > 0) throw new MoveRefused(plan.blockers[0]!);
 
+    // What they can see of the accounts that aren't theirs, as row-level security would show them
+    // (fiscus_account_access, permissions §4): owners and full or view-only sharing show the
+    // transactions; balance-only, the balances. Private ones, and others' copies, not at all.
+    const H = move.fromHouseholdId;
+    const [copy] = await rows<{ id: string }>(
+      tx,
+      sql`SELECT id FROM history_copies WHERE move_id = ${move.id} AND household_id = ${move.householdId}`,
+    );
+    const seen = copy
+      ? await rows<{ id: string; level: string }>(
+          tx,
+          sql`SELECT a.id, CASE WHEN o.member_id IS NOT NULL THEN 'owner' ELSE a.visibility::text END AS level
+              FROM accounts a
+              LEFT JOIN account_owners o ON o.account_id = a.id AND o.member_id = ${move.fromMemberId}
+              WHERE a.household_id = ${H} AND a.history_copy_id IS NULL
+                AND NOT (a.id = ANY (${uuids(plan.accounts.map((a) => a.id))}))
+                AND (o.member_id IS NOT NULL OR a.visibility <> 'private')
+              ORDER BY a.sort_order, a.name, a.id`,
+        )
+      : [];
+    const withTransactions = seen.filter((a) => a.level !== 'balance_only').map((a) => a.id);
+    // The categories and tags those transactions use come too, as the move's own do.
+    const extraCategories = await rows<{
+      id: string;
+      name: string;
+      group_id: string;
+      group_name: string;
+      group_kind: string;
+      system_key: string | null;
+    }>(
+      tx,
+      sql`SELECT c.id, c.name, c.group_id, g.name AS group_name, g.kind::text AS group_kind,
+                 c.system_key
+          FROM categories c JOIN category_groups g ON g.id = c.group_id
+          WHERE c.household_id = ${H} AND NOT (c.id = ANY (${uuids(plan.categories.map((c) => c.id))}))
+            AND c.id IN (
+              SELECT category_id FROM transactions WHERE household_id = ${H}
+                AND account_id = ANY (${uuids(withTransactions)}) AND deleted_at IS NULL
+              UNION SELECT transfer_previous_category_id FROM transactions WHERE household_id = ${H}
+                AND account_id = ANY (${uuids(withTransactions)}) AND deleted_at IS NULL)
+          ORDER BY g.sort_order, c.sort_order, c.id`,
+    );
+    const extraTags = await rows<{ id: string }>(
+      tx,
+      sql`SELECT DISTINCT tt.tag_id AS id FROM transaction_tags tt JOIN transactions x ON x.id = tt.transaction_id
+          WHERE x.household_id = ${H} AND x.account_id = ANY (${uuids(withTransactions)})
+            AND x.deleted_at IS NULL AND NOT (tt.tag_id = ANY (${uuids(plan.tags.map((t) => t.id))}))`,
+    );
+    const allCategories = [
+      ...plan.categories,
+      ...extraCategories.map((c) => ({
+        id: c.id,
+        name: c.name,
+        groupId: c.group_id,
+        groupName: c.group_name,
+        groupKind: c.group_kind,
+        systemKey: c.system_key,
+      })),
+    ];
+
     // The new household's own categories (its defaults) take the place of matching ones.
     const existing = await rows<{
       id: string;
@@ -308,7 +382,7 @@ export class MemberMoves {
           WHERE c.household_id = ${move.householdId}`,
     );
     const matched = matchCategories(
-      plan.categories,
+      allCategories,
       existing.map((c) => ({
         id: c.id,
         name: c.name,
@@ -320,7 +394,7 @@ export class MemberMoves {
     const categories: Record<string, string> = {};
     const copyCategories: StoredPlan['copyCategories'] = [];
     const copyGroups = new Map<string, string>();
-    for (const c of plan.categories) {
+    for (const c of allCategories) {
       const m = matched.get(c.id)!;
       if (m.categoryId) {
         categories[c.id] = m.categoryId;
@@ -353,7 +427,18 @@ export class MemberMoves {
       categories,
       copyCategories,
       copyGroups: [...copyGroups].map(([groupFrom, id]) => ({ from: groupFrom, id })),
-      tags: Object.fromEntries(plan.tags.map((t) => [t.id, newId()])),
+      tags: Object.fromEntries(
+        [...plan.tags.map((t) => t.id), ...extraTags.map((t) => t.id)].map((t) => [t, newId()]),
+      ),
+      ...(copy
+        ? {
+            history: {
+              copyId: copy.id,
+              groupId: newId(),
+              accounts: seen.map((a) => ({ id: a.id, transactions: a.level !== 'balance_only' })),
+            },
+          }
+        : {}),
     };
     await tx
       .update(memberMoves)
@@ -609,6 +694,13 @@ export class MemberMoves {
             AND (goal_id = ANY (${movingGoals}) OR transaction_id IN (${moving}))`,
     );
 
+    // Copies they took from households they left before (#257) go on with them, whole.
+    await exec(
+      tx,
+      sql`UPDATE history_copies SET household_id = ${N}, member_id = ${p.memberId}
+          WHERE household_id = ${H} AND member_id = ${p.fromMemberId}`,
+    );
+
     // The accounts, and what's under them.
     await exec(
       tx,
@@ -820,7 +912,156 @@ export class MemberMoves {
     });
   }
 
-  /** Step 4: joint accounts stay, and their share goes to the other owners, from today. */
+  /**
+   * Step 4: a read-only copy of the accounts they could see (#257, D38), into the copy the api made
+   * with the move: closed, private to them, outside net worth, its transactions excluded and marked
+   * reviewed, with new ids. Shared notes and their own come, re-encrypted; others' private notes,
+   * who each purchase was for, transfers' links and anything after today don't.
+   */
+  async #history(tx: Executor, p: StoredPlan): Promise<void> {
+    const h = p.history;
+    if (!h) return;
+    const H = p.fromHouseholdId;
+    const N = p.householdId;
+    const [copy] = await rows<{ name: string }>(
+      tx,
+      sql`SELECT from_household_name AS name FROM history_copies
+          WHERE id = ${h.copyId} AND household_id = ${N}`,
+    );
+    // Deleted already, or nothing to copy: there's nothing to fill.
+    if (!copy || h.accounts.length === 0) return;
+    const all = uuids(h.accounts.map((a) => a.id));
+    const withTransactions = uuids(h.accounts.filter((a) => a.transactions).map((a) => a.id));
+    const catMap = JSON.stringify(p.categories);
+    const tagMap = JSON.stringify(p.tags);
+    const cat = (column: SQL) =>
+      sql`CASE WHEN ${column} IS NULL THEN NULL ELSE (${catMap}::jsonb ->> ${column}::text)::uuid END`;
+
+    // New ids for the accounts and transactions, old to new.
+    await exec(
+      tx,
+      sql`CREATE TEMP TABLE history_ids (old uuid PRIMARY KEY, new uuid NOT NULL) ON COMMIT DROP`,
+    );
+    await exec(tx, sql`INSERT INTO history_ids SELECT id, uuidv7() FROM unnest(${all}) AS id`);
+    await exec(
+      tx,
+      sql`INSERT INTO history_ids SELECT id, uuidv7() FROM transactions
+          WHERE household_id = ${H} AND account_id = ANY (${withTransactions}) AND deleted_at IS NULL`,
+    );
+
+    await exec(
+      tx,
+      sql`INSERT INTO account_groups (id, household_id, member_id, name, sort_order)
+          VALUES (${h.groupId}, ${N}, ${p.memberId}, ${`From ${copy.name}`.slice(0, 60)},
+                  (SELECT coalesce(max(sort_order), 0) + 1 FROM account_groups
+                   WHERE household_id = ${N} AND member_id = ${p.memberId}))
+          ON CONFLICT (id) DO NOTHING`,
+    );
+    await exec(
+      tx,
+      sql`INSERT INTO accounts (id, household_id, name, official_name, type, subtype, currency,
+            mask_last4, visibility, balance_mode, include_in_net_worth, is_business, sort_order,
+            closed_at, history_copy_id)
+          SELECT m.new, ${N}, a.name, a.official_name, a.type, a.subtype, a.currency, a.mask_last4,
+                 'private', a.balance_mode, false, a.is_business, a.sort_order, now(), ${h.copyId}
+          FROM accounts a JOIN history_ids m ON m.old = a.id
+          WHERE a.household_id = ${H} AND a.id = ANY (${all})`,
+    );
+    await exec(
+      tx,
+      sql`INSERT INTO account_owners (account_id, member_id, household_id, share_bps)
+          SELECT m.new, ${p.memberId}, ${N}, 10000 FROM history_ids m WHERE m.old = ANY (${all})`,
+    );
+    await exec(
+      tx,
+      sql`INSERT INTO account_placements (household_id, member_id, account_id, group_id, sort_order)
+          SELECT ${N}, ${p.memberId}, m.new, ${h.groupId}, a.ord
+          FROM unnest(${all}) WITH ORDINALITY AS a(id, ord) JOIN history_ids m ON m.old = a.id`,
+    );
+    await exec(
+      tx,
+      sql`INSERT INTO balance_snapshots (account_id, as_of, household_id, balance_minor,
+            available_minor, credit_limit_minor, source)
+          SELECT m.new, b.as_of, ${N}, b.balance_minor, b.available_minor, b.credit_limit_minor,
+                 b.source
+          FROM balance_snapshots b JOIN history_ids m ON m.old = b.account_id
+          WHERE b.household_id = ${H} AND b.account_id = ANY (${all}) AND b.as_of <= ${p.today}::date`,
+    );
+    await exec(
+      tx,
+      sql`INSERT INTO transactions (id, household_id, account_id, parent_id, has_splits,
+            amount_minor, currency, posted_date, authorized_date, date_override, pending,
+            original_description, display_name, category_id, review_status, excluded,
+            transfer_previous_category_id, transfer_external, is_settlement, is_business,
+            foreign_amount_minor, foreign_currency, source, merchant_logo_id)
+          SELECT m.new, ${N}, ma.new, mp.new, t.has_splits, t.amount_minor, t.currency,
+                 t.posted_date, t.authorized_date, t.date_override, t.pending,
+                 t.original_description, t.display_name, ${cat(sql`t.category_id`)}, 'reviewed',
+                 true, ${cat(sql`t.transfer_previous_category_id`)}, t.transfer_external,
+                 t.is_settlement, t.is_business, t.foreign_amount_minor, t.foreign_currency,
+                 t.source, t.merchant_logo_id
+          FROM transactions t
+          JOIN history_ids m ON m.old = t.id
+          JOIN history_ids ma ON ma.old = t.account_id
+          LEFT JOIN history_ids mp ON mp.old = t.parent_id
+          WHERE t.household_id = ${H} AND t.account_id = ANY (${withTransactions})
+            AND t.deleted_at IS NULL`,
+    );
+    await exec(
+      tx,
+      sql`INSERT INTO transaction_tags (transaction_id, tag_id, household_id)
+          SELECT m.new, (${tagMap}::jsonb ->> tt.tag_id::text)::uuid, ${N}
+          FROM transaction_tags tt JOIN history_ids m ON m.old = tt.transaction_id
+          WHERE tt.household_id = ${H} AND ${tagMap}::jsonb ? tt.tag_id::text
+          ON CONFLICT DO NOTHING`,
+    );
+    // Notes: the shared one and their own, never someone else's private one.
+    let notes = 0;
+    for (const n of await rows<{
+      transaction_id: string;
+      new_id: string;
+      author_member_id: string | null;
+      body_enc: Buffer;
+    }>(
+      tx,
+      sql`SELECT n.transaction_id, m.new AS new_id, n.author_member_id, n.body_enc
+          FROM transaction_notes n JOIN history_ids m ON m.old = n.transaction_id
+          WHERE n.household_id = ${H}
+            AND (n.author_member_id IS NULL OR n.author_member_id = ${p.fromMemberId})`,
+    )) {
+      const author = n.author_member_id ? p.memberId : null;
+      const body = await this.#crypto.decrypt(
+        noteContext(H, n.transaction_id, n.author_member_id),
+        n.body_enc,
+      );
+      await exec(
+        tx,
+        sql`INSERT INTO transaction_notes (id, household_id, transaction_id, author_member_id,
+              body_enc, updated_by_member_id)
+            VALUES (${newId()}, ${N}, ${n.new_id}, ${author},
+                    ${await this.#crypto.encrypt(noteContext(N, n.new_id, author), body)},
+                    ${p.memberId})`,
+      );
+      notes++;
+    }
+    const [counts] = await rows<{ transactions: number }>(
+      tx,
+      sql`SELECT count(*)::int AS transactions FROM transactions t JOIN history_ids m ON m.new = t.id`,
+    );
+    await this.#record(tx, p, 'new', {
+      action: 'history_copy.made',
+      targetType: 'history_copy',
+      targetId: h.copyId,
+      visibleToHousehold: false,
+      metadata: {
+        accounts: h.accounts.length,
+        transactions: counts?.transactions ?? 0,
+        notes,
+      },
+    });
+  }
+
+  /** Step 5: joint accounts stay, and their share goes to the other owners, from today. */
   async #joint(tx: Executor, p: StoredPlan): Promise<void> {
     const H = p.fromHouseholdId;
     for (const a of p.joint) {
@@ -864,7 +1105,7 @@ export class MemberMoves {
     }
   }
 
-  /** Step 5: they leave, both households record it, and the owners are told. */
+  /** Step 6: they leave, both households record it, and the owners are told. */
   async #leave(
     tx: Executor,
     p: StoredPlan,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { accountOwners, accounts, type Executor } from '@fiscus/db';
 import type { AccessLevel } from '@fiscus/shared';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, sql, type SQLWrapper } from 'drizzle-orm';
 
 /** Every account the caller can see, with their level (fiscus_account_access()). */
 export async function accessLevels(tx: Executor): Promise<Map<string, AccessLevel>> {
@@ -34,3 +34,10 @@ export async function memberAccessLevels(
   }
   return levels;
 }
+
+/**
+ * Not on a read-only copy from a household someone left (#257, D38): what automatic work (finding
+ * transfers, applying rules) leaves alone, since the database refuses any change to it.
+ */
+export const notOnHistoryCopy = (accountId: SQLWrapper) =>
+  sql`${accountId} NOT IN (SELECT a.id FROM accounts a WHERE a.history_copy_id IS NOT NULL)`;

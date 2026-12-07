@@ -3,6 +3,7 @@ import { categories, categoryGroups, type Executor, transactions } from '@fiscus
 import type { AccessLevel } from '@fiscus/shared';
 import { and, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
+import { notOnHistoryCopy } from './access.js';
 import type { HouseholdActivity } from './activity.js';
 
 // Transfers between your own accounts (#40, docs/design/imports.md §5). Two transactions linked by
@@ -151,6 +152,7 @@ async function ledgerCandidates(
         eq(transactions.hasSplits, false),
         eq(transactions.pending, false),
         or(isNull(transactions.categoryId), inArray(transactions.categoryId, eligible)),
+        notOnHistoryCopy(transactions.accountId),
       ),
     );
 }
