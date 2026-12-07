@@ -10,6 +10,8 @@ import {
   Keyboard,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   Search,
   Server,
@@ -17,10 +19,11 @@ import {
   User,
   UserPlus,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { api } from '../api/client.js';
 import { householdQuery, meQuery, membersQuery, reviewCountQuery } from '../api/queries.js';
 import { rememberHousehold } from '../lib/last-household.js';
+import { storedSidebarOpen, storeSidebarOpen } from '../lib/sidebar.js';
 import { GROUP_LABELS, phoneTabs, type Section, sectionPath, visibleSections } from '../lib/nav.js';
 import { useShortcuts } from '../lib/shortcuts.js';
 import { applyTheme } from '../lib/theme.js';
@@ -102,6 +105,15 @@ export function AppShell() {
   );
   useShortcuts(shortcutHandlers);
 
+  // The sidebar (desktop): kept open, or open while pointed at, tabbed into, or a menu from it
+  // is open; else icons.
+  const [pinned, setPinned] = useState(storedSidebarOpen);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const peekTimer = useRef<number | undefined>(undefined);
+  const open = pinned || hovered || focused || menuOpen;
+
   const groups = [...new Set(sections.map((s) => s.group))];
   const tabs = phoneTabs(household, members.length)
     .map((id) => sections.find((s) => s.id === id))
@@ -116,80 +128,153 @@ export function AppShell() {
         Skip to content
       </a>
 
-      {/* Desktop sidebar */}
-      <nav
-        aria-label="Main"
-        className="hidden w-64 shrink-0 flex-col border-r border-border bg-surface md:flex"
-      >
-        <HouseholdSwitcher
-          current={household.name}
-          householdId={householdId}
-          memberships={me.memberships}
-          isOwner={household.you.role === 'owner'}
-        />
-        <div className="mx-3 mb-2 flex items-center gap-1">
-          <Button
-            variant="secondary"
-            onPress={() => setPaletteOpen(true)}
-            className="min-w-0 flex-1 justify-start font-normal text-muted"
-          >
-            <Search aria-hidden className="size-4" /> Search
-            <kbd aria-hidden className="ml-auto flex items-center text-xs">
-              <CommandIcon className="size-3" />K
-            </kbd>
-          </Button>
-          {/* The bell (#130), at the top of every page. */}
-          <NotificationBell householdId={householdId} onNavigate={actions.go} />
-        </div>
-        <div className="flex-1 space-y-4 overflow-y-auto px-3 py-2">
-          {groups.map((g) => (
-            <div key={g}>
-              {GROUP_LABELS[g] ? (
-                <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">
-                  {GROUP_LABELS[g]}
-                </p>
-              ) : null}
-              <ul>
-                {sections
-                  .filter((s) => s.group === g)
-                  .map((s) => (
-                    <li key={s.id}>
-                      <Link
-                        to={href(s)}
-                        aria-current={isActive(s) ? 'page' : undefined}
-                        className={clsx(
-                          'flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm',
-                          isActive(s)
-                            ? 'bg-surface-2 font-medium'
-                            : 'text-muted hover:bg-surface-2 hover:text-fg',
-                        )}
-                      >
-                        <s.icon aria-hidden className="size-4" /> {s.label}
-                        {reviewBadge(s, 'ml-auto')}
-                      </Link>
-                    </li>
-                  ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-        <div className="border-t border-border p-3">
-          <Link
-            to={`/h/${householdId}/settings`}
-            className="flex items-center gap-3 rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
-          >
-            <Settings aria-hidden className="size-4" /> Household settings
-          </Link>
-          <UserMenu
-            name={me.displayName}
-            color={members.find((m) => m.isYou)?.color ?? 'var(--accent)'}
-            onSignOut={actions.signOut}
-            onTheme={actions.toggleTheme}
-            onShortcuts={actions.showShortcuts}
-            isAdmin={me.isInstanceAdmin}
+      {/* Desktop sidebar: icons until you point at it or tab into it, unless it's kept open. The
+          space it takes is the collapsed width; opened by hovering, it lies over the page. */}
+      <div className={clsx('relative hidden shrink-0 md:block', pinned ? 'w-64' : 'w-16')}>
+        <nav
+          aria-label="Main"
+          data-open={open || undefined}
+          onMouseEnter={() => {
+            window.clearTimeout(peekTimer.current);
+            peekTimer.current = window.setTimeout(() => setHovered(true), 120);
+          }}
+          onMouseLeave={() => {
+            window.clearTimeout(peekTimer.current);
+            setHovered(false);
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
+          }}
+          className={clsx(
+            'absolute inset-y-0 left-0 z-30 flex flex-col overflow-hidden border-r border-border bg-surface transition-[width] duration-150 ease-out motion-reduce:transition-none',
+            open ? 'w-64' : 'w-16',
+            open && !pinned && 'shadow-xl',
+          )}
+        >
+          <HouseholdSwitcher
+            current={household.name}
+            householdId={householdId}
+            memberships={me.memberships}
+            isOwner={household.you.role === 'owner'}
+            collapsed={!open}
+            onOpenChange={setMenuOpen}
           />
-        </div>
-      </nav>
+          <div className={clsx('mx-3 mb-2 flex items-center gap-1', !open && 'flex-col')}>
+            <Button
+              variant="secondary"
+              onPress={() => setPaletteOpen(true)}
+              aria-label={open ? undefined : 'Search'}
+              className={clsx(
+                'font-normal text-muted',
+                open ? 'min-w-0 flex-1 justify-start' : 'w-10 justify-center px-0',
+              )}
+            >
+              <Search aria-hidden className="size-4 shrink-0" />
+              {open ? (
+                <>
+                  Search
+                  <kbd aria-hidden className="ml-auto flex items-center text-xs">
+                    <CommandIcon className="size-3" />K
+                  </kbd>
+                </>
+              ) : null}
+            </Button>
+            {/* The bell (#130), at the top of every page. */}
+            <NotificationBell householdId={householdId} onNavigate={actions.go} />
+          </div>
+          <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-3 py-2">
+            {groups.map((g) => (
+              <div key={g}>
+                {GROUP_LABELS[g] ? (
+                  open ? (
+                    <p className="whitespace-nowrap px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-muted">
+                      {GROUP_LABELS[g]}
+                    </p>
+                  ) : (
+                    <div aria-hidden className="mx-2 mb-2 h-px bg-border" />
+                  )
+                ) : null}
+                <ul>
+                  {sections
+                    .filter((s) => s.group === g)
+                    .map((s) => (
+                      <li key={s.id}>
+                        <Link
+                          to={href(s)}
+                          aria-current={isActive(s) ? 'page' : undefined}
+                          title={open ? undefined : s.label}
+                          className={clsx(
+                            'relative flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm',
+                            isActive(s)
+                              ? 'bg-surface-2 font-medium'
+                              : 'text-muted hover:bg-surface-2 hover:text-fg',
+                          )}
+                        >
+                          <s.icon aria-hidden className="size-4 shrink-0" />
+                          <span className={open ? undefined : 'sr-only'}>{s.label}</span>
+                          {open ? (
+                            reviewBadge(s, 'ml-auto')
+                          ) : reviewBadge(s, '') ? (
+                            // Collapsed: a dot says there's something waiting.
+                            <>
+                              <span
+                                aria-hidden
+                                className="absolute top-1 right-1 size-2 rounded-full bg-accent"
+                              />
+                              <span className="sr-only">, {toReview} to review</span>
+                            </>
+                          ) : null}
+                        </Link>
+                      </li>
+                    ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <div className="border-t border-border p-3">
+            <Link
+              to={`/h/${householdId}/settings`}
+              title={open ? undefined : 'Household settings'}
+              className="flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+            >
+              <Settings aria-hidden className="size-4 shrink-0" />
+              <span className={open ? undefined : 'sr-only'}>Household settings</span>
+            </Link>
+            <UserMenu
+              name={me.displayName}
+              color={members.find((m) => m.isYou)?.color ?? 'var(--accent)'}
+              onSignOut={actions.signOut}
+              onTheme={actions.toggleTheme}
+              onShortcuts={actions.showShortcuts}
+              isAdmin={me.isInstanceAdmin}
+              collapsed={!open}
+              onOpenChange={setMenuOpen}
+            />
+            <button
+              type="button"
+              aria-pressed={pinned}
+              onClick={() => {
+                storeSidebarOpen(!pinned);
+                setPinned(!pinned);
+              }}
+              title={
+                open ? undefined : pinned ? 'Let the sidebar collapse' : 'Keep the sidebar open'
+              }
+              className="mt-1 flex w-full items-center gap-3 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-muted hover:bg-surface-2 hover:text-fg"
+            >
+              {pinned ? (
+                <PanelLeftClose aria-hidden className="size-4 shrink-0" />
+              ) : (
+                <PanelLeftOpen aria-hidden className="size-4 shrink-0" />
+              )}
+              <span className={open ? undefined : 'sr-only'}>
+                {pinned ? 'Let it collapse' : 'Keep it open'}
+              </span>
+            </button>
+          </div>
+        </nav>
+      </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Phone top bar: the page's name, the bell and Search. Switching households is a rare thing, so
@@ -304,19 +389,41 @@ function HouseholdSwitcher({
   householdId,
   memberships,
   isOwner,
+  collapsed,
+  onOpenChange,
 }: {
   current: string;
   householdId: string;
   memberships: { householdId: string; householdName: string; role: string }[];
   isOwner: boolean;
+  /** The sidebar shows icons only: the household's initial stands in for its name. */
+  collapsed: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const navigate = useNavigate();
   return (
     <div className="px-3 pb-2 pt-4">
-      <MenuTrigger>
-        <Button variant="ghost" className="w-full justify-start text-left">
-          <span className="flex-1 truncate text-base font-semibold">{current}</span>
-          <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted" />
+      <MenuTrigger onOpenChange={onOpenChange}>
+        <Button
+          variant="ghost"
+          aria-label={collapsed ? current : undefined}
+          className={clsx('w-full text-left', collapsed ? 'justify-center px-0' : 'justify-start')}
+        >
+          {collapsed ? (
+            <span
+              aria-hidden
+              className="flex size-7 shrink-0 items-center justify-center rounded-md bg-surface-2 text-sm font-semibold"
+            >
+              {current.trim().charAt(0).toUpperCase()}
+            </span>
+          ) : (
+            <>
+              <span className="flex-1 truncate whitespace-nowrap text-base font-semibold">
+                {current}
+              </span>
+              <ChevronsUpDown aria-hidden className="size-4 shrink-0 text-muted" />
+            </>
+          )}
         </Button>
         <ActionMenu placement="bottom start" aria-label="Household">
           {memberships.length > 1 ? (
@@ -366,6 +473,8 @@ function UserMenu({
   onTheme,
   onShortcuts,
   isAdmin,
+  collapsed,
+  onOpenChange,
 }: {
   name: string;
   color: string;
@@ -374,12 +483,24 @@ function UserMenu({
   onSignOut: () => void;
   onTheme: () => void;
   onShortcuts: () => void;
+  /** The sidebar shows icons only: the avatar stands in. */
+  collapsed: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <MenuTrigger>
-      <Button variant="ghost" className="mt-1 w-full justify-start font-normal">
+    <MenuTrigger onOpenChange={onOpenChange}>
+      <Button
+        variant="ghost"
+        aria-label={collapsed ? name : undefined}
+        className={clsx(
+          'mt-1 w-full font-normal',
+          collapsed ? 'justify-center px-0' : 'justify-start',
+        )}
+      >
         <Avatar name={name} color={color} size="sm" />
-        <span className="flex-1 truncate text-left">{name}</span>
+        {collapsed ? null : (
+          <span className="flex-1 truncate whitespace-nowrap text-left">{name}</span>
+        )}
       </Button>
       <ActionMenu placement="top start" aria-label="Account">
         <MenuItem href="/settings">
