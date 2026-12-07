@@ -406,3 +406,14 @@ CREATE OR REPLACE FUNCTION fiscus_goal_contributions(p_goal uuid)
     HAVING sum(s.amount) > 0
     ORDER BY s.month, s.member_id
   $$;
+--> statement-breakpoint
+
+-- Moving out (#253, 0122): keys that keep a row in its household are deferrable, so the move job
+-- can carry a purchase and its goal's spend across together.
+ALTER TABLE goal_spends
+  ALTER CONSTRAINT goal_spends_household_id_transaction_id_transactions_household_id_id_fk
+  DEFERRABLE INITIALLY IMMEDIATE;
+--> statement-breakpoint
+ALTER TABLE goal_spends
+  ALTER CONSTRAINT goal_spends_household_id_goal_id_goals_household_id_id_fk
+  DEFERRABLE INITIALLY IMMEDIATE;

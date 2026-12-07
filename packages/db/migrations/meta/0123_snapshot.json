@@ -1,6 +1,6 @@
 {
-  "id": "5c1882f4-7cfc-4962-84fe-0bcd2f164d04",
-  "prevId": "09e32726-c309-4276-9509-edc80fa2a7c5",
+  "id": "30aacb97-5adf-49b3-a1ef-569b44783a3e",
+  "prevId": "1425693d-b239-42ff-ad20-8dab0e3239b8",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6614,6 +6614,206 @@
       },
       "isRLSEnabled": false
     },
+    "public.member_moves": {
+      "name": "member_moves",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "member_id": {
+          "name": "member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_household_id": {
+          "name": "from_household_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "from_member_id": {
+          "name": "from_member_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "member_move_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "step": {
+          "name": "step",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "plan": {
+          "name": "plan",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "final_balances": {
+          "name": "final_balances",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "lease_until": {
+          "name": "lease_until",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "member_moves_open": {
+          "name": "member_moves_open",
+          "columns": [
+            {
+              "expression": "from_member_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"member_moves\".\"status\" IN ('pending', 'moving')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "member_moves_household_id_index": {
+          "name": "member_moves_household_id_index",
+          "columns": [
+            {
+              "expression": "household_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "member_moves_due": {
+          "name": "member_moves_due",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"member_moves\".\"status\" IN ('pending', 'moving')",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "member_moves_household_id_households_id_fk": {
+          "name": "member_moves_household_id_households_id_fk",
+          "tableFrom": "member_moves",
+          "tableTo": "households",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "member_moves_household_id_member_id_household_members_household_id_id_fk": {
+          "name": "member_moves_household_id_member_id_household_members_household_id_id_fk",
+          "tableFrom": "member_moves",
+          "tableTo": "household_members",
+          "columnsFrom": [
+            "household_id",
+            "member_id"
+          ],
+          "columnsTo": [
+            "household_id",
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "member_moves_households": {
+          "name": "member_moves_households",
+          "value": "\"member_moves\".\"household_id\" <> \"member_moves\".\"from_household_id\""
+        },
+        "member_moves_finished": {
+          "name": "member_moves_finished",
+          "value": "(\"member_moves\".\"status\" IN ('done', 'failed')) = (\"member_moves\".\"finished_at\" IS NOT NULL)"
+        },
+        "member_moves_error": {
+          "name": "member_moves_error",
+          "value": "(\"member_moves\".\"status\" = 'failed') = (\"member_moves\".\"error_code\" IS NOT NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.merchant_logos": {
       "name": "merchant_logos",
       "schema": "",
@@ -9522,6 +9722,16 @@
         "provider",
         "import",
         "manual"
+      ]
+    },
+    "public.member_move_status": {
+      "name": "member_move_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "moving",
+        "done",
+        "failed"
       ]
     },
     "public.ownership_claim_status": {
