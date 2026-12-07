@@ -638,6 +638,11 @@ describe('system context belongs to the worker', () => {
       'connections.sync_requested_at',
       'connections.updated_at',
       'connections.webhook_enabled',
+      // Spending from a goal lowers its claims, and gives them back (0124).
+      'goal_claims.amount_minor',
+      'goal_claims.percent_bps',
+      'goal_claims.updated_at',
+      'goal_spends.covered_minor',
       'instance_settings.updated_at',
       'instance_settings.updated_by_user_id',
       'instance_settings.value',

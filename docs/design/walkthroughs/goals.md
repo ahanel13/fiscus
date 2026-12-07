@@ -233,6 +233,21 @@ on several accounts, a purchase comes off bank accounts before investments, and 
 first. The drawer says which, and lets you choose. What the goal can't cover counts as ordinary
 spending (G6). Only savings goals take purchases (G14).
 
+**G26. Whoever may categorize a purchase may pay for it from a goal they see.** Its account's owners,
+and those it's shared with in full; never a viewer. That lowers claims on accounts they don't own,
+Alex's private savings included: the goal's claims are for spending on it, and the others see only
+the claim, never the account (G7). A goal of your own pays only for what's yours alone, and no one
+else sees that it did (G15). A rule pays from a goal its scope sees: a household rule from the
+household's goals, yours from yours too.
+
+**G27. Taking it back gives back what it took, as far as there's room.** Unlinking, deleting or
+splitting a purchase puts each claim back by what it took from it, never past what the account has
+free (G3): money spent since isn't there to earmark. A goal that's been put away gets nothing back.
+
+**G28. Spending isn't anyone putting in less.** A claim lowered by a purchase shows in the goal's
+history as **spent**, apart from claims changed, and doesn't count against anyone's contributions
+(#133).
+
 ---
 
 ## 8. Paying down debt
@@ -372,6 +387,9 @@ A Mine goal only ever notifies you.
 | G23 | A debt with no due date from the bank gets its minimum as a bill on the day its goal says | #134 |
 | G24 | A goal's months read its claims as each ended; each month's change is claims changed, moved in, or the market | #135, #137 |
 | G25 | Priority suggests where unclaimed money could go, highest first, from savings; only an owner's yes earmarks it | #136 |
+| G26 | Whoever may categorize a purchase may pay for it from a goal they see; a goal of your own, only for what's yours alone | #139 |
+| G27 | Unlinking, deleting or splitting it gives each claim back what it took, as far as the account has free | #139 |
+| G28 | Spending from a goal shows as spent, and isn't a contribution taken back | #139, #133 |
 
 ## Open questions
 

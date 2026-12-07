@@ -4,6 +4,8 @@ import {
   accounts,
   categories,
   type Executor,
+  goalSpends,
+  goals,
   householdMembers,
   rules,
   tags,
@@ -23,6 +25,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { accessLevels } from './access.js';
 import type { HouseholdActivity } from './activity.js';
 import { recomputeBalances } from './balances.js';
+import { goalSpendRefusal, spendFromGoal } from './goal-spends.js';
 import { householdRanges } from './ranges.js';
 import { linkTransfers, transferCategories } from './transfers.js';
 
@@ -57,6 +60,8 @@ interface Plan {
   attribution: { memberId: string; shareBps?: number | undefined }[] | null;
   /** The last matching rule's "transfer to" (transfers.md §3). */
   transfer: NonNullable<RuleActions['transferTo']> | null;
+  /** The savings goal the last matching rule pays it from (goals and budgets G6, #139). */
+  goal: string | null;
   /** Which rule set each field (a later one wins), for the transaction's history (#46). */
   by: Record<string, string>;
 }
@@ -254,6 +259,32 @@ export async function runRules(
     ]);
   }
 
+  // Savings goals rules may pay from (G6, G14), as the caller sees them (everyone's, for the
+  // worker), and the goals these were paid from already.
+  const liveGoals = new Map(
+    (ruleList.some((r) => r.actions.goalId)
+      ? await tx
+          .select({ id: goals.id, memberId: goals.memberId })
+          .from(goals)
+          .where(and(eq(goals.kind, 'save'), isNull(goals.archivedAt)))
+      : []
+    ).map((g) => [g.id, g]),
+  );
+  const paidFrom = new Map(
+    (liveGoals.size
+      ? await tx
+          .select({ transactionId: goalSpends.transactionId, goalId: goalSpends.goalId })
+          .from(goalSpends)
+          .where(
+            inArray(
+              goalSpends.transactionId,
+              candidates.map((r) => r.id),
+            ),
+          )
+      : []
+    ).map((s) => [s.transactionId, s.goalId]),
+  );
+
   const plans: Plan[] = [];
   for (const row of candidates) {
     const personSet = new Set(overwrite ? [] : Object.keys(row.fieldVersions));
@@ -263,6 +294,7 @@ export async function runRules(
       addTags: new Set(),
       attribution: null,
       transfer: null,
+      goal: null,
       by: {},
     };
     for (const rule of rulesFor(row.accountId)) {
@@ -314,6 +346,20 @@ export async function runRules(
         plan.transfer = a.transferTo;
         plan.by.transfer = rule.id;
       }
+      // Paid from a goal: a purchase, from a savings goal the rule's scope sees (G15). A goal of
+      // someone's own pays only for what's theirs alone, which the database checks.
+      const goal = a.goalId ? liveGoals.get(a.goalId) : undefined;
+      if (
+        goal &&
+        categorize &&
+        !personSet.has('goalId') &&
+        row.amountMinor < 0 &&
+        !row.transferGroupId &&
+        (goal.memberId === null || goal.memberId === rule.memberId)
+      ) {
+        plan.goal = goal.id;
+        plan.by.goalId = rule.id;
+      }
       if (
         a.attribution &&
         edit &&
@@ -361,6 +407,9 @@ export async function runRules(
     if (after && [...before].sort().join() !== [...after].sort().join()) {
       changes.attribution = [before, after];
     } else plan.attribution = null;
+    const was = paidFrom.get(row.id) ?? null;
+    if (plan.goal && plan.goal !== was) changes.goalId = [was, plan.goal];
+    else plan.goal = null;
     const transfer = transfers.get(row.id);
     if (transfer) {
       changes.transfer = [null, { accountId: transfer.accountId, outcome: transfer.outcome }];
@@ -380,12 +429,32 @@ export async function runRules(
   }
 
   if (activity) {
+    // Each on its own: one the database refuses (a goal of someone's own, a transfer by category)
+    // just isn't paid from it.
+    for (const o of out) {
+      if (!o.plan.goal) continue;
+      try {
+        await tx.transaction((sp) =>
+          spendFromGoal(sp, o.plan.row.id, o.plan.goal!, [], o.plan.by.goalId!),
+        );
+      } catch (err) {
+        if (!goalSpendRefusal(err)) throw err;
+        delete o.change.changes.goalId;
+        o.plan.goal = null;
+      }
+    }
+    for (let i = out.length - 1; i >= 0; i--) {
+      if (Object.keys(out[i]!.change.changes).length === 0) out.splice(i, 1);
+    }
     await write(
       tx,
       householdId,
       out.map((o) => o.plan),
     );
-    await recordRuleChanges(activity, out, caller === null ? 'import' : 'apply');
+    const ownGoals = new Set(
+      [...liveGoals.values()].filter((g) => g.memberId !== null).map((g) => g.id),
+    );
+    await recordRuleChanges(activity, out, caller === null ? 'import' : 'apply', ownGoals);
     await writeTransfers(
       tx,
       activity,
@@ -499,20 +568,25 @@ async function resolveTransfers(
 /**
  * Records what rules changed, one event per account so each is visible only to members who can
  * see that account, with each transaction's changes and the rules that made them (#46). A
- * transfer's other account isn't named: it may be one some of them can't see.
+ * transfer's other account isn't named: it may be one some of them can't see, nor a goal of
+ * someone's own.
  */
 async function recordRuleChanges(
   activity: HouseholdActivity,
   out: { plan: Plan; change: RuleChange }[],
   via: 'import' | 'apply',
+  ownGoals: ReadonlySet<string>,
 ) {
   for (const [accountId, list] of Map.groupBy(out, (o) => o.plan.row.accountId)) {
     const byId = Object.fromEntries(
       list.map(({ plan, change }) => {
-        const { transfer, ...fields } = change.changes;
+        const { transfer, goalId, ...fields } = change.changes;
+        // A goal of someone's own stays theirs (G15): the account's other owners see only that.
+        const own = (id: string | null) => (id && ownGoals.has(id) ? 'own' : id);
         const changes = {
           ...fields,
           ...(transfer ? { transfer: [null, transfer[1]!.outcome] } : {}),
+          ...(goalId ? { goalId: [own(goalId[0]), own(goalId[1])] } : {}),
         };
         const rules = [...new Set(Object.keys(changes).map((f) => plan.by[f]!))];
         return [plan.row.id, { rules, changes }];

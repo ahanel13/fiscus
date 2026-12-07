@@ -68,6 +68,7 @@ describe('goalHistory (G11, G12, G17)', () => {
       movedMinor: 0,
       marketMinor: 0,
       claimsMinor: 320_000,
+      spentMinor: 0,
     });
   });
 
@@ -102,6 +103,17 @@ describe('goalHistory (G11, G12, G17)', () => {
       [200_000, 50_000, 50_000, 0],
       [150_000, 0, -50_000, 0],
     ]);
+  });
+
+  it('shows what purchases took as spent, apart from claims changed (G6, #139)', () => {
+    const [m] = goalHistory({
+      before: [fixed('harbor', 320_000)],
+      ends: [{ month: '2026-11', claims: [fixed('harbor', 186_000)] }],
+      moved: new Map(),
+      spent: new Map([['2026-11', 184_000]]),
+    });
+    // $1,840 of flights, and $500 more earmarked the same month.
+    expect(m).toMatchObject({ savedMinor: 186_000, spentMinor: 184_000, claimsMinor: 50_000 });
   });
 
   it('only totals the first month when what came before isn’t known', () => {

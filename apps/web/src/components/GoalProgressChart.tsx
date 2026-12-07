@@ -274,6 +274,9 @@ export function GoalProgressChart({
                   <Row label="Saved" value={money(past.savedMinor)} strong />
                   <Row label="Moved in" value={money(past.movedMinor)} />
                   {past.marketMinor ? <Row label="Market" value={money(past.marketMinor)} /> : null}
+                  {past.spentMinor ? (
+                    <Row label="Spent from it" value={money(-past.spentMinor)} />
+                  ) : null}
                   {past.claimsMinor ? (
                     <Row label="Claims changed" value={money(past.claimsMinor)} />
                   ) : null}

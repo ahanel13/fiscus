@@ -792,6 +792,7 @@ function MonthView({
           onOpen={setOpen}
         />
       )}
+      {data.data ? <FromGoals data={data.data} groups={groups} /> : null}
       {data.data ? (
         <Allowances householdId={household.id} data={data.data} members={members} groups={groups} />
       ) : null}
@@ -1298,6 +1299,7 @@ function MonthBody({
                                   : money(r?.budgetedMinor ?? 0, 'text-sm')
                               }
                               onOpen={() => onOpen({ categoryId: c.id, row: r })}
+                              fromGoals={data.fromGoals.filter((g) => g.categoryId === c.id)}
                             />
                           </li>
                         );
@@ -1844,6 +1846,7 @@ function LimitRow({
   progress,
   amount,
   onOpen,
+  fromGoals,
 }: {
   name: string;
   icon: string | null;
@@ -1853,6 +1856,8 @@ function LimitRow({
   progress: number | null;
   amount: React.ReactNode;
   onOpen: () => void;
+  /** Paid from goals this month (G6): shown here, counted against nothing. */
+  fromGoals?: BudgetMonth['fromGoals'];
 }) {
   const available = row ? row.budgetedMinor + row.rolledInMinor : 0;
   const used = available > 0 ? Math.min(1, spentMinor / available) : spentMinor > 0 ? 1 : 0;
@@ -1924,6 +1929,12 @@ function LimitRow({
             last month
           </p>
         ) : null}
+        {fromGoals?.map((g) => (
+          <p key={g.goalId} className="text-xs text-muted">
+            <Amount minor={g.amountMinor} currency={currency} kind="balance" /> from {g.goalName},
+            not counted
+          </p>
+        ))}
         {row ? (
           meter('mt-1.5 hidden max-w-md sm:block')
         ) : (
@@ -2403,6 +2414,35 @@ function CategoryDrawer({
  * Which budget, and which of its categories, a transaction counts in, and why: its attribution
  * decides (D1), so the drawer says it plainly rather than leave it invisible.
  */
+/**
+ * Purchases paid from goals this month (goals and budgets G6, #139): they show in their category,
+ * marked with the goal, and count against nothing: not a limit, flex, Ready to assign or a bucket.
+ */
+function FromGoals({ data, groups }: { data: BudgetMonth; groups: CategoryGroup[] }) {
+  if (data.fromGoals.length === 0) return null;
+  return (
+    <section aria-labelledby="from-goals" className="mt-6 rounded-xl border border-border p-4">
+      <h2 id="from-goals" className="text-sm font-medium">
+        Paid from goals
+      </h2>
+      <p className="text-xs text-muted">
+        In their categories, but not counted: the goals’ savings paid for them.
+      </p>
+      <ul className="mt-2 divide-y divide-border">
+        {data.fromGoals.map((g) => (
+          <li key={`${g.categoryId}:${g.goalId}`} className="flex justify-between gap-3 py-1.5">
+            <span className="min-w-0 truncate text-sm">
+              {categoryName(groups, g.categoryId)}
+              <span className="text-muted"> · from {g.goalName}</span>
+            </span>
+            <Amount minor={g.amountMinor} currency={data.currency} kind="balance" />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function CountsIn({ householdId, t }: { householdId: string; t: Transaction }) {
   const household = useQuery(householdQuery(householdId)).data;
   const budgets = useQuery(budgetsQuery(householdId)).data ?? [];
@@ -2468,6 +2508,7 @@ export function CountsIn({ householdId, t }: { householdId: string; t: Transacti
           v.flexible.categories.some((c) => c.categoryId === t.categoryId)
             ? ' (flexible spending)'
             : ''}
+          {t.goalSpend ? ` · from ${t.goalSpend.goalName}` : ''}
           {row && view.data ? (
             <>
               {' · '}

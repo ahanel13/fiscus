@@ -19,6 +19,7 @@ import { api, type ApiError } from '../api/client.js';
 import {
   accountsQuery,
   categoriesQuery,
+  goalsQuery,
   householdQuery,
   membersQuery,
   preferencesQuery,
@@ -79,6 +80,7 @@ export function RulesSettings() {
   const tags = useQuery(tagsQuery(householdId)).data ?? [];
   const accounts = useQuery(accountsQuery(householdId, 'all')).data ?? [];
   const list = useQuery(rulesQuery(householdId));
+  const goals = useQuery(goalsQuery(householdId));
   const queryClient = useQueryClient();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['households', householdId] });
   const canEdit = household.you.role !== 'viewer';
@@ -90,6 +92,7 @@ export function RulesSettings() {
     categories: categoryNames(groups),
     tags: new Map(tags.map((t) => [t.id, t.name])),
     members: new Map(members.map((m) => [m.id, m.isYou ? 'me' : m.displayName])),
+    goals: new Map((goals.data?.goals ?? []).map((g) => [g.id, g.name])),
   };
   const rules = list.data ?? [];
   const householdRules = rules.filter((r) => r.scope === 'household');
@@ -341,6 +344,7 @@ interface Draft {
   transferTo: string; // '' | account id
   withinDays: number;
   recordIfMissing: boolean;
+  goalId: string; // '' | goal id
 }
 
 const ANY = 'any';
@@ -374,6 +378,7 @@ function toDraft(r: {
     transferTo: a.transferTo?.accountId ?? '',
     withinDays: a.transferTo?.withinDays ?? TRANSFER_RULE_DEFAULT_DAYS,
     recordIfMissing: a.transferTo?.recordIfMissing ?? false,
+    goalId: a.goalId ?? '',
   };
 }
 
@@ -409,6 +414,7 @@ function fromDraft(d: Draft): { conditions: RuleConditions; actions: RuleActions
       recordIfMissing: d.recordIfMissing,
     };
   }
+  if (d.goalId) actions.goalId = d.goalId;
   return { conditions, actions };
 }
 
@@ -430,7 +436,8 @@ type Part =
   | 'members'
   | 'transfer'
   | 'reviewed'
-  | 'exclude';
+  | 'exclude'
+  | 'goal';
 
 const CONDITIONS: { key: Part; label: string }[] = [
   { key: 'description', label: 'Another description check' },
@@ -446,6 +453,7 @@ const ACTIONS: { key: Part; label: string }[] = [
   { key: 'transfer', label: 'Transfer to an account' },
   { key: 'reviewed', label: 'Mark reviewed' },
   { key: 'exclude', label: 'Exclude from reports and budgets' },
+  { key: 'goal', label: 'Pay from a goal' },
 ];
 
 /** What a part goes back to when it's removed, so the rule no longer uses it. */
@@ -461,6 +469,7 @@ const CLEARED: Record<Part, Partial<Draft>> = {
   transfer: { transferTo: '', withinDays: TRANSFER_RULE_DEFAULT_DAYS, recordIfMissing: false },
   reviewed: { markReviewed: false },
   exclude: { exclude: false },
+  goal: { goalId: '' },
 };
 
 function partsInUse(d: Draft): Set<Part> {
@@ -475,6 +484,7 @@ function partsInUse(d: Draft): Set<Part> {
     ['transfer', d.transferTo !== ''],
     ['reviewed', d.markReviewed],
     ['exclude', d.exclude],
+    ['goal', d.goalId !== ''],
   ];
   return new Set(used.filter(([, on]) => on).map(([part]) => part));
 }
@@ -592,6 +602,11 @@ export function RuleEditor({
   const body = fromDraft(d);
   // Whose rule it is, chosen when it's created; on your own, it's the household's (#58).
   const [scope, setScope] = useState<RuleScope>(rule?.scope ?? 'household');
+  // Savings goals it may pay from (G14): a household rule, the household's; yours, yours too.
+  const goalList = useQuery(goalsQuery(householdId)).data?.goals ?? [];
+  const savingsGoals = goalList.filter(
+    (g) => g.kind === 'save' && (scope === 'mine' || g.scope === 'household' || g.id === d.goalId),
+  );
   const chooseScope = rule === null && members.length > 1;
   const valid =
     Object.keys(body.conditions).length > 0 &&
@@ -938,6 +953,27 @@ export function RuleEditor({
               </Switch>
             </RemovablePart>
           ) : null}
+          {shown.has('goal') ? (
+            <RemovablePart label="Pay from a goal" labelled onRemove={() => remove('goal')}>
+              <Select
+                label="Pay from goal"
+                value={d.goalId || null}
+                placeholder="Choose a goal"
+                onChange={(v) => set({ goalId: v ? String(v) : '' })}
+              >
+                {savingsGoals.map((g) => (
+                  <SelectItem key={g.id} id={g.id} textValue={g.name}>
+                    {g.name}
+                  </SelectItem>
+                ))}
+              </Select>
+              <p className="text-xs text-muted">
+                Purchases it matches lower the goal’s claims, and count in their category without
+                counting against it.
+                {scope === 'household' ? ' A household rule pays from the household’s goals.' : ''}
+              </p>
+            </RemovablePart>
+          ) : null}
           {shown.has('exclude') ? (
             <RemovablePart label="Exclude" onRemove={() => remove('exclude')}>
               <Switch isSelected={d.exclude} onChange={(exclude) => set({ exclude })}>
@@ -951,7 +987,8 @@ export function RuleEditor({
               (a) =>
                 !shown.has(a.key) &&
                 (a.key !== 'members' || members.length > 1) &&
-                (a.key !== 'transfer' || canTransfer(accounts)),
+                (a.key !== 'transfer' || canTransfer(accounts)) &&
+                (a.key !== 'goal' || savingsGoals.length > 0),
             )}
             onAdd={add}
           />
@@ -1101,6 +1138,7 @@ const FIELD_LABELS: Record<string, string> = {
   attribution: 'who it’s for',
   reviewStatus: 'reviewed',
   excluded: 'excluded',
+  goalId: 'paid from a goal',
 };
 
 const TRANSFER_OUTCOMES = {

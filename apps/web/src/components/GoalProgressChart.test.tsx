@@ -11,15 +11,30 @@ const progress: GoalProgress = {
   thisMonth: '2026-11',
   monthFraction: 0.5,
   months: [
-    { month: '2026-09', savedMinor: 500_000, movedMinor: 0, marketMinor: 0, claimsMinor: 500_000 },
+    {
+      month: '2026-09',
+      savedMinor: 500_000,
+      movedMinor: 0,
+      marketMinor: 0,
+      claimsMinor: 500_000,
+      spentMinor: 0,
+    },
     {
       month: '2026-10',
       savedMinor: 480_000,
       movedMinor: 150_000,
       marketMinor: -20_000,
       claimsMinor: 0,
+      spentMinor: 0,
     },
-    { month: '2026-11', savedMinor: 480_000, movedMinor: 0, marketMinor: 0, claimsMinor: 0 },
+    {
+      month: '2026-11',
+      savedMinor: 480_000,
+      movedMinor: 0,
+      marketMinor: 0,
+      claimsMinor: 0,
+      spentMinor: 0,
+    },
   ],
   pace: {
     status: 'on_track',

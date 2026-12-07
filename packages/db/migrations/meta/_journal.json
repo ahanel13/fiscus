@@ -841,6 +841,20 @@
       "when": 1795130186201,
       "tag": "0119_goal_claim_history",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1795473280000,
+      "tag": "0123_goal_spending",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1795473281000,
+      "tag": "0124_goal_spending_rls",
+      "breakpoints": true
     }
   ]
 }

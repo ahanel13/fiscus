@@ -25,6 +25,11 @@ export interface GoalProgressMonth {
   marketMinor: number;
   /** Claims set, raised, lowered or taken off: progress, but not saving (G11). */
   claimsMinor: number;
+  /**
+   * Purchases paid from it (G6, #139), less what came back when one stopped being: claims lowered,
+   * shown apart from the rest of `claimsMinor`'s changes.
+   */
+  spentMinor: number;
 }
 
 /** What a goal's pace is, and where it came from (G18). */
@@ -106,7 +111,7 @@ export function steadyAt(
  * Splits each month's change in what a goal has (G11, G12): a claim whose terms stayed put and is
  * a percentage moved with its balance, which is what moved in plus the market; a claim set,
  * changed or taken off is earmarking, progress but not saving; a fixed claim that stayed put
- * didn't change. `before` is the claims as the month before the first ended; null when that's
+ * didn't change; one lowered by a purchase was spent from (#139). `before` is the claims as the month before the first ended; null when that's
  * not known (outside a newer member's window), and the first month then only shows its total.
  */
 export function goalHistory(input: {
@@ -114,6 +119,8 @@ export function goalHistory(input: {
   ends: { month: string; claims: ClaimAt[] }[];
   /** What moved in to each of its accounts, by month then account. */
   moved: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** What purchases took from its claims, net of what came back, by month (#139). */
+  spent?: ReadonlyMap<string, number>;
 }): GoalProgressMonth[] {
   const out: GoalProgressMonth[] = [];
   let prev = input.before;
@@ -135,7 +142,11 @@ export function goalHistory(input: {
         else if (e.percentBps !== null) marketMinor += change - (movedIn.get(accountId) ?? 0);
       }
     }
-    out.push({ month: end.month, savedMinor, movedMinor, marketMinor, claimsMinor });
+    // Spending lowered claims (G6): shown as spent, not as claims changed. Before a newer member's
+    // window there's no change to split.
+    const spentMinor = prev ? (input.spent?.get(end.month) ?? 0) : 0;
+    claimsMinor += spentMinor;
+    out.push({ month: end.month, savedMinor, movedMinor, marketMinor, claimsMinor, spentMinor });
     prev = end.claims;
   }
   return out;

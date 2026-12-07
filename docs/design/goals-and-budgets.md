@@ -154,6 +154,15 @@ figure averaged over the last three months, or its plan while it's newer (G18). 
 claims changed, never as saving (G11), and a percentage claim's fall as the market's (G12). The
 expected growth rate on investment claims waits for #140.
 
+Spending from a goal is built (#139): a purchase paid from a savings goal (`goal_spends`, with what
+it took from each claim in `goal_spend_draws`, migrations `0123`–`0124`) lowers its claims in G20's
+order through `fiscus_spend_from_goal()`, and each change is kept as `spent` (G17), with what it was
+worth. Unlinking it, deleting it or splitting it gives it back (`returned`). The budget engine takes
+what goals covered off each category's spending in one place (`budgetActivity()`), so no strategy
+counts it, and the month lists it as `fromGoals`. Contributions leave spending out (`0124` replaces
+`fiscus_goal_contributions()`), and a goal's history shows it as **spent**, apart from claims
+changed. Who may pay from a goal, and what comes back, are walkthrough G26–G28.
+
 
 Nothing on goals' screens. Just enough that M5 adds goals without changing the budget engine:
 - **The budget engine (built in #98) learns line kinds.** A budget line is a category or a goal. The goal kind is
@@ -164,8 +173,8 @@ Nothing on goals' screens. Just enough that M5 adds goals without changing the b
   to-move balance, never from the goal's claims.
 - **#101 (50/30/20):** the Savings bucket counts a transfer once, whether or not a goal claims it
   (G5).
-- **Every strategy:** spending marked "paid from a goal" is shown but not counted (G6). Until
-  #139 nothing is marked, but the rule lives in one place.
+- **Every strategy:** spending marked "paid from a goal" is shown but not counted (G6). The rule
+  lives in one place: `budgetActivity()` (#139).
 - **#102's non-monthly categories** stay as they are (G1).
 
 ## 8. The finer points

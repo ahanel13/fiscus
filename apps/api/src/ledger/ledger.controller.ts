@@ -13,6 +13,8 @@ import {
   createTagSchema,
   createTransactionSchema,
   decidePossibleDuplicateSchema,
+  type GoalSpendPreview,
+  goalSpendSchema,
   deleteCategoryQuerySchema,
   linkTransferPairsSchema,
   linkTransferSchema,
@@ -416,6 +418,36 @@ export class TransactionsController {
     @Param('transactionId', UuidPipe) id: string,
   ): Promise<void> {
     await this.transactions.unlinkTransfer(ctx, id);
+  }
+
+  /** Paid from a savings goal (goals and budgets G6, G20, #139). */
+  @Put(':transactionId/goal-spend')
+  async spendFromGoal(
+    @Household() ctx: HouseholdContext,
+    @Param('transactionId', UuidPipe) id: string,
+    @Body(new ZodPipe(goalSpendSchema)) body: z.infer<typeof goalSpendSchema>,
+  ): Promise<{ data: Transaction }> {
+    return { data: await this.transactions.spendFromGoal(ctx, id, body) };
+  }
+
+  /** What paying it from a goal would do to the goal's claims, without doing it. */
+  @Post(':transactionId/goal-spend/preview')
+  @HttpCode(200)
+  async previewGoalSpend(
+    @Household() ctx: HouseholdContext,
+    @Param('transactionId', UuidPipe) id: string,
+    @Body(new ZodPipe(goalSpendSchema)) body: z.infer<typeof goalSpendSchema>,
+  ): Promise<{ data: GoalSpendPreview }> {
+    return { data: await this.transactions.previewGoalSpend(ctx, id, body) };
+  }
+
+  @Delete(':transactionId/goal-spend')
+  @HttpCode(204)
+  async undoGoalSpend(
+    @Household() ctx: HouseholdContext,
+    @Param('transactionId', UuidPipe) id: string,
+  ): Promise<void> {
+    await this.transactions.undoGoalSpend(ctx, id);
   }
 
   @Put(':transactionId/attribution')

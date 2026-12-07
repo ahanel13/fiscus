@@ -45,6 +45,8 @@ describe('row-level security', () => {
     'goal_claim_events',
     'goal_claims',
     'goal_plans',
+    'goal_spend_draws',
+    'goal_spends',
     'goals',
     'import_batches',
     'import_profiles',
