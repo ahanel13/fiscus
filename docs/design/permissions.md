@@ -218,9 +218,9 @@ caller can't see ("Transfer to Anthony").
 ### 4.11 Tokens and sessions
 | ID | Action | OWN | MEM | VIEW | Notes |
 |---|---|---|---|---|---|
-| TOK-01 | Create / list / revoke own PATs | ✅ | ✅ | ✅ (read scope only) | The token value is shown once |
+| TOK-01 | Create / list / revoke own PATs | ✅ | ✅ | ✅ (read scope only) | The token value is shown once; only its SHA-256 is kept. One household each, `read` or `write`, expiring in 30, 90 or 365 days or never. Settings → Access tokens (#26, assistant walkthrough A3) |
 | TOK-02 | List / revoke other members' PATs | ✅ (metadata + revoke) | ❌ | ❌ | Security control. The owner never sees token values |
-| TOK-03 | Use a PAT for admin endpoints | ❌ | ❌ | ❌ | |
+| TOK-03 | Use a PAT for admin endpoints | ❌ | ❌ | ❌ | A token works only on the MCP endpoint (`/api/v1/mcp`), as its member: never the rest of the api, never admin endpoints |
 | TOK-04 | List / revoke own sessions | ✅ | ✅ | ✅ | |
 
 ### 4.12 Matrix by actor type (non-role actors)

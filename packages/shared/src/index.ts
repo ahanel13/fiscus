@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export { formatMoney, minorUnitExponent, type FormatMoneyOptions } from './money.js';
 export type { CheckStatus, HealthStatus, ReadinessStatus } from './health.js';
+export * from './api/access-tokens.js';
 export * from './api/accounts.js';
 export * from './api/admin.js';
 export * from './api/auth.js';

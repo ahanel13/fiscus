@@ -194,6 +194,15 @@ describe('cross-tenant isolation (generated from routes)', () => {
           x.connectionId,
           x.accountId,
         ]);
+        // An access token (#26).
+        x.tokenId = crypto.randomUUID();
+        await db.query(
+          `INSERT INTO access_tokens (id, household_id, member_id, user_id, name, scope, token_hash,
+             prefix)
+           SELECT $1::uuid, $2, $3, user_id, 'Laptop', 'read', sha256(convert_to($4, 'UTF8')), 'fsc_x'
+           FROM household_members WHERE id = $3`,
+          [x.tokenId, x.householdId, x.memberId, x.tokenId],
+        );
         // A read-only copy from a household its owner left (#257).
         x.copyId = crypto.randomUUID();
         await db.query(

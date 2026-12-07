@@ -20,6 +20,8 @@ const DIRECT_DB_ALLOWED: Record<string, string> = {
     'merchants’ logos: instance-level reference data (#423)',
   'households/household-scope.ts': 'the gate itself',
   'households/household-access.ts': 'user-level membership lookups across households',
+  'mcp/mcp.controller.ts':
+    'an access token is resolved before there’s a member context: a definer function only (#26)',
   'households/invite-tokens.service.ts':
     'token lookup before membership exists (definer function in #19)',
   'auth/session.service.ts': 'users and sessions are instance-level, not household data',

@@ -9,8 +9,9 @@ Its decisions are **A1–A10**, collected [at the end](#decisions). Monarch is t
 is what this household uses today, so Fiscus's should feel the same to the person asking and to
 the model doing the work, and do better where Fiscus can.
 
-**Status: draft for review.** The decisions are proposals. A1 and A2 amend ADR 0009 for MCP: it
-works like Monarch's, with direct changes you can revert, not change sets you approve first.
+**Status:** the decisions were settled with the draft (#566); A1–A4 amend ADR 0009 for MCP. **Step
+1 is built** (§6): access tokens, the endpoint, the read tools and the stdio bridge. Each read takes
+`startDate`/`endDate`, or a preset `range` (`last_month`, `ytd`, …), as the app's ranges do.
 
 **About the screens.** They're static HTML prototypes in
 [`assistant/prototypes/`](assistant/prototypes/), styled with the app's tokens. Each is labeled as
@@ -175,7 +176,7 @@ signed in with OAuth. Fiscus adds OAuth 2.1 (PKCE) for that once it runs at a pu
 
 | Step | What | Issues |
 |---|---|---|
-| 1 | Tokens (make, list, revoke; owners' view), `/api/v1/mcp`, the read tools, the stdio bridge | #26, #202, #204, #208 |
+| 1 | Tokens (make, list, revoke; owners' view), `/api/v1/mcp`, the read tools, the stdio bridge (built) | #26, #202, #204, #208 |
 | 2 | Transaction, category, tag and rule changes; change batches and their revert | #205, #206 |
 | 3 | Budget, goal and account changes; `GetSharedCosts`, attribution | #206 |
 | 4 | OAuth for a claude.ai connector, at a public address | (new) |
@@ -209,7 +210,7 @@ recategorizing, rule previews, change history and revert.
 
 ## Decisions
 
-| # | Decision (proposed) | Shapes |
+| # | Decision | Shapes |
 |---|---|---|
 | A1 | The MCP is shaped like Monarch's: same tool names and arguments, ids from reads into writes, amounts in currency units | #202, #204, #206 |
 | A2 | Changes apply straight away as you, one change batch per call, revertible; previews and dry runs for rules and bulk changes. Amends ADR 0009 §3 for MCP | #205, #206 |

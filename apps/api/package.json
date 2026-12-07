@@ -21,6 +21,7 @@
     "@fiscus/ledger": "workspace:*",
     "@fiscus/notify": "workspace:*",
     "@fiscus/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "catalog:",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-fastify": "catalog:",

@@ -8,5 +8,6 @@ import { RecurringService } from './recurring.service.js';
   imports: [HouseholdsModule],
   controllers: [RecurringController],
   providers: [RecurringService],
+  exports: [RecurringService],
 })
 export class RecurringModule {}

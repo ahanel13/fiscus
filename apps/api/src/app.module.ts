@@ -16,6 +16,7 @@ import { LedgerModule } from './ledger/ledger.module.js';
 import { BudgetsModule } from './budgets/budgets.module.js';
 import { DeparturesModule } from './departures/departures.module.js';
 import { GoalsModule } from './goals/goals.module.js';
+import { McpModule } from './mcp/mcp.module.js';
 import { RecapModule } from './recap/recap.module.js';
 import { RecurringModule } from './recurring/recurring.module.js';
 import { RulesModule } from './rules/rules.module.js';
@@ -55,6 +56,7 @@ export class AppModule {
         BudgetsModule,
         GoalsModule,
         DeparturesModule,
+        McpModule,
         RecapModule,
         RecurringModule,
         NotificationsModule,
