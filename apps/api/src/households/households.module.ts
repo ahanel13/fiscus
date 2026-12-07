@@ -32,6 +32,6 @@ import { OwnershipClaimsService } from './ownership-claims.service.js';
     MembersService,
     OwnershipClaimsService,
   ],
-  exports: [HouseholdAccess, HouseholdGuard, HouseholdScope],
+  exports: [HouseholdAccess, HouseholdGuard, HouseholdScope, MembersService],
 })
 export class HouseholdsModule {}

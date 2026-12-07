@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { households, transactions } from '@fiscus/db';
+import { categories, categoryGroups, households, transactions } from '@fiscus/db';
 import { householdRanges, transactionDate } from '@fiscus/ledger';
 import {
   averageOf,
@@ -9,7 +9,7 @@ import {
   type cashFlowQuerySchema,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
-import { and, eq, gte, isNull, lte, ne, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, ne, type SQL, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { HouseholdContext } from '../households/household-context.js';
 import { HouseholdScope } from '../households/household-scope.js';
@@ -126,6 +126,98 @@ export class CashFlowService {
           ? totals(await daily(resolved.comparison.from, resolved.comparison.to))
           : null,
         unconverted: other ? [{ currency: other.currency, transactions: other.n }] : [],
+      };
+    });
+  }
+
+  /**
+   * Income and spending in a range by category, or by merchant name (#208, the MCP's
+   * GetSpendingByCategory), counting as cash flow does: visible to you, under the lens, without
+   * transfers, excluded transactions or split parents, in the household's currency.
+   */
+  async breakdown(
+    ctx: HouseholdContext,
+    q: Query & { by: 'category' | 'merchant'; categoryIds?: string[] },
+  ): Promise<{
+    currency: string;
+    from: string;
+    to: string;
+    rows: {
+      categoryId: string | null;
+      name: string;
+      group: string | null;
+      incomeMinor: number;
+      spendingMinor: number;
+      transactions: number;
+    }[];
+  }> {
+    return this.scope.run(ctx, async (tx) => {
+      const ranges = await householdRanges(tx, ctx.householdId);
+      const [h] = await tx
+        .select({ currency: households.baseCurrency })
+        .from(households)
+        .where(eq(households.id, ctx.householdId));
+      const date = transactionDate(ranges.dateBasis);
+      const resolved = resolveParams(q, ranges, undefined)!;
+      const where = and(
+        eq(transactions.householdId, ctx.householdId),
+        isNull(transactions.deletedAt),
+        eq(transactions.hasSplits, false),
+        eq(transactions.excluded, false),
+        sql`${categoryGroups.kind} IS DISTINCT FROM 'transfer'`,
+        await spendingLensFilter(tx, ctx, q.lens),
+        eq(transactions.currency, h!.currency),
+        gte(date, resolved.range.from),
+        lte(date, resolved.range.to),
+        q.categoryIds?.length ? inArray(transactions.categoryId, q.categoryIds) : undefined,
+      );
+      const income = sql<string>`coalesce(sum(${transactions.amountMinor}) FILTER (WHERE ${transactions.amountMinor} > 0), 0)::text`;
+      const spending = sql<string>`coalesce(-sum(${transactions.amountMinor}) FILTER (WHERE ${transactions.amountMinor} < 0), 0)::text`;
+      const count = sql<number>`count(*)::int`;
+      const rows =
+        q.by === 'category'
+          ? await tx
+              .select({
+                categoryId: transactions.categoryId,
+                name: sql<string>`coalesce(${categories.name}, 'Uncategorized')`,
+                group: categoryGroups.name,
+                income,
+                spending,
+                count,
+              })
+              .from(transactions)
+              .leftJoin(categories, eq(categories.id, transactions.categoryId))
+              .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
+              .where(where)
+              .groupBy(transactions.categoryId, categories.name, categoryGroups.name)
+          : await tx
+              .select({
+                categoryId: sql<string | null>`NULL`,
+                name: transactions.displayName,
+                group: sql<string | null>`NULL`,
+                income,
+                spending,
+                count,
+              })
+              .from(transactions)
+              .leftJoin(categories, eq(categories.id, transactions.categoryId))
+              .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
+              .where(where)
+              .groupBy(transactions.displayName);
+      return {
+        currency: h!.currency,
+        from: resolved.range.from,
+        to: resolved.range.to,
+        rows: rows
+          .map((r) => ({
+            categoryId: r.categoryId,
+            name: r.name,
+            group: r.group,
+            incomeMinor: Number(r.income),
+            spendingMinor: Number(r.spending),
+            transactions: r.count,
+          }))
+          .sort((a, b) => b.spendingMinor - a.spendingMinor || b.incomeMinor - a.incomeMinor),
       };
     });
   }

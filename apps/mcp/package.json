@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "@fiscus/env": "workspace:*",
-    "@modelcontextprotocol/sdk": "catalog:"
+    "@modelcontextprotocol/sdk": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@fiscus/config": "workspace:*",

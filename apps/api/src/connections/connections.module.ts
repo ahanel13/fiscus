@@ -24,5 +24,6 @@ import { SimpleFinController } from './simplefin.controller.js';
     SimpleFinController,
   ],
   providers: [ConnectionsService, ConnectService, PlaidKeysService],
+  exports: [ConnectionsService],
 })
 export class ConnectionsModule {}

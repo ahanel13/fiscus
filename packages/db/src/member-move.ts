@@ -22,6 +22,8 @@ export const MEMBER_MOVE_TABLES: Record<string, MemberMoveRule> = {
   audit_events: 'stays',
   activity_transactions: 'stays',
   member_moves: 'household',
+  // A token works in one household, as one member: leaving ends it (#26).
+  access_tokens: 'stays',
   ownership_claims: 'stays',
   consent_requests: 'stays',
   // Accounts they own alone, and everything under them.

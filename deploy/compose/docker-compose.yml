@@ -182,7 +182,9 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # MCP server over stdio: `docker compose --profile mcp run --rm -i mcp`
+  # The MCP stdio bridge, for clients that run a command (assistant walkthrough A4). Most clients
+  # connect to /api/v1/mcp directly. With FISCUS_URL and FISCUS_TOKEN set:
+  # `docker compose --profile mcp run --rm -i mcp`
   mcp:
     image: ghcr.io/ahanel13/fiscus-mcp:${FISCUS_VERSION:-latest}
     build:
@@ -192,6 +194,8 @@ services:
     stdin_open: true
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      FISCUS_URL: ${FISCUS_URL:-http://web:8080}
+      FISCUS_TOKEN: ${FISCUS_TOKEN:-}
 
 volumes:
   db-data:

@@ -6,6 +6,7 @@ import { ArrowRightLeft, Monitor, Plus, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
 import { SourceLinks } from '../components/About.js';
+import { AccessTokensCard, HouseholdTokens } from '../components/AccessTokens.js';
 import { PageHeader } from '../components/PageHeader.js';
 import { HistoryCheckSettings } from '../components/HistoryCheck.js';
 import { OwnershipClaimCard } from '../components/OwnershipClaim.js';
@@ -294,6 +295,7 @@ export function MembersSettings() {
         </ul>
         {isOwner ? <PendingInvites household={household} /> : null}
       </Card>
+      {isOwner ? <HouseholdTokens householdId={householdId} members={members} /> : null}
       <MoveInCard householdId={householdId} />
       <OwnershipClaimCard householdId={householdId} />
       {members.some((m) => m.isYou) ? (
@@ -397,6 +399,7 @@ export function PersonalSettingsPage() {
           ))}
         </ul>
       </Card>
+      <AccessTokensCard memberships={me.memberships} />
       <Card>
         <h2 className="mb-2 font-semibold">About</h2>
         <SourceLinks size="sm" />

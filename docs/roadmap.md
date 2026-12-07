@@ -33,7 +33,7 @@ issue, filed once this plan is approved. `[P0]`–`[P3]` = priority.
 - [P1] Append-only audit log, with an owner-visible "activity affecting your household" view
 - [P1] Household deletion with crypto-shredding (destroy the data key) and a data export beforehand
 - [P2] Key rotation: re-wrap data keys under a new master key, plus a background data-key re-encryption job
-- [P1] Personal access tokens (for MCP and scripts), with scopes and revocation
+- [P1] Personal access tokens (for MCP and scripts), with scopes and revocation. Built with the MCP (#26): one household each, `read`/`write`, expiry, revocation, owners' view
 - [P2] TOTP 2FA
 - [P2] OIDC login (Authentik/Keycloak/Authelia)
 
@@ -257,7 +257,7 @@ belongs to, or to the backlog.
 - [P0] Change-set engine: write tools produce previewable diffs, then apply atomically with one-click undo and an audit entry `via: assistant`
 - [P0] Write tools: recategorize, rename, tag, note, split, attribution, rules (with dry run), budget allocations, goals/bills, recurring confirm, receipt match
 - [P0] In-app assistant: chat panel in the web shell, server-side agent loop via `LlmProvider`, streaming, change-set review cards
-- [P0] MCP server (streamable HTTP and stdio) on the same registry, member-bound PAT with `read`/`write` scopes, and an `apply_change_set` tool
+- [P0] MCP server (streamable HTTP and stdio) on the same registry, member-bound PAT with `read`/`write` scopes. Shaped like Monarch's (assistant walkthrough A1–A10): step 1 built, the endpoint at `/api/v1/mcp`, the read tools and the stdio bridge (#208); changes, applied straight away and revertible, are step 2
 - [P1] Conversation storage encrypted with the household key, retention setting (default 90 days), member can view/delete
 - [P1] Usage logging and per-household token budgets (soft/hard limits)
 - [P1] Prompt-injection test suite (adversarial merchant names, memos, receipts)

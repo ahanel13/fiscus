@@ -19,6 +19,7 @@ describe('row-level security', () => {
   // Household tables with their own visibility suites (accounts, ledger, connections, budgets
   // tests; activity_transactions in the api's history tests).
   const COVERED_ELSEWHERE = [
+    'access_tokens',
     'account_groups',
     'account_liabilities',
     'account_owner_periods',

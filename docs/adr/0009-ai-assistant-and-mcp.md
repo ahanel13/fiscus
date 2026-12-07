@@ -1,6 +1,6 @@
 # ADR 0009: AI assistant (in-app chat) and MCP server on one shared tool layer
 
-- Status: Accepted
+- Status: Accepted; amended for MCP by the assistant walkthrough (A1–A4, #566)
 - Date: 2026-10-01
 - Builds on: ADR 0004 (`LlmProvider`), ADR 0005 (trust/encryption), ADR 0006 (visibility & lens)
 
@@ -88,3 +88,17 @@ contains 'COSTCO' → split by receipt".
 - Write UX is slower than "just do it" but safe and reversible. This is the right default for financial data.
 - Local models will be noticeably weaker at multi-step tool use. The capability check and the
   change-set review limit the damage. Quality is the household's trade-off to make.
+
+## Amendment (December 2026): MCP like Monarch's
+The assistant walkthrough ([`docs/design/walkthroughs/assistant.md`](../design/walkthroughs/assistant.md))
+settles MCP differently from §1 and §3, so moving off Monarch means asking the same things the
+same way:
+- **A1:** tools take Monarch's names and arguments, ids from reads into writes, amounts in
+  currency units.
+- **A2:** MCP changes apply straight away, as the token's member, one revertible change batch per
+  call, with previews and dry runs for rules and bulk changes, instead of change sets approved
+  first. The in-app assistant's approach is settled when it's designed.
+- **A3:** tokens belong to a member in one household, `read` or `write`.
+- **A4:** the endpoint is part of the api (`/api/v1/mcp`), and the tools run there through the
+  app's own services; `apps/mcp` is a stdio bridge to it. The registry lives in the api for now
+  (`apps/api/src/mcp/tools.ts`), where the in-app assistant can use it too.

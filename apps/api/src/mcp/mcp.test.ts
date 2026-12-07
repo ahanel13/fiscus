@@ -1,0 +1,270 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { randomUUID } from 'node:crypto';
+import { startTestDatabase, type TestDatabase } from '@fiscus/db/testing';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, TestClient } from '../testing/test-app.js';
+
+const PASSWORD = 'mcp tokens Password1!';
+
+/**
+ * Access tokens (#26, TOK-01–03) and the MCP endpoint (#204, #208; assistant walkthrough A1–A7):
+ * a token works in one household as its member, the tools see what that member sees, and a
+ * revoked, expired or missing token gets nothing.
+ */
+describe('MCP', () => {
+  let tdb: TestDatabase;
+  let app: NestFastifyApplication;
+  let owner: pg.Client;
+  let ann: TestClient; // owner
+  let ben: TestClient; // member
+  let vic: TestClient; // viewer
+  let hid: string;
+  const ids: Record<string, string> = {};
+  const tokens = (path = '') => `/api/v1/households/${hid}/access-tokens${path}`;
+
+  async function user(name: string) {
+    const c = new TestClient(app);
+    const res = await c.post('/api/v1/auth/signup', {
+      email: `${name}@mcp.test`,
+      password: PASSWORD,
+      displayName: name[0]!.toUpperCase() + name.slice(1),
+    });
+    expect(res.status).toBe(201);
+    return c;
+  }
+
+  /** A JSON-RPC call to the MCP endpoint, with a bearer token. */
+  let rpcId = 0;
+  async function mcp(token: string | null, method: string, params: Record<string, unknown> = {}) {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/mcp',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      payload: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
+    });
+    return { status: res.statusCode, body: res.body ? JSON.parse(res.body) : null };
+  }
+  const call = async (token: string, name: string, args: Record<string, unknown> = {}) => {
+    const res = await mcp(token, 'tools/call', { name, arguments: args });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const result = res.body.result as { isError?: boolean; content: { text: string }[] };
+    const text = result.content[0]!.text;
+    return {
+      isError: !!result.isError,
+      data: (result.isError ? text : JSON.parse(text)) as unknown,
+    };
+  };
+
+  async function account(name: string, owners: string[], visibility = 'full') {
+    const id = randomUUID();
+    await owner.query('BEGIN');
+    await owner.query(
+      `INSERT INTO accounts (id, household_id, name, type, currency, visibility, balance_mode)
+       VALUES ($1, $2, $3, 'depository', 'USD', $4, 'transactions')`,
+      [id, hid, name, visibility],
+    );
+    for (const m of owners) {
+      await owner.query(
+        `INSERT INTO account_owners (account_id, member_id, household_id, share_bps)
+         VALUES ($1, $2, $3, $4)`,
+        [id, m, hid, 10000 / owners.length],
+      );
+    }
+    await owner.query('COMMIT');
+    return id;
+  }
+
+  beforeAll(async () => {
+    tdb = await startTestDatabase();
+    owner = new pg.Client({ connectionString: tdb.ownerUrl });
+    await owner.connect();
+    app = await createTestApp(tdb.appUrl, { signupMode: 'open' });
+    [ann, ben, vic] = await Promise.all([user('ann'), user('ben'), user('vic')]);
+    const created = await ann.post('/api/v1/households', {
+      name: 'Home',
+      baseCurrency: 'USD',
+      timezone: 'America/Denver',
+      weekStart: 0,
+    });
+    hid = created.body.data.id;
+    ids.ann = created.body.data.you.memberId;
+    for (const [c, name, role] of [
+      [ben, 'ben', 'member'],
+      [vic, 'vic', 'viewer'],
+    ] as const) {
+      const inv = await ann.post(`/api/v1/households/${hid}/invites`, {
+        email: `${name}@mcp.test`,
+        role,
+      });
+      const token = new URLSearchParams(new URL(inv.body.data.url).hash.slice(1)).get('token');
+      const res = await c.post('/api/v1/invites/accept', { token });
+      ids[name] = res.body.data.memberId;
+    }
+    ids.joint = await account('Joint', [ids.ann!, ids.ben!]);
+    ids.annPrivate = await account('Ann’s private', [ids.ann!], 'private');
+    const groceries = await owner.query(
+      `SELECT id FROM categories WHERE household_id = $1 AND name = 'Groceries'`,
+      [hid],
+    );
+    ids.groceries = groceries.rows[0].id;
+    for (const [account, amount, name, date] of [
+      [ids.joint, -4250, 'Fresh Market', '2026-11-10'],
+      [ids.joint, -1899, 'Fresh Market', '2026-11-20'],
+      [ids.annPrivate, -9900, 'Secret shop', '2026-11-15'],
+    ] as const) {
+      await owner.query(
+        `INSERT INTO transactions (id, household_id, account_id, amount_minor, currency,
+           authorized_date, original_description, display_name, source, category_id)
+         VALUES ($1, $2, $3, $4, 'USD', $5, $6, $6, 'manual', $7)`,
+        [randomUUID(), hid, account, amount, date, name, ids.groceries],
+      );
+    }
+  }, 180_000);
+
+  afterAll(async () => {
+    await Promise.all([app?.close(), owner?.end()]);
+    await tdb?.stop();
+  });
+
+  it('[TOK-01/MEM] makes a token shown once, lists it, and never shows it again', async () => {
+    const res = await ben.post(tokens(), { name: 'Laptop', scope: 'write', expiresInDays: 30 });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const made = res.body.data;
+    expect(made.token).toMatch(/^fsc_[A-Za-z0-9_-]{43}$/);
+    expect(made).toMatchObject({ name: 'Laptop', scope: 'write', prefix: made.token.slice(0, 8) });
+    ids.benToken = made.token;
+    ids.benTokenId = made.id;
+    const list = await ben.get(tokens());
+    expect(list.body.data).toEqual([
+      expect.objectContaining({ id: made.id, mine: true, lastUsedAt: null }),
+    ]);
+    expect(JSON.stringify(list.body)).not.toContain(made.token);
+  });
+
+  it('[TOK-01/VIEW] lets a viewer make read tokens only', async () => {
+    const write = await vic.post(tokens(), { name: 'Phone', scope: 'write' });
+    expect(write.status).toBe(403);
+    const read = await vic.post(tokens(), { name: 'Phone', scope: 'read', expiresInDays: null });
+    expect(read.status).toBe(201);
+    expect(read.body.data.expiresAt).toBeNull();
+    ids.vicToken = read.body.data.token;
+    ids.vicTokenId = read.body.data.id;
+  });
+
+  it('[TOK-01/OWN] [TOK-02/OWN] [TOK-02/MEM] [TOK-02/VIEW] shows an owner every member’s tokens; nobody else', async () => {
+    const own = await ann.post(tokens(), { name: 'Desktop', scope: 'read' });
+    ids.annToken = own.body.data.token;
+    const list = (await ann.get(tokens())).body.data as { memberId: string; mine: boolean }[];
+    expect(list.map((t) => t.memberId).sort()).toEqual([ids.ann, ids.ben, ids.vic].sort());
+    expect(JSON.stringify(list)).not.toMatch(/fsc_[A-Za-z0-9_-]{43}/);
+    // Ben sees only his own; and can't revoke Vic's.
+    expect((await ben.get(tokens())).body.data).toHaveLength(1);
+    expect((await ben.delete(tokens(`/${ids.vicTokenId}`))).status).toBe(404);
+    expect((await vic.get(tokens())).body.data).toHaveLength(1);
+    expect((await vic.delete(tokens(`/${ids.benTokenId}`))).status).toBe(404);
+  });
+
+  it('[TOK-03/OWN] [TOK-03/MEM] [TOK-03/VIEW] refuses a missing or wrong token; a token is no session', async () => {
+    const none = await mcp(null, 'tools/list');
+    expect(none.status).toBe(401);
+    expect(none.body.code).toBe('unauthenticated');
+    const wrong = await mcp(`fsc_${'x'.repeat(43)}`, 'tools/list');
+    expect(wrong.status).toBe(401);
+    expect(wrong.body.code).toBe('invalid_token');
+    // A token is no session: it reaches neither the rest of the api nor its admin endpoints.
+    for (const token of [ids.annToken, ids.benToken, ids.vicToken]) {
+      for (const url of [`/api/v1/households/${hid}/accounts`, '/api/v1/admin/settings']) {
+        const rest = await app.inject({
+          method: 'GET',
+          url,
+          headers: { authorization: `Bearer ${token}` },
+        });
+        expect(rest.statusCode, url).toBe(401);
+      }
+    }
+  });
+
+  it('lists the read tools, with Monarch’s names, and the server’s instructions', async () => {
+    const init = await mcp(ids.benToken!, 'initialize', {
+      protocolVersion: '2025-06-18',
+      capabilities: {},
+      clientInfo: { name: 'test', version: '1' },
+    });
+    expect(init.status, JSON.stringify(init.body)).toBe(200);
+    expect(init.body.result.instructions).toMatch(/take its id, never its name/);
+    const list = await mcp(ids.benToken!, 'tools/list');
+    const names = (list.body.result.tools as { name: string }[]).map((t) => t.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'GetAccounts',
+        'GetTransactions',
+        'GetCategories',
+        'GetBudget',
+        'GetSpendingByCategory',
+        'GetCashFlow',
+        'GetNetWorthHistory',
+        'GetGoals',
+        'GetRecurring',
+        'ListRules',
+        'PreviewRule',
+      ]),
+    );
+  });
+
+  it('[ACC-02/MEM] answers as the token’s member: Ann’s private account isn’t Ben’s to see', async () => {
+    const accounts = (await call(ids.benToken!, 'GetAccounts')).data as { name: string }[];
+    expect(accounts.map((a) => a.name)).toEqual(['Joint']);
+    const txns = (
+      await call(ids.benToken!, 'GetTransactions', {
+        startDate: '2026-11-01',
+        endDate: '2026-11-30',
+      })
+    ).data as { transactions: { amount: number; displayName: string }[] };
+    expect(txns.transactions.map((t) => [t.displayName, t.amount])).toEqual([
+      ['Fresh Market', -18.99],
+      ['Fresh Market', -42.5],
+    ]);
+    // Ann sees her own too.
+    const annTxns = (
+      await call(ids.annToken!, 'GetTransactions', {
+        startDate: '2026-11-01',
+        endDate: '2026-11-30',
+        minAmount: -50,
+      })
+    ).data as { transactions: { displayName: string }[] };
+    expect(annTxns.transactions.map((t) => t.displayName)).toEqual([
+      'Fresh Market',
+      'Fresh Market',
+    ]);
+  });
+
+  it('sums spending by category in currency units', async () => {
+    const { data } = await call(ids.benToken!, 'GetSpendingByCategory', {
+      startDate: '2026-11-01',
+      endDate: '2026-11-30',
+    });
+    expect(data).toMatchObject({
+      currency: 'USD',
+      rows: [{ name: 'Groceries', spending: 61.49, income: 0, transactions: 2 }],
+    });
+  });
+
+  it('turns a refusal into a tool error, not a failed request', async () => {
+    const res = await call(ids.benToken!, 'GetAccountDetails', { accountId: ids.annPrivate });
+    expect(res).toEqual({ isError: true, data: 'Not found' });
+  });
+
+  it('[TOK-01/MEM] notes when a token was used, and stops it the moment it’s revoked', async () => {
+    const used = (await ben.get(tokens())).body.data[0];
+    expect(used.lastUsedAt).not.toBeNull();
+    expect((await ben.delete(tokens(`/${ids.benTokenId}`))).status).toBe(204);
+    expect((await mcp(ids.benToken!, 'tools/list')).status).toBe(401);
+    expect((await ben.get(tokens())).body.data).toEqual([]);
+  });
+});

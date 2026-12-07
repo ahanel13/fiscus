@@ -22,6 +22,7 @@ import { TransactionsService } from './transactions.service.js';
     CashFlowController,
     PreferencesController,
   ],
+  exports: [CategoriesService, TransactionsService, TransactionHistoryService, CashFlowService],
   providers: [
     CategoriesService,
     TransactionsService,
