@@ -194,6 +194,14 @@ describe('cross-tenant isolation (generated from routes)', () => {
           x.connectionId,
           x.accountId,
         ]);
+        // A read-only copy from a household its owner left (#257).
+        x.copyId = crypto.randomUUID();
+        await db.query(
+          `INSERT INTO history_copies (id, household_id, member_id, from_household_name, as_of,
+             statement)
+           VALUES ($1, $2, $3, $4, '2026-01-01', '{}')`,
+          [x.copyId, x.householdId, x.memberId, `${name} old home`],
+        );
         // A synced transaction held as a possible duplicate (#80).
         x.holdId = (
           await db.query(

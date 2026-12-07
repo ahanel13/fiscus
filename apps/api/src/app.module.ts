@@ -14,6 +14,7 @@ import { HouseholdsModule } from './households/households.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { LedgerModule } from './ledger/ledger.module.js';
 import { BudgetsModule } from './budgets/budgets.module.js';
+import { DeparturesModule } from './departures/departures.module.js';
 import { GoalsModule } from './goals/goals.module.js';
 import { RecapModule } from './recap/recap.module.js';
 import { RecurringModule } from './recurring/recurring.module.js';
@@ -53,6 +54,7 @@ export class AppModule {
         ImportsModule,
         BudgetsModule,
         GoalsModule,
+        DeparturesModule,
         RecapModule,
         RecurringModule,
         NotificationsModule,

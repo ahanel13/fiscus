@@ -296,7 +296,7 @@ describe('moving out', () => {
         'SELECT status, step, finished_at IS NOT NULL AS finished FROM member_moves WHERE id = $1',
         [moveId],
       ),
-    ).toEqual({ status: 'done', step: 5, finished: true });
+    ).toEqual({ status: 'done', step: 6, finished: true });
 
     // Accounts: theirs alone moved with their ids, history and connection; the joint one stayed.
     const accounts = await q<{ id: string; household_id: string; connection_id: string | null }>(
@@ -537,6 +537,154 @@ describe('moving out', () => {
         [H],
       ),
     ).toEqual([{ member_id: ada }]);
+  });
+
+  it('copies what they could see, read-only, into the copy made with the move (#257)', async () => {
+    const { H, N, ada, sam, samNew, moveId } = await setUp();
+    const copyId = randomUUID();
+    await h.owner.query(
+      `INSERT INTO history_copies (id, household_id, member_id, move_id, from_household_name, as_of,
+         statement)
+       VALUES ($1, $2, $3, $4, 'The Riveras', '2026-12-01', '{}')`,
+      [copyId, N, samNew, moveId],
+    );
+    const mine = await h.account({ householdId: H, owners: [sam], name: 'Sam’s checking' });
+    const joint = await h.account({ householdId: H, owners: [sam, ada], name: 'Joint' });
+    const full = await h.account({ householdId: H, owners: [ada], name: 'Ada full' });
+    const view = await h.account({
+      householdId: H,
+      owners: [ada],
+      name: 'Ada view',
+      visibility: 'view_only',
+    });
+    const balance = await h.account({
+      householdId: H,
+      owners: [ada],
+      name: 'Ada balance',
+      visibility: 'balance_only',
+    });
+    await h.account({ householdId: H, owners: [ada], name: 'Ada private', visibility: 'private' });
+    await h.owner.query(
+      `INSERT INTO balance_snapshots (account_id, as_of, household_id, balance_minor, source)
+       VALUES ($1, '2026-11-01', $2, 7000, 'manual'), ($3, '2026-11-01', $2, 9000, 'manual')`,
+      [balance, H, joint],
+    );
+    const groceries = await category(H, 'Groceries');
+    const tag = randomUUID();
+    await h.owner.query(
+      `INSERT INTO tags (id, household_id, name, color) VALUES ($1, $2, 'Holiday', '#123456')`,
+      [tag, H],
+    );
+    const shared = await txn(H, joint, -2500, { category_id: groceries });
+    await h.owner.query(
+      `INSERT INTO transaction_tags (transaction_id, tag_id, household_id) VALUES ($1, $2, $3)`,
+      [shared, tag, H],
+    );
+    await note(H, shared, null, 'the shared one');
+    await note(H, shared, sam, 'Sam’s own');
+    await note(H, shared, ada, 'Ada’s own');
+    await txn(H, full, -100);
+    await txn(H, view, -200);
+    await txn(H, balance, -300);
+    const gone = await txn(H, full, -400);
+    await h.owner.query('UPDATE transactions SET deleted_at = now() WHERE id = $1', [gone]);
+    await txn(H, mine, -500);
+
+    expect(await moves.run(moveId)).toBe(true);
+
+    const copied = await q<{
+      id: string;
+      name: string;
+      closed: boolean;
+      visibility: string;
+      include_in_net_worth: boolean;
+      owners: string[];
+      transactions: number;
+      balances: number;
+    }>(
+      `SELECT a.id, a.name, a.closed_at IS NOT NULL AS closed, a.visibility::text,
+              a.include_in_net_worth,
+              (SELECT array_agg(member_id::text) FROM account_owners o WHERE o.account_id = a.id) AS owners,
+              (SELECT count(*)::int FROM transactions t WHERE t.account_id = a.id) AS transactions,
+              (SELECT count(*)::int FROM balance_snapshots b WHERE b.account_id = a.id) AS balances
+       FROM accounts a WHERE a.household_id = $1 AND a.history_copy_id = $2 ORDER BY a.name`,
+      [N, copyId],
+    );
+    // Not their own (that moved), nor a private one; balance-only gives its balances alone.
+    expect(copied.map(({ id: _id, ...a }) => a)).toEqual(
+      [
+        ['Ada balance', 0, 1],
+        ['Ada full', 1, 0],
+        ['Ada view', 1, 0],
+        ['Joint', 1, 1],
+      ].map(([name, transactions, balances]) => ({
+        name,
+        closed: true,
+        visibility: 'private',
+        include_in_net_worth: false,
+        owners: [samNew],
+        transactions,
+        balances,
+      })),
+    );
+    // New ids: the originals stay where they were, Ada's joint account included.
+    expect(copied.map((a) => a.id)).not.toContain(joint);
+    expect(await one('SELECT household_id FROM accounts WHERE id = $1', [joint])).toEqual({
+      household_id: H,
+    });
+    const jointCopy = copied.find((a) => a.name === 'Joint')!.id;
+    const t = await one<{
+      id: string;
+      excluded: boolean;
+      review_status: string;
+      category: string;
+      tags: string[];
+    }>(
+      `SELECT t.id, t.excluded, t.review_status::text,
+              (SELECT name FROM categories c WHERE c.id = t.category_id AND c.household_id = $1) AS category,
+              (SELECT array_agg(g.name) FROM transaction_tags tt JOIN tags g ON g.id = tt.tag_id
+               WHERE tt.transaction_id = t.id AND g.household_id = $1) AS tags
+       FROM transactions t WHERE t.account_id = $2`,
+      [N, jointCopy],
+    );
+    expect(t).toMatchObject({
+      excluded: true,
+      review_status: 'reviewed',
+      category: 'Groceries',
+      tags: ['Holiday'],
+    });
+    // The shared note and Sam's own, re-encrypted for the new household; never Ada's.
+    const notes = await q<{ author_member_id: string | null; body_enc: Buffer }>(
+      'SELECT author_member_id, body_enc FROM transaction_notes WHERE transaction_id = $1 ORDER BY author_member_id NULLS FIRST',
+      [t.id],
+    );
+    const bodies = await Promise.all(
+      notes.map((n) =>
+        h.crypto.decrypt(
+          {
+            householdId: N,
+            table: 'transaction_notes',
+            column: 'body_enc',
+            rowId: `${t.id}:${n.author_member_id ?? 'shared'}`,
+          },
+          n.body_enc,
+        ),
+      ),
+    );
+    expect(bodies).toEqual(['the shared one', 'Sam’s own']);
+    // In a group of their own, named for the household they left.
+    expect(
+      await one(
+        `SELECT g.name, count(p.account_id)::int AS accounts FROM account_groups g
+         JOIN account_placements p ON p.group_id = g.id
+         WHERE g.household_id = $1 AND g.member_id = $2 GROUP BY g.name`,
+        [N, samNew],
+      ),
+    ).toEqual({ name: 'From The Riveras', accounts: 4 });
+    expect(await one('SELECT step, status FROM member_moves WHERE id = $1', [moveId])).toEqual({
+      step: 6,
+      status: 'done',
+    });
   });
 
   it('refuses the last owner before anything moves, and says why', async () => {

@@ -7,6 +7,7 @@ import { GoalsService } from './goals.service.js';
 @Module({
   imports: [HouseholdsModule],
   controllers: [GoalsController],
+  exports: [GoalsService],
   providers: [GoalsService],
 })
 export class GoalsModule {}

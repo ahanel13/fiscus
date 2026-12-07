@@ -18,6 +18,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { bytea, id, money, timestamps, versioning } from '../columns.js';
+import { historyCopies } from './history-copies.js';
 import { householdMembers, households } from './households.js';
 
 // Accounts, ownership, and balances (data model §3.3, docs/design/accounts-and-visibility.md).
@@ -87,6 +88,12 @@ export const accounts = pgTable(
     reviewerMemberId: uuid(),
     notesEnc: bytea('notes_enc'),
     closedAt: timestamp({ withTimezone: true }),
+    /**
+     * Set on a read-only copy a departure took (#257, D38): an account its person could see in the
+     * household they left. Closed, outside net worth, its transactions excluded, and nobody can
+     * change it or what's on it (migration 0127). Deleting the copy deletes it.
+     */
+    historyCopyId: uuid(),
     ...versioning(),
     ...timestamps(),
   },
@@ -101,6 +108,13 @@ export const accounts = pgTable(
       columns: [t.householdId, t.reviewerMemberId],
       foreignColumns: [householdMembers.householdId, householdMembers.id],
     }),
+    foreignKey({
+      columns: [t.householdId, t.historyCopyId],
+      foreignColumns: [historyCopies.householdId, historyCopies.id],
+    }).onDelete('cascade'),
+    index()
+      .on(t.historyCopyId)
+      .where(sql`${t.historyCopyId} IS NOT NULL`),
     check('accounts_currency', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check('accounts_name', sql`length(btrim(${t.name})) BETWEEN 1 AND 120`),
   ],

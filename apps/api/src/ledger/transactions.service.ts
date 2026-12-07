@@ -140,6 +140,8 @@ interface Access {
   levels: Map<string, AccessLevel>;
   /** transaction id → payers, for purchases attributed to the caller (F1). */
   attributedPayers: Map<string, string[]>;
+  /** Read-only copies from a household someone left (#257): nobody changes what's on them. */
+  copies: Set<string>;
 }
 
 interface Permissions {
@@ -1749,12 +1751,17 @@ export class TransactionsService {
       ]);
     }
     const ranges = await householdRanges(tx, ctx.householdId);
+    const copies = await tx
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(isNotNull(accounts.historyCopyId));
     return {
       viewer: ctx.role === 'viewer',
       dateBasis: ranges.dateBasis,
       ranges,
       levels,
       attributedPayers,
+      copies: new Set(copies.map((c) => c.id)),
     };
   }
 
@@ -1782,8 +1789,9 @@ export class TransactionsService {
   }
 
   #permissions(row: Row, access: Access): Permissions {
-    // Viewers are read-only (permissions §2), whatever an account's visibility allows.
-    if (access.viewer) return ZERO_PERMISSIONS;
+    // Viewers are read-only (permissions §2), whatever an account's visibility allows, and so is
+    // a copy from a household someone left (#257, D38), for everyone.
+    if (access.viewer || access.copies.has(row.accountId)) return ZERO_PERMISSIONS;
     const level = access.levels.get(row.accountId);
     const owner = level === 'owner';
     const categorize = owner || level === 'full';

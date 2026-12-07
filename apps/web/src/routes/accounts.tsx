@@ -992,7 +992,8 @@ export function AccountDetailPage() {
     );
   }
   const a = account.data;
-  const owner = a.yourAccess === 'owner';
+  // A read-only copy from a household you left (#257, D38): nobody changes it, owners included.
+  const owner = a.yourAccess === 'owner' && !a.historyCopyId;
   const points = chart.data;
   const opening = points?.[0];
   const latest = points?.at(-1);
@@ -1118,6 +1119,18 @@ export function AccountDetailPage() {
         </div>
       </div>
 
+      {a.historyCopyId ? (
+        <Alert tone="info">
+          A read-only copy, from a household you left, of what you could see that day. It isn’t in
+          your net worth or budgets, and nobody can change it.{' '}
+          <Link
+            to={`/h/${householdId}/settings/history`}
+            className="font-medium underline underline-offset-2"
+          >
+            See what else you kept
+          </Link>
+        </Alert>
+      ) : null}
       {/* Bank-style accounts list their transactions; hand-valued assets their balances. */}
       {a.balanceMode === 'transactions' ? (
         <section aria-labelledby="account-transactions" className="space-y-3">
@@ -1348,7 +1361,7 @@ function OwnersList({ account, members }: { account: Account; members: Household
 
 /** Who owns it and how it's shared, plus its notes for owners and at view-only and above. */
 function AccountDetails({ account, members }: { account: Account; members: HouseholdMember[] }) {
-  const owner = account.yourAccess === 'owner';
+  const owner = account.yourAccess === 'owner' && !account.historyCopyId;
   return (
     <Card className="space-y-5">
       <div>
@@ -1366,7 +1379,11 @@ function AccountDetails({ account, members }: { account: Account; members: House
         </div>
       ) : null}
       {owner ? null : (
-        <p className="text-xs text-muted">Only the account’s owners can change it.</p>
+        <p className="text-xs text-muted">
+          {account.historyCopyId
+            ? 'A read-only copy: nobody can change it.'
+            : 'Only the account’s owners can change it.'}
+        </p>
       )}
     </Card>
   );

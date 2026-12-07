@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { describeError } from '@fiscus/env';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { violatedConstraint } from './db-errors.js';
 import { Problem } from './problem.js';
 
 const CODES: Record<number, [code: string, title: string]> = {
@@ -41,6 +42,14 @@ export class ProblemFilter implements ExceptionFilter {
     if (exception instanceof Problem) {
       ({ code, title, detail, errors, headers, extensions } = exception);
       status = exception.getStatus();
+    } else if (violatedConstraint(exception) === 'history_copy_read_only') {
+      // The database refuses any change to a copy a departure took (#257, D38), whichever path
+      // tried it.
+      status = 409;
+      code = 'history_copy_read_only';
+      title = 'This is a read-only copy';
+      detail =
+        'It’s what you could see in a household you left, as it was that day. Nobody can change it.';
     } else if (exception instanceof HttpException || hasStatusCode(exception)) {
       status = exception instanceof HttpException ? exception.getStatus() : exception.statusCode;
       [code, title] = CODES[status] ?? (status < 500 ? ['bad_request', title] : [code, title]);

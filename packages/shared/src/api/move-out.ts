@@ -94,4 +94,4 @@ export interface MemberMove {
 }
 
 /** How many steps the worker's move has (apps/worker move-out). */
-export const MEMBER_MOVE_STEPS = 5;
+export const MEMBER_MOVE_STEPS = 6;

@@ -499,10 +499,11 @@ export class AccountsService {
         [...hh.owners].map((memberId) => ({ memberId })),
         hh,
       );
+      // A read-only copy from a household you left (#257) stays yours alone.
       const rows = await tx
         .select({ id: accounts.id, visibility: accounts.visibility })
         .from(accounts)
-        .where(inArray(accounts.id, mine))
+        .where(and(inArray(accounts.id, mine), isNull(accounts.historyCopyId)))
         .for('update');
       const owners = await this.#owners(tx, mine);
       let changed = 0;
@@ -945,6 +946,7 @@ export class AccountsService {
           sortOrder: r.sortOrder,
           reviewerMemberId: r.reviewerMemberId,
           closedAt: r.closedAt?.toISOString() ?? null,
+          historyCopyId: r.historyCopyId,
           owners: owners.get(r.id) ?? [],
           yourAccess: level,
           balance: latest.get(r.id) ?? null,

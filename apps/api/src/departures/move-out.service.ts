@@ -3,6 +3,7 @@ import {
   type Executor,
   householdMembers,
   HouseholdKeyStore,
+  historyCopies,
   households,
   type MemberMoveBalance,
   memberMoves,
@@ -16,14 +17,16 @@ import {
   type MemberMove,
   type MoveOutPreview,
   type StartMoveOut,
+  todayIn,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
 import { desc, eq, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { violatedConstraint } from '../common/db-errors.js';
 import { Problem, problems } from '../common/problem.js';
-import type { HouseholdContext } from './household-context.js';
-import { HouseholdScope } from './household-scope.js';
+import type { HouseholdContext } from '../households/household-context.js';
+import { HouseholdScope } from '../households/household-scope.js';
+import { DepartureStatements } from './departure-statement.js';
 
 // Moving out (#253, ADR 0012 step 3, permissions HH-20, budgeting walkthrough D37). The preview
 // and the move share one plan (@fiscus/domain planMoveOut). Starting it makes the new household,
@@ -54,6 +57,7 @@ export class MoveOutService {
   constructor(
     private readonly scope: HouseholdScope,
     private readonly keys: HouseholdKeyStore,
+    private readonly statements: DepartureStatements,
   ) {}
 
   /** HH-20: what would move, stay and be copied. Only ever about you. */
@@ -133,6 +137,10 @@ export class MoveOutService {
       };
     });
     const h = before.household;
+    // What you could see of the household's budget, goals and settle-up, as you (#257, D38). The
+    // worker copies the accounts you could see into the same copy.
+    const statement = await this.statements.build(ctx, before.balances);
+    const asOf = todayIn(h.timezone);
     const id = uuidv7();
     const moveId = uuidv7();
     await this.scope
@@ -175,6 +183,15 @@ export class MoveOutService {
             fromHouseholdId: ctx.householdId,
             fromMemberId: ctx.memberId,
             finalBalances: before.balances,
+          });
+          await tx.insert(historyCopies).values({
+            id: uuidv7(),
+            householdId: id,
+            memberId,
+            moveId,
+            fromHouseholdName: h.name,
+            asOf,
+            statement: statement as unknown as Record<string, unknown>,
           });
           await activity.record({
             action: 'member_move.started',

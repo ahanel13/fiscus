@@ -9,7 +9,11 @@ import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import type { AuthContext } from '../auth/auth-context.js';
 import { Auth, RequireRecentAuth } from '../auth/decorators.js';
 import { ZodPipe } from '../common/zod-pipe.js';
-import { Household, type HouseholdContext, HouseholdGuard } from './household-context.js';
+import {
+  Household,
+  type HouseholdContext,
+  HouseholdGuard,
+} from '../households/household-context.js';
 import { MoveOutService } from './move-out.service.js';
 
 /**

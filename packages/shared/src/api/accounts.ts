@@ -223,6 +223,11 @@ export interface Account {
   /** Who reviews its transactions (#45); null = everyone who can categorize them. */
   reviewerMemberId: string | null;
   closedAt: string | null;
+  /**
+   * A read-only copy from a household you left (#257, D38): closed, outside net worth and budgets,
+   * and nobody can change it or what's on it. Its copy says where it's from.
+   */
+  historyCopyId: string | null;
   owners: AccountOwner[];
   /** What you may do with it. Owners see everything; see permissions §3 for the rest. */
   yourAccess: AccessLevel;
