@@ -1,0 +1,273 @@
+# Walkthrough: investments (design, M6)
+
+This designs investments before they're built (#342). It covers:
+- holdings and performance, for one account and across accounts;
+- allocation and diversification;
+- equity compensation: grants, vesting, and what's coming;
+- manual assets: property, vehicles, crypto;
+- a phone, and the empty, loading and error states.
+
+Its decisions are **I1–I16**, collected [at the end](#decisions). Monarch is the reference: what to
+keep, and what Fiscus should do better. When the features ship, this is updated to match the built
+screens and becomes their user guide.
+
+**Status: draft for review.** The decisions are proposals. Screens (HTML prototypes, as for
+[goals](goals/prototypes/)) follow once the decisions are settled, so the review is about what
+it does first, not how it looks.
+
+The household is the Riveras again, Alex and Sam, **Hybrid**, seen by Alex in early 2027:
+
+| Account | Whose | Value |
+|---|---|---|
+| Brokerage (Plaid) | Ours (joint) | $31,500.00 |
+| Alex's 401(k) (Plaid) | Alex's own | $84,200.00 |
+| Sam's Roth IRA (manual) | Sam's own, view-only to Alex | $22,900.00 |
+| Alex's RSUs at Northwind | Alex's own | 400 unvested, 120 vested |
+| House | Ours | $480,000.00 (estimate) |
+| Coinbase | Sam's own, private | $6,100.00 (Alex sees only this balance) |
+
+---
+
+## 1. Holdings and performance
+
+**Investments** in the sidebar opens one page for every investment account you can see, with each
+account's own page one click away.
+
+The top of the page:
+- **Value now** and its change over the range (the range control as elsewhere, ADR 0011), split
+  into **what you put in** (contributions less withdrawals) and **what the market did** (I3).
+- **Return** for the range, time-weighted (I2), beside a benchmark if one is chosen (§2).
+- A **value chart**, value and net contributions as two lines, so a fall that's a withdrawal
+  doesn't read as a loss.
+
+**Holdings**: one row per security across the accounts in view, merged by security (I1):
+
+| Column | What |
+|---|---|
+| Security | Ticker and name, its type (stock, ETF, fund, bond, cash, crypto, other) |
+| Quantity, price | Price as of its date, which shows when it's not today |
+| Value, weight | Its share of what's in view |
+| Cost basis, gain | Unrealized gain, in money and percent; "—" when the basis isn't known (I4) |
+| Day change | Only when prices are under a day old |
+
+Opening a row shows **where it's held** (each account's lots: date, quantity, basis), its price
+history, and its transactions: buys, sells, dividends, splits, fees.
+
+**One account up close** is the same page scoped to it, plus its cash, its contributions this
+year against the limit when the account is tax-advantaged (M8 owns the limits, ADR 0010), and
+its activity.
+
+**I1. Holdings merge by security across accounts, and show where each is held.** Owning VTI in
+three accounts is one row of $X, with its three accounts inside. Monarch lists per account, which
+hides how much you really have in one thing.
+
+**I2. Return is time-weighted, with money-weighted beside it.** Time-weighted return (TWR) is what
+the investments did, whatever you added or took out, and is what a benchmark compares with.
+Money-weighted (the IRR of your own cash flows) is what *you* earned, timing included. Both are
+shown on the account and the whole, with a one-line explanation; the headline is time-weighted.
+
+**I3. A change in value is split into what you put in and what the market did.** The same idea as
+goals' G12: a withdrawal is never a loss, and a deposit is never a gain.
+
+**I4. Cost basis comes from the bank when it has it, from lots when Fiscus has them, else it's
+unknown, never guessed.** Plaid gives a basis per holding for most brokerages. For a manual account,
+Fiscus keeps lots from the buys entered or imported (first in, first out by default, I5). An unknown
+basis shows "—" and leaves that holding out of gains, saying so, rather than counting its whole
+value as gain.
+
+**I5. Lots are first in, first out unless you choose another method per account.** FIFO, or
+specific lots when a sale is entered by hand. Average cost for mutual funds. Only for tax reporting
+later (M8); gains on screen follow the account's method.
+
+---
+
+## 2. Allocation and diversification
+
+**Allocation** is a tab: what you own by **asset class** (US stocks, international stocks, bonds,
+cash, real estate, crypto, other), and switchable to **sector**, **account**, **tax treatment**
+(taxable, tax-deferred, tax-free; ADR 0010's account tax treatment) and **owner** (yours, Sam's,
+Ours; I9). A treemap on desktop, bars on a phone.
+
+**I6. A fund counts by what's in it, when that's known.** A total-market fund is mostly US stocks;
+a target-date fund is a mix that changes. Look-through uses free fund data where it exists (the
+roadmap's P2 "fund details from free sources"; no Morningstar). Without it, a fund counts as its
+own category's class, and the screen says which funds aren't looked through.
+
+**I7. You can override a security's class or sector, for the household.** The override is the
+household's (everyone who sees the security sees the same split) and shows as changed. A target
+mix is set the same way: per asset class, with the gap to it shown.
+
+**Diversification**, below the allocation, says what stands out, in words, without advice:
+- **Single-stock weight**: "Northwind is 31% of what you hold" past a threshold (default 10%).
+- **Concentration**: the top 5 holdings' share.
+- **Overlap**: funds that hold much the same thing ("VTI and VOO overlap 82%"), from look-through.
+- **Cash drag**: cash above a threshold in investment accounts.
+
+**I8. Insights describe; they don't advise.** "Northwind is 31% of what you hold", never "sell
+Northwind". Each can be dismissed, and doesn't come back until it changes.
+
+**Benchmark** (P2): compare the time-weighted return with an index fund chosen once (default VT,
+the whole world) or a 60/40 mix, on the value chart and in the return.
+
+---
+
+## 3. Shared and private
+
+**I9. Investments follow account visibility, and the lens (ADR 0006).** An account you see in full
+and one shared view-only (Sam's Roth IRA) show their holdings; one you see as a balance only
+(Sam's private Coinbase) adds only its value to the totals and nothing of what's in it. The lens
+(Ours / Mine / everyone's) filters by account owner, as net worth does. Allocation **by owner** only
+appears where there's a choice.
+
+---
+
+## 4. Equity compensation
+
+**Equity** is a section of Investments (and an account type for the grant holder): **grants**,
+each with its type (RSU, ISO, NSO, RSA, ESPP), the company and ticker, the number of shares, the
+grant date and price, and the **vesting schedule** (a cliff, then monthly or quarterly; or custom
+dates and amounts).
+
+What it shows:
+- **Vested and unvested**, in shares and today's value. Options show their **spread** (price less
+  strike) and are worth nothing below water.
+- **Upcoming vests**, the next twelve months, as a list and on the calendar beside bills (bills
+  walkthrough §5), with each one's value at today's price.
+- **What vests isn't income until it does**: a vest adds the shares to the holder's holdings (in
+  the brokerage account it lands in, when they say which) and is noted as income in the month,
+  for reports and M8's taxes, never as cash in a budget.
+
+**I10. Equity is entered by hand; nothing to sync.** Plaid doesn't carry grants. Entering a grant
+takes the grant letter's numbers; a CSV of vests can be imported. Vested shares that land in a
+synced brokerage are matched to it from then on.
+
+**I11. Unvested equity isn't net worth.** It shows beside net worth ("plus $48,000 unvested"),
+never in it. It can be forfeited.
+
+**I12. A vest tells its holder a week ahead** (a notification rule, off by default), with the
+shares and their value.
+
+---
+
+## 5. Manual assets: property, vehicles, crypto
+
+**Add account → Something else you own**: a home, a car, crypto, collectibles, or other. Each has
+a value you set, with a date, and optionally a **trend**:
+
+| Kind | Trend | Notes |
+|---|---|---|
+| Home, land | appreciation, % a year (default none) | A mortgage can be linked, so equity shows |
+| Vehicle | depreciation, % a year (default 15%) | A car loan can be linked |
+| Crypto | by price, from coins held: quantity per coin | Read-only exchange keys or public addresses are P2 |
+| Collectible, other | none | |
+
+**I13. A manual value is yours to set; a trend only moves it between your updates.** Each update
+is a balance snapshot (the same history as any account, ADR 0011), and the trend carries it
+forward daily until the next. The value always says when it was last set, and asks again after a
+year.
+
+**I14. Crypto counts as holdings, by coin and quantity, priced like securities.** So it's in
+allocation and performance as any holding, not a single opaque number.
+
+**I15. Valuation providers are pluggable, off by default** (ADR 0004): a home estimate or a
+vehicle value from a provider the server's admin sets up, shown as a suggestion you accept, never
+applied silently.
+
+---
+
+## 6. Prices
+
+**I16. Prices come from the server's price provider, daily, for what's held, and a manual price
+always wins.** The worker fetches closing prices once a day for every security any household holds
+(not who holds it: the provider sees tickers, never households). A price older than a trading day
+says so. A security the provider doesn't know asks for a price, and a manually set price is kept
+until replaced. Synced accounts' prices come with their holdings and are used when newer.
+
+---
+
+## 7. On a phone
+
+- Investments opens on value, return and the chart; holdings are a list below, one line each
+  (name, value, gain), opening to the same detail.
+- Allocation is bars, not a treemap.
+- Equity's upcoming vests are a list.
+
+---
+
+## 8. Empty, loading, and error states
+
+| Where | State | What shows |
+|---|---|---|
+| Investments | No investment accounts | Connect a brokerage, add one by hand, or add equity or something else you own |
+| Investments | Connected, holdings not read yet | "Reading your holdings from <bank>…", then the page |
+| A holding | No cost basis | "—" for gain, and "Add a cost basis" |
+| A holding | Price stale | The price's date, and "Set a price" |
+| Allocation | Funds not looked through | Which funds, and that they count as their own class |
+| Equity | No grants | "Add a grant", with what it needs from the grant letter |
+| Manual asset | Value a year old | "Still about $480,000?" with Update |
+| Prices | Provider unreachable | Last prices kept, each with its date; nothing breaks |
+
+---
+
+## 9. What ships first
+
+| Step | What | Issues |
+|---|---|---|
+| 1 | Securities, holdings, lots and investment transactions, from Plaid and by hand | #87, #142 |
+| 2 | Daily prices and the price provider | #143 |
+| 3 | Performance: value split, TWR and money-weighted, gains | #144 |
+| 4 | Allocation, overrides, diversification insights | #145, #148 |
+| 5 | Manual assets and crypto | #146, #151, #152 |
+| 6 | Equity compensation | #149 |
+| 7 | Benchmarks, fund look-through | #147, #150 |
+
+---
+
+## 10. Compared with Monarch
+
+**Keep:** holdings and performance from synced brokerages, allocation by class with overrides,
+manual assets, a benchmark.
+
+**Do better:**
+- **One row per thing you own**, across accounts (I1).
+- **Return that isn't fooled by deposits**: the value split (I3) and time-weighted return (I2).
+- **Unknown basis is unknown**, never shown as all gain (I4).
+- **Equity compensation**, with vesting and upcoming vests (I10–I12). Monarch has none.
+- **Shared and private** investments in one household, each seen only as far as its visibility
+  allows (I9).
+- **Crypto as holdings**, not a balance (I14).
+
+---
+
+## Decisions
+
+| # | Decision (proposed) | Shapes |
+|---|---|---|
+| I1 | Holdings merge by security across accounts, showing where each is held | #142, #144 |
+| I2 | Return is time-weighted (headline) with money-weighted beside it | #144 |
+| I3 | A change in value splits into what you put in and what the market did | #144 |
+| I4 | Cost basis from the bank, else from lots, else unknown; never guessed | #142, #144 |
+| I5 | Lots are first in, first out unless chosen otherwise per account | #142 |
+| I6 | Funds count by what's in them when free data says; else as their own class | #145, #150 |
+| I7 | Class and sector overrides are the household's; a target mix per class | #148 |
+| I8 | Diversification insights describe, never advise; dismissable | #148 |
+| I9 | Investments follow account visibility and the lens | #142, ADR 0006 |
+| I10 | Equity is entered by hand or imported; vests land in a brokerage when told which | #149 |
+| I11 | Unvested equity shows beside net worth, never in it | #149 |
+| I12 | A vest can notify its holder a week ahead (off by default) | #149 |
+| I13 | Manual values are yours; a trend only moves them between updates | #146, #152 |
+| I14 | Crypto is holdings by coin and quantity, priced like securities | #151 |
+| I15 | Valuation providers are pluggable, off by default, and only suggest | #152, ADR 0004 |
+| I16 | Daily prices from the server's provider, for what's held; a manual price wins | #143 |
+
+## Open questions
+
+- **Plaid investments billing.** Investments is consented at Link already (PLAID_PLAN), billed on
+  first `/investments/holdings/get`. Read it for every investment account, or only once someone
+  opens Investments? Proposal: on first visit, then with each sync.
+- **Which price provider by default.** ADR 0004 lists Yahoo-compatible, Alpha Vantage, Finnhub and
+  manual. Proposal: manual only until an admin sets one up, with Server → Prices beside Server →
+  Email.
+- **Goals' growth rate (#140) from history.** Once performance exists, a goal on an investment
+  account could suggest its account's long-run return instead of 5%. Proposal: later, as a
+  suggestion only.
