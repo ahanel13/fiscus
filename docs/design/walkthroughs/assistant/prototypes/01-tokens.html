@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Access tokens · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a>Dashboard</a>
+        <div class="label">MONEY</div>
+        <a>Accounts</a><a>Transactions</a><a>Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a>Budget</a><a>Goals</a><a>Planning</a>
+        <div class="label">ANALYZE</div>
+        <a>Reports</a><a>Investments</a>
+        <div class="label">TOGETHER</div>
+        <a>Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a class="on">Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div class="row"><h1>Settings</h1></div>
+        </div>
+        <div class="content">
+          <div class="card">
+            <h2>Profile</h2>
+            <div class="small muted">Alex · alex@example.com</div>
+          </div>
+          <div class="card">
+            <h2>Signed-in devices</h2>
+            <div class="small muted">This browser · Firefox on Linux, now</div>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <div>
+                <h2 style="margin: 0">Access tokens</h2>
+                <div class="small muted">
+                  For Claude Code, Claude Desktop and other MCP clients. Each works in one
+                  household, as you.
+                </div>
+              </div>
+              <span class="btn">New token</span>
+            </div>
+            <div class="list" style="margin-top: 14px">
+              <div class="item">
+                <span class="grow"
+                  ><b>Claude Code on the laptop</b>
+                  <div class="small muted">
+                    The Riveras · Read and change · made Dec 7 · expires Mar 7, 2027
+                  </div></span
+                >
+                <span class="small muted">Used 3 minutes ago</span
+                ><span class="btn secondary sm">Revoke</span>
+              </div>
+              <div class="item">
+                <span class="grow"
+                  ><b>Monthly review script</b>
+                  <div class="small muted">
+                    The Riveras · Read · made Nov 2 · never expires
+                  </div></span
+                >
+                <span class="small muted">Used Dec 1</span
+                ><span class="btn secondary sm">Revoke</span>
+              </div>
+            </div>
+          </div>
+          <div class="small muted">
+            A token is shown once, when you make it. Fiscus keeps only a fingerprint of it, so a
+            lost one is revoked and replaced, not recovered. Owners of a household see each member’s
+            tokens there (not their values) and can revoke them.
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#346), not the built app</div>
+  </body>
+</html>

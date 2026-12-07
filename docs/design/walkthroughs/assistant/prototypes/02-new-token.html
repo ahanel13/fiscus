@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>New token · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a>Dashboard</a>
+        <div class="label">MONEY</div>
+        <a>Accounts</a><a>Transactions</a><a>Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a>Budget</a><a>Goals</a><a>Planning</a>
+        <div class="label">ANALYZE</div>
+        <a>Reports</a><a>Investments</a>
+        <div class="label">TOGETHER</div>
+        <a>Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a class="on">Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div class="row"><h1>Settings</h1></div>
+        </div>
+        <div class="content" style="height: 700px"></div>
+        <div class="overlay">
+          <div class="dialog">
+            <h2>New access token</h2>
+            <div class="small muted">
+              For an MCP client or a script. It acts as you, in one household, and sees only what
+              you see.
+            </div>
+            <div class="stack" style="margin-top: 14px">
+              <label class="field"
+                ><span>Name</span>
+                <div class="input">Claude Code on the laptop</div></label
+              >
+              <label class="field"
+                ><span>Household</span>
+                <div class="select">The Riveras</div></label
+              >
+              <div>
+                <div style="font-weight: 500; margin-bottom: 6px">What it can do</div>
+                <div class="choice" style="margin-bottom: 8px">
+                  <span class="radio"></span><b>Read</b>
+                  <div class="small muted" style="margin-left: 20px">
+                    Ask about your accounts, transactions, budget, goals, bills and shared costs.
+                  </div>
+                </div>
+                <div class="choice on">
+                  <span class="radio on"></span><b>Read and change</b>
+                  <div class="small muted" style="margin-left: 20px">
+                    Also recategorize, tag, split, make rules, set budget amounts and more, as you
+                    could. Each change is in the activity as made with this token, and can be
+                    reverted.
+                  </div>
+                </div>
+              </div>
+              <label class="field"
+                ><span>Expires</span>
+                <div class="select">In 90 days (Mar 7, 2027)</div></label
+              >
+            </div>
+            <div class="actions">
+              <span class="btn secondary">Cancel</span><span class="btn">Make token</span>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#346), not the built app</div>
+  </body>
+</html>

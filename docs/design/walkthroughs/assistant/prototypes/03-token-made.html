@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Token made · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a>Dashboard</a>
+        <div class="label">MONEY</div>
+        <a>Accounts</a><a>Transactions</a><a>Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a>Budget</a><a>Goals</a><a>Planning</a>
+        <div class="label">ANALYZE</div>
+        <a>Reports</a><a>Investments</a>
+        <div class="label">TOGETHER</div>
+        <a>Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a class="on">Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <div class="row"><h1>Settings</h1></div>
+        </div>
+        <div class="content" style="height: 760px"></div>
+        <div class="overlay">
+          <div class="dialog" style="max-width: 720px">
+            <h2>Your token for Claude Code on the laptop</h2>
+            <div class="alert warn" style="margin-top: 10px">
+              Copy it now: it won’t be shown again.
+            </div>
+            <div class="row" style="margin-top: 12px">
+              <div class="token grow">fsc_rw_7Kq2mW9xVt4pLc8NfR3hYb6JdG1sZe5A</div>
+              <span class="btn secondary">Copy</span>
+            </div>
+            <h2 style="margin-top: 18px; font-size: 15px">Claude Code</h2>
+            <!-- prettier-ignore -->
+            <pre class="code">claude mcp add --transport http fiscus http://192.168.8.142:8090/api/v1/mcp \
+  --header "Authorization: Bearer fsc_rw_7Kq2…"</pre>
+            <h2 style="margin-top: 14px; font-size: 15px">
+              Claude Desktop, or any client that runs a command
+            </h2>
+            <!-- prettier-ignore -->
+            <pre class="code">"fiscus": {
+  "command": "docker",
+  "args": ["run", "-i", "--rm", "-e", "FISCUS_URL", "-e", "FISCUS_TOKEN",
+           "ghcr.io/ahanel13/fiscus-mcp"],
+  "env": { "FISCUS_URL": "http://192.168.8.142:8090", "FISCUS_TOKEN": "fsc_rw_7Kq2…" }
+}</pre>
+            <div class="small muted" style="margin-top: 10px">
+              It works in The Riveras as you: what you can’t see or change, it can’t either. Revoke
+              it here whenever you like.
+            </div>
+            <div class="actions"><span class="btn">Done</span></div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#346), not the built app</div>
+  </body>
+</html>
