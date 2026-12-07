@@ -142,7 +142,11 @@ export function AppShell() {
             window.clearTimeout(peekTimer.current);
             setHovered(false);
           }}
-          onFocus={() => setFocused(true)}
+          // Keyboard focus opens it; a click's focus doesn't, or opening would re-render the link
+          // between the press and the release, and the click would be lost.
+          onFocus={(e) => {
+            if ((e.target as HTMLElement).matches(':focus-visible')) setFocused(true);
+          }}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false);
           }}
