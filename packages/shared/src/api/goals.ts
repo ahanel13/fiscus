@@ -340,6 +340,8 @@ export interface DebtAccount {
   minimumMinor: number | null;
   /** Private: only an own (Mine) goal can be on it, as everyone sees the household's. */
   private: boolean;
+  /** You're its only owner: a goal on it starts as yours (G30). */
+  yoursAlone: boolean;
   /** The goal you see on it, when there is one (archived ones aside). */
   goalId: string | null;
 }

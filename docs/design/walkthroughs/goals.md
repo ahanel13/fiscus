@@ -262,7 +262,9 @@ alone pay off is fine), and any purchases it paid for were yours alone (G15). Yo
 household's unless it's on a private debt, whose balance everyone would see. Its plan moves to
 that scope's budget (G4), and money moved to or from it in the other budget (zero-based) goes, as
 its line isn't there any more. Everyone sees in the household's activity that it became yours, or
-the household's.
+the household's. A new pay-down goal starts as yours when you're the debt's only owner,
+whether the account is private or shared with the household, and as the household's when it's
+joint or someone else's.
 
 ---
 

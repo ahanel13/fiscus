@@ -138,6 +138,25 @@ describe('goal scope', () => {
     expect(await budgetGoals(A, budget.ours)).toContain(goalId);
   });
 
+  it('starts a pay-down goal as yours on a debt you alone own, shared or not', async () => {
+    const card = await A.post(url('/accounts'), {
+      type: 'credit',
+      subtype: 'credit_card',
+      name: 'Alex shared card',
+      visibility: 'full',
+      openingBalance: { amountMinor: -80_000, asOf: yesterday },
+    });
+    const goal = await A.post(url('/goals/pay-down'), { accountId: card.body.data.id });
+    expect(goal.status, JSON.stringify(goal.body)).toBe(201);
+    expect(goal.body.data.scope).toBe('mine');
+    const debts = (await A.get(url('/goals'))).body.data.debts as {
+      accountId: string;
+      yoursAlone: boolean;
+    }[];
+    expect(debts.find((d) => d.accountId === card.body.data.id)?.yoursAlone).toBe(true);
+    expect(debts.find((d) => d.accountId === acct.joint)?.yoursAlone).toBe(false);
+  });
+
   it('keeps a goal on what isn’t all yours the household’s', async () => {
     const shared = await A.post(url('/goals'), {
       name: 'House',
