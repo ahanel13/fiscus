@@ -3,6 +3,8 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AdminInvitesController } from '../admin/admin-invites.controller.js';
 import { AdminMailController } from '../admin/admin-mail.controller.js';
+import { AdminHouseholdsController } from '../admin/admin-households.controller.js';
+import { AdminHouseholdsService } from '../admin/admin-households.service.js';
 import { AdminSettingsController } from '../admin/admin-settings.controller.js';
 import { AdminUsersController } from '../admin/admin-users.controller.js';
 import { InstanceSettingsService } from '../admin/instance-settings.service.js';
@@ -25,6 +27,7 @@ import { SignInService } from './sign-in.service.js';
     AdminUsersController,
     AdminInvitesController,
     AdminSettingsController,
+    AdminHouseholdsController,
     AdminMailController,
   ],
   providers: [
@@ -33,6 +36,7 @@ import { SignInService } from './sign-in.service.js';
     AuthCookies,
     CsrfService,
     InstanceSettingsService,
+    AdminHouseholdsService,
     PlaidTestWebhookService,
     RateLimiter,
     ServerInvitesService,

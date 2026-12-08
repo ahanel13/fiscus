@@ -63,6 +63,7 @@ describe('row-level security', () => {
     'notification_preferences',
     'notifications',
     'ownership_claims',
+    'ownership_grants',
     'recurring_dismissals',
     'recurring_marks',
     'recurring_series',

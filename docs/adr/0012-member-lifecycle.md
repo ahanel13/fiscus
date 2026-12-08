@@ -201,6 +201,14 @@ members are never held hostage by someone who is gone or unresponsive.
      grant ownership after verifying identity outside the app. The action is recorded with a
      reason and every member is notified. It's off by default because it puts the operator in the
      middle of household disputes (ADR 0005).
+
+     *As built (#268):* Server → Households lists each household's members (ADM-03) and, with
+     **Admin ownership recovery** switched on, offers **Make an owner** for a member with a login
+     who isn't one, after a recent sign-in and with a reason of 10 to 500 characters. The database
+     checks the admin and the setting (`fiscus_admin_grant_ownership`); the worker applies the
+     grant in one transaction: the member becomes an owner too (nobody is demoted), the household's
+     activity records it as the instance admin's with the reason, and every member is told. A grant
+     the setting was switched off for, or whose member left or became an owner, isn't applied.
 8. **Absent members** can always be removed by an owner (HH-04). Item 0 protects them
    automatically, so removal is an escape hatch that can't be used to strand anyone. Dependents
    without a login are managed by their guardians, who can remove them directly (#223).

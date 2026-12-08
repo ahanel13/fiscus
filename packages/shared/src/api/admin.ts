@@ -20,6 +20,12 @@ export const INSTANCE_SETTINGS = {
   'sync.intervalHours': { schema: z.number().int().min(1).max(24), default: 4 },
   /** Members may ask for a sync now, between scheduled ones (D10). */
   'plaid.refreshNowEnabled': { schema: z.boolean(), default: true },
+  /**
+   * The admin may make a member a household's owner, after checking who they are outside Fiscus
+   * (#268, ADR 0012 §Departures item 7, ADM-04). Off by default: it puts the operator in the middle
+   * of household disputes (ADR 0005).
+   */
+  'admin.ownershipRecovery': { schema: z.boolean(), default: false },
 } as const;
 
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;
@@ -167,3 +173,31 @@ export const bankConnectionsOverviewSchema = z.strictObject({
   stats: bankConnectionStatsSchema,
 });
 export type BankConnectionsOverview = z.infer<typeof bankConnectionsOverviewSchema>;
+
+// ── Households (#268, ADM-03, ADM-04) ───────────────────────────────────────────────────────────
+
+/** A household as the admin sees it (ADM-03): never its accounts, money or anything in it. */
+export const adminHouseholdSchema = z.strictObject({
+  id: z.uuid(),
+  name: z.string(),
+  status: z.string(),
+  createdAt: z.string(),
+  members: z.array(
+    z.strictObject({
+      memberId: z.uuid(),
+      displayName: z.string(),
+      email: z.string().nullable(),
+      role: z.enum(['owner', 'member', 'viewer']),
+    }),
+  ),
+  /** A grant the worker hasn't applied yet. */
+  pendingGrant: z.strictObject({ memberId: z.uuid() }).nullable(),
+});
+export type AdminHousehold = z.infer<typeof adminHouseholdSchema>;
+
+/** POST /admin/households/:id/ownership-grants: who, and why (ADM-04: a reason is required). */
+export const grantOwnershipSchema = z.strictObject({
+  memberId: z.uuid(),
+  reason: z.string().trim().min(10).max(500),
+});
+export type GrantOwnership = z.infer<typeof grantOwnershipSchema>;

@@ -30,8 +30,10 @@ const NOT_BUILT: Record<string, string> = {
   'AI-04': 'MCP (M10)',
   'ADM-01': 'Instance admin console',
   'ADM-02': 'Instance admin console',
-  'ADM-03': 'Instance admin console',
-  'ADM-04': 'Instance admin console',
+  // The households list and granting ownership are built (#268, admin/admin-households.test.ts);
+  // the rest of ADM-03 and ADM-04 isn't, so the rules aren't claimed.
+  'ADM-03': 'Instance admin console beyond the households list',
+  'ADM-04': 'Instance admin console beyond granting ownership',
   // Bank connection settings are built (#400, admin/admin-settings.test.ts); signup mode, LLM,
   // FX providers, webhooks and usage caps aren't yet (the mail server is, in notifications.test.ts),
   // so the rule isn't claimed.
