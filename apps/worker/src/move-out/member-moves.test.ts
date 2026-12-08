@@ -716,4 +716,29 @@ describe('moving out', () => {
     });
     expect(await moves.pass()).toBe(0);
   });
+  it('records a removal as the owner’s, and tells the person removed where their things are (#266)', async () => {
+    const { H, N, ada, sam, samNew, moveId } = await setUp();
+    await h.owner.query('UPDATE member_moves SET removed_by_member_id = $1 WHERE id = $2', [
+      ada,
+      moveId,
+    ]);
+    const account = await h.account({ householdId: H, owners: [sam] });
+    await moves.run(moveId);
+    expect(await one('SELECT household_id FROM accounts WHERE id = $1', [account])).toEqual({
+      household_id: N,
+    });
+    expect(
+      await one(
+        `SELECT action, actor_member_id FROM audit_events
+         WHERE household_id = $1 AND target_id = $2 AND action LIKE 'member.%'`,
+        [H, sam],
+      ),
+    ).toEqual({ action: 'member.removed', actor_member_id: ada });
+    // Sam hears it in the household that's now theirs; Ada, who removed them, isn't told.
+    expect(
+      await q('SELECT household_id, member_id, kind FROM notifications WHERE dedupe_key LIKE $1', [
+        `%${moveId}`,
+      ]),
+    ).toEqual([{ household_id: N, member_id: samNew, kind: 'member_removed' }]);
+  });
 });

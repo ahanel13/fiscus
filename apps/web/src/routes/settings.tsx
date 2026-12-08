@@ -290,6 +290,17 @@ export function MembersSettings() {
                 <MemberHistory householdId={householdId} member={m} isOwner={isOwner} />
               </span>
               <Badge tone={m.role === 'owner' ? 'accent' : 'neutral'}>{ROLE_LABELS[m.role]}</Badge>
+              {isOwner && !m.isYou ? (
+                <ButtonLink
+                  size="sm"
+                  variant="ghost"
+                  to="/h/$householdId/settings/members/$memberId/remove"
+                  params={{ householdId, memberId: m.id }}
+                  aria-label={`Remove ${m.displayName}`}
+                >
+                  Remove
+                </ButtonLink>
+              ) : null}
             </li>
           ))}
         </ul>

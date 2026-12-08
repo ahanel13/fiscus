@@ -70,6 +70,23 @@ export interface MoveOutPreview {
   household: { name: string; baseCurrency: string; timezone: string };
 }
 
+/**
+ * GET …/members/:memberId/removal-preview (#266, HH-04, ADR 0012 §Departures item 6): what removing
+ * someone would do, as the owner removing them sees it. Removal gives them the same departure
+ * package as moving out, into a household of their own, so it's the move-out plan, about them. It
+ * shows only what you can see: what's private to them moves too, unnamed. The settle-up is yours
+ * with them.
+ */
+export interface RemovalPreview {
+  member: { id: string; displayName: string; hasLogin: boolean };
+  /** Already on their way out (they started moving, or were removed): nothing more to do. */
+  moving: boolean;
+  moves: MoveOutPreview['moves'];
+  stays: MoveOutPreview['stays'];
+  copied: MoveOutPreview['copied'];
+  settleUp: MoveOutPreview['settleUp'];
+}
+
 /** POST …/move-out: the new household's name; its settings are copied from this one. */
 export const startMoveOutSchema = z.object({
   name: z.string().trim().min(1).max(80),

@@ -48,6 +48,8 @@ export interface StoredPlan {
   householdId: string;
   memberId: string;
   userId: string;
+  /** The owner who removed them (#266), as a member of the household left; null when they left. */
+  removedByMemberId?: string | null;
   /** Today where they're leaving: joint accounts' owners change from today. */
   today: string;
   accounts: string[];
@@ -415,6 +417,7 @@ export class MemberMoves {
       householdId: move.householdId,
       memberId: move.memberId,
       userId: from.user_id,
+      removedByMemberId: move.removedByMemberId ?? null,
       today: todayIn(from.timezone, new Date()),
       accounts: plan.accounts.map((a) => a.id),
       connections: plan.connections.filter((c) => c.outcome === 'moves').map((c) => c.id),
@@ -1105,7 +1108,11 @@ export class MemberMoves {
     }
   }
 
-  /** Step 6: they leave, both households record it, and the owners are told. */
+  /**
+   * Step 6: they leave, both households record it, and the owners are told. Removed by an owner
+   * (#266): the household left records it as that owner's, and the person removed is told in
+   * their new household, where their things now are.
+   */
   async #leave(
     tx: Executor,
     p: StoredPlan,
@@ -1114,13 +1121,36 @@ export class MemberMoves {
   ): Promise<void> {
     const H = p.fromHouseholdId;
     const changes = { after: { finalSettleUp: balances } };
-    await this.#record(tx, p, 'old', {
-      action: 'member.moved_out',
-      targetType: 'household_member',
-      targetId: p.fromMemberId,
-      metadata: { accounts: p.accounts.length, jointAccounts: p.joint.length },
-      changes,
-    });
+    const metadata = { accounts: p.accounts.length, jointAccounts: p.joint.length };
+    const [remover] = p.removedByMemberId
+      ? await rows<{ user_id: string | null; display_name: string }>(
+          tx,
+          sql`SELECT user_id, display_name FROM household_members
+              WHERE id = ${p.removedByMemberId} AND household_id = ${H}`,
+        )
+      : [];
+    if (p.removedByMemberId) {
+      await new HouseholdActivity(
+        tx,
+        H,
+        { kind: 'user', userId: remover?.user_id ?? null, memberId: p.removedByMemberId },
+        this.#crypto,
+      ).record({
+        action: 'member.removed',
+        targetType: 'household_member',
+        targetId: p.fromMemberId,
+        metadata: { ...metadata, departurePackage: true },
+        changes,
+      });
+    } else {
+      await this.#record(tx, p, 'old', {
+        action: 'member.moved_out',
+        targetType: 'household_member',
+        targetId: p.fromMemberId,
+        metadata,
+        changes,
+      });
+    }
     await exec(
       tx,
       sql`UPDATE household_members SET left_at = now() WHERE id = ${p.fromMemberId} AND household_id = ${H}
@@ -1130,6 +1160,7 @@ export class MemberMoves {
       action: 'member_move.done',
       targetType: 'member_move',
       targetId: moveId,
+      metadata: p.removedByMemberId ? { removed: true } : {},
       changes,
     });
     const [who] = await rows<{ display_name: string; name: string }>(
@@ -1143,15 +1174,36 @@ export class MemberMoves {
             AND left_at IS NULL AND user_id IS NOT NULL`,
     );
     const name = who?.display_name ?? 'A member';
+    const household = who?.name ?? 'your household';
+    if (p.removedByMemberId) {
+      // The person removed: what was theirs is here (ADR 0012 §Departures item 6).
+      await enqueueNotification(tx, {
+        householdId: p.householdId,
+        memberId: p.memberId,
+        kind: 'member_removed',
+        dedupeKey: `member_removed:${moveId}`,
+        title: `You were removed from ${household}`,
+        body: `${remover?.display_name ?? 'An owner'} removed you from ${household}. The accounts you owned alone are here, with all their history, and so is a read-only copy of what you could see there, with your settle-up.`,
+        summary: 'You were removed from a household; your things are in a household of your own.',
+        link: appLink(p.householdId, 'settings/members'),
+      });
+    }
     for (const o of owners) {
+      if (o.id === p.removedByMemberId) continue;
       await enqueueNotification(tx, {
         householdId: H,
         memberId: o.id,
         kind: 'member_moved_out',
         dedupeKey: `member_moved_out:${moveId}`,
-        title: `${name} moved out of ${who?.name ?? 'your household'}`,
-        body: `${name} moved to a household of their own and took the accounts they owned alone. Joint accounts stay, with their share passed to the other owners. It’s in the household’s activity.`,
-        summary: 'Someone moved out of your household.',
+        title: p.removedByMemberId
+          ? `${name} was removed from ${household}`
+          : `${name} moved out of ${household}`,
+        body: `${
+          p.removedByMemberId ? `${remover?.display_name ?? 'An owner'} removed ${name}, who` : name
+        } moved to a household of their own and took the accounts they owned alone. Joint accounts stay, with their share passed to the other owners. It’s in the household’s activity.`,
+        summary: p.removedByMemberId
+          ? 'Someone was removed from your household.'
+          : 'Someone moved out of your household.',
         link: appLink(H, 'settings/members'),
       });
     }

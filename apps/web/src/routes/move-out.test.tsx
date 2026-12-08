@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { MemberMove, MoveOutPreview } from '@fiscus/shared';
+import type { MemberMove, MoveOutPreview, RemovalPreview } from '@fiscus/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetCsrf } from '../api/client.js';
-import { MoveInCard, MoveOutPlan } from './move-out.js';
+import { MoveInCard, MoveOutPlan, RemovalPlan } from './move-out.js';
 
 // Moving out (#253, HH-20, D37): the preview and starting it. Who may, and what moves, is tested
 // in the api and the worker.
@@ -75,7 +75,7 @@ beforeEach(() => {
       return new Response(JSON.stringify({ data: { csrfToken: 't' } }));
     }
     if (method !== 'GET') {
-      requests.push({ method, path, body: JSON.parse(String(init.body)) });
+      requests.push({ method, path, body: init.body ? JSON.parse(String(init.body)) : null });
       return new Response(JSON.stringify({ data: { householdId: NEW, moveId: 'm' } }), {
         status: 201,
       });
@@ -132,6 +132,72 @@ describe('MoveOutPlan', () => {
     wrap(<MoveOutPlan householdId={HH} p={preview({ blockers: ['last_owner'] })} />);
     expect(screen.getByText(/You’re the only owner/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move out' })).toBeNull();
+  });
+});
+
+describe('RemovalPlan (#266)', () => {
+  const removal = (over: Partial<RemovalPreview> = {}): RemovalPreview => {
+    const { moves, stays, copied } = preview();
+    return {
+      member: { id: 'sam', displayName: 'Sam', hasLogin: true },
+      moving: false,
+      moves,
+      stays,
+      copied,
+      settleUp: [{ memberId: 'sam', displayName: 'Sam', amountMinor: 4210, currency: 'USD' }],
+      ...over,
+    };
+  };
+
+  it('says what removing someone does, as you see it, then removes them', async () => {
+    const user = userEvent.setup();
+    wrap(<RemovalPlan householdId={HH} p={removal()} />);
+    const goes = screen.getByRole('heading', { name: 'Goes with Sam' }).closest('section, div')!;
+    expect(goes).toHaveTextContent('Sam’s checking');
+    expect(goes).toHaveTextContent(/Anything private to Sam goes too/);
+    expect(
+      screen.getByText(/Sam stops being an owner, and their share goes to Ada/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/You owe Sam \$42\.10/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Remove Sam' }));
+    const confirm = screen.getByRole('alertdialog');
+    await user.click(within(confirm).getByRole('button', { name: 'Remove Sam' }));
+    await vi.waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith({
+        to: '/h/$householdId/settings/members',
+        params: { householdId: HH },
+      }),
+    );
+    expect(requests).toEqual([
+      { method: 'POST', path: `/api/v1/households/${HH}/members/sam/removal`, body: null },
+    ]);
+  });
+
+  it('offers nothing more once they’re on their way', () => {
+    wrap(<RemovalPlan householdId={HH} p={removal({ moving: true })} />);
+    expect(screen.getByText(/already on their way/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Sam' })).toBeNull();
+  });
+
+  it('removes a profile without a login as it is', async () => {
+    const user = userEvent.setup();
+    wrap(
+      <RemovalPlan
+        householdId={HH}
+        p={removal({ member: { id: 'kid', displayName: 'Kid', hasLogin: false } })}
+      />,
+    );
+    expect(screen.getByText(/doesn’t have a login/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove Kid' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }),
+    );
+    await vi.waitFor(() =>
+      expect(requests).toEqual([
+        { method: 'DELETE', path: `/api/v1/households/${HH}/members/kid`, body: null },
+      ]),
+    );
   });
 });
 

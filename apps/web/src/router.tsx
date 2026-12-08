@@ -56,7 +56,7 @@ import {
 import { WelcomePage } from './routes/welcome.js';
 import { ConnectionsSettings } from './routes/connections-settings.js';
 import { HistoryCopiesPage } from './routes/history-copies.js';
-import { MoveOutPage } from './routes/move-out.js';
+import { MoveOutPage, RemoveMemberPage } from './routes/move-out.js';
 import { NotificationsSettingsPage } from './routes/notifications-settings.js';
 
 interface Context {
@@ -300,6 +300,7 @@ const settingsRoutes = [
   settingsSection('/connections', ConnectionsSettings),
   settingsSection('/notifications', NotificationsSettingsPage),
   settingsSection('/move-out', MoveOutPage),
+  settingsSection('/members/$memberId/remove', RemoveMemberPage),
   settingsSection('/history', HistoryCopiesPage),
 ];
 

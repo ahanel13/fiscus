@@ -61,6 +61,11 @@ export const memberMoves = pgTable(
     /** The household they're leaving, and who they were there. */
     fromHouseholdId: uuid().notNull(),
     fromMemberId: uuid().notNull(),
+    /**
+     * Set when an owner removed them (#266, ADR 0012 §Departures item 6): who, as a member of the
+     * household they left. Null when they moved out themselves.
+     */
+    removedByMemberId: uuid(),
     status: memberMoveStatus().notNull().default('pending'),
     /** The last step finished (the worker's `MOVE_STEPS`): a restart carries on after it. */
     step: smallint().notNull().default(0),
