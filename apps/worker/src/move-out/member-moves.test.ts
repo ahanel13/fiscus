@@ -741,4 +741,48 @@ describe('moving out', () => {
       ]),
     ).toEqual([{ household_id: N, member_id: samNew, kind: 'member_removed' }]);
   });
+  it('moves an investment account’s holdings, trades and lots, with copies of their securities (#142)', async () => {
+    const { H, N, sam, moveId } = await setUp();
+    const account = await h.account({ householdId: H, owners: [sam], type: 'investment' });
+    const security = randomUUID();
+    const trade = randomUUID();
+    await h.owner.query(
+      `INSERT INTO securities (id, household_id, ticker, name, type, currency)
+         VALUES ($1, $2, 'VTI', 'Vanguard Total', 'etf', 'USD');
+       INSERT INTO investment_transactions (id, household_id, account_id, security_id, date, type,
+         quantity, price, amount_minor, source)
+         VALUES ($3, $2, $4, $1, '2026-01-02', 'buy', 10, 200, -200000, 'manual');
+       INSERT INTO holdings (id, household_id, account_id, security_id, quantity, cost_basis_minor,
+         source) VALUES (gen_random_uuid(), $2, $4, $1, 10, 200000, 'manual');
+       INSERT INTO lots (id, household_id, account_id, security_id, transaction_id, acquired_on,
+         quantity, remaining, cost_minor)
+         VALUES (gen_random_uuid(), $2, $4, $1, $3, '2026-01-02', 10, 10, 200000)`
+        .replaceAll('$1', `'${security}'`)
+        .replaceAll('$2', `'${H}'`)
+        .replaceAll('$3', `'${trade}'`)
+        .replaceAll('$4', `'${account}'`),
+    );
+    await moves.run(moveId);
+    const moved = await one<{ household_id: string; security_id: string }>(
+      'SELECT household_id, security_id FROM holdings WHERE account_id = $1',
+      [account],
+    );
+    expect(moved.household_id).toBe(N);
+    expect(moved.security_id).not.toBe(security);
+    expect(
+      await one('SELECT household_id, ticker FROM securities WHERE id = $1', [moved.security_id]),
+    ).toEqual({ household_id: N, ticker: 'VTI' });
+    // The household left keeps its own security.
+    expect(await one('SELECT household_id FROM securities WHERE id = $1', [security])).toEqual({
+      household_id: H,
+    });
+    expect(
+      await one('SELECT household_id, security_id FROM investment_transactions WHERE id = $1', [
+        trade,
+      ]),
+    ).toEqual({ household_id: N, security_id: moved.security_id });
+    expect(await one('SELECT household_id FROM lots WHERE transaction_id = $1', [trade])).toEqual({
+      household_id: N,
+    });
+  });
 });

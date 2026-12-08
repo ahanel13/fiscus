@@ -21,6 +21,7 @@ export * from './notifications.js';
 export * from './ownership-claims.js';
 export * from './departure-protections.js';
 export * from './ownership-grants.js';
+export * from './investments.js';
 export * from './preferences.js';
 export * from './recurring.js';
 export * from './rules.js';

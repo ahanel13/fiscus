@@ -23,6 +23,7 @@ import { AccountsService } from '../accounts/accounts.service.js';
 import { BudgetsService } from '../budgets/budgets.service.js';
 import { ConnectionsService } from '../connections/connections.service.js';
 import { GoalsService } from '../goals/goals.service.js';
+import { InvestmentsService } from '../investments/investments.service.js';
 import type { HouseholdContext } from '../households/household-context.js';
 import { HouseholdScope } from '../households/household-scope.js';
 import { MembersService } from '../households/members.service.js';
@@ -126,6 +127,7 @@ export class McpTools {
     private readonly connections: ConnectionsService,
     private readonly batches: ChangeBatches,
     private readonly sharedCosts: SharedCostsService,
+    private readonly investments: InvestmentsService,
   ) {
     this.tools = [...this.#read(), ...this.#write(), ...this.#plans()];
   }
@@ -411,6 +413,22 @@ export class McpTools {
             }),
           );
         },
+      },
+      {
+        name: 'GetInvestments',
+        title: 'Investments',
+        description:
+          'Investment accounts you can see, each with its balance, and their holdings merged by ' +
+          'security across accounts (I1): quantity, price and its day, value, cost basis and gain ' +
+          '(null when the basis isn’t known, never guessed), and where each is held. An account ' +
+          'shared with you as a balance only shows its balance, not what’s in it.',
+        scope: 'read',
+        input: { lens },
+        run: async (ctx, a) =>
+          units(
+            ctx,
+            await this.investments.overview(ctx.household, lensSchema.parse(a.lens ?? 'all')),
+          ),
       },
       {
         name: 'GetConnectionHealth',

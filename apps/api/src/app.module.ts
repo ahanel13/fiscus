@@ -18,6 +18,7 @@ import { DeparturesModule } from './departures/departures.module.js';
 import { GoalsModule } from './goals/goals.module.js';
 import { McpModule } from './mcp/mcp.module.js';
 import { RecapModule } from './recap/recap.module.js';
+import { InvestmentsModule } from './investments/investments.module.js';
 import { RecurringModule } from './recurring/recurring.module.js';
 import { RulesModule } from './rules/rules.module.js';
 import { SharedCostsModule } from './shared-costs/shared-costs.module.js';
@@ -59,6 +60,7 @@ export class AppModule {
         McpModule,
         RecapModule,
         RecurringModule,
+        InvestmentsModule,
         NotificationsModule,
         RulesModule,
         SharedCostsModule,

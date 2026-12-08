@@ -203,6 +203,20 @@ describe('cross-tenant isolation (generated from routes)', () => {
            FROM household_members WHERE id = $3`,
           [x.tokenId, x.householdId, x.memberId, x.tokenId],
         );
+        // A security and a trade on it (#142).
+        x.securityId = crypto.randomUUID();
+        x.id = crypto.randomUUID();
+        await db.query(
+          `INSERT INTO securities (id, household_id, ticker, name, type, currency)
+             VALUES ($1, $2, 'VTI', 'Vanguard Total', 'etf', 'USD');
+           INSERT INTO investment_transactions (id, household_id, account_id, security_id, date,
+             type, quantity, price, amount_minor, source)
+             VALUES ($3, $2, $4, $1, '2026-01-02', 'buy', 1, 1, -100, 'manual')`
+            .replaceAll('$1', `'${x.securityId}'`)
+            .replaceAll('$2', `'${x.householdId}'`)
+            .replaceAll('$3', `'${x.id}'`)
+            .replaceAll('$4', `'${x.accountId}'`),
+        );
         // A read-only copy from a household its owner left (#257).
         x.copyId = crypto.randomUUID();
         await db.query(

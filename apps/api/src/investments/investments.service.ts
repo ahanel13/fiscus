@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {
+  accounts,
+  type Executor,
+  holdings,
+  households,
+  investmentTransactions,
+  lots,
+  securities,
+} from '@fiscus/db';
+import { type LotTransaction, replayLots } from '@fiscus/domain';
+import { accessLevels } from '@fiscus/ledger';
+import {
+  type CreateInvestmentTransaction,
+  type Holding,
+  type InvestmentsOverview,
+  type InvestmentTransaction,
+  type Lens,
+  minorUnitExponent,
+  type Security,
+} from '@fiscus/shared';
+import { Injectable } from '@nestjs/common';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
+import { AccountsService } from '../accounts/accounts.service.js';
+import { Problem, problems } from '../common/problem.js';
+import type { HouseholdContext } from '../households/household-context.js';
+import { type HouseholdActivity, HouseholdScope } from '../households/household-scope.js';
+
+// Investments, step 1 (#87, #142, investments walkthrough §1, I1, I4, I5, I9). What you can see:
+// every investment account under the lens, each with its balance; what's in the ones you see in
+// full or view-only, merged by security across accounts (I1). Row-level security keeps a
+// balance-only account's holdings out. Trades are entered by hand on accounts with no bank
+// connection; their holdings and lots are worked out from them, first in, first out (I5).
+
+const INVESTMENT_TYPES = new Set(['investment', 'crypto']);
+const TRADE_TYPES = new Set(['buy', 'sell', 'split', 'transfer_in', 'transfer_out']);
+const OUT_TYPES = new Set(['sell', 'transfer_out']);
+
+type SecurityRow = typeof securities.$inferSelect;
+const security = (s: SecurityRow): Security => ({
+  id: s.id,
+  ticker: s.ticker,
+  name: s.name,
+  type: s.type,
+  currency: s.currency,
+});
+const num = (v: string | null) => (v === null ? null : Number(v));
+/** A decimal string as numeric(28,10) would keep it, without trailing zeros. */
+const dec = (n: number) => String(Math.round(n * 1e10) / 1e10);
+const valueOf = (quantity: number, price: number | null, currency: string) =>
+  price === null ? null : Math.round(quantity * price * 10 ** minorUnitExponent(currency));
+
+@Injectable()
+export class InvestmentsService {
+  constructor(
+    private readonly scope: HouseholdScope,
+    private readonly accountsService: AccountsService,
+  ) {}
+
+  async overview(ctx: HouseholdContext, lens: Lens): Promise<InvestmentsOverview> {
+    const visible = (await this.accountsService.list(ctx, lens, 'open')).filter((a) =>
+      INVESTMENT_TYPES.has(a.type),
+    );
+    return this.scope.run(ctx, async (tx) => {
+      const [h] = await tx
+        .select({ currency: households.baseCurrency })
+        .from(households)
+        .where(eq(households.id, ctx.householdId));
+      const ids = visible.map((a) => a.id);
+      const rows = ids.length
+        ? await tx
+            .select({ holding: holdings, security: securities })
+            .from(holdings)
+            .innerJoin(securities, eq(securities.id, holdings.securityId))
+            .where(inArray(holdings.accountId, ids))
+        : [];
+      const names = new Map(visible.map((a) => [a.id, a.name]));
+      const merged = new Map<string, Holding>();
+      for (const { holding, security: s } of rows) {
+        const quantity = Number(holding.quantity);
+        if (quantity === 0) continue;
+        // One row per security across accounts (I1): the same ticker is the same security.
+        const key = s.ticker ? `t:${s.ticker.toUpperCase()}` : `s:${s.id}`;
+        const price = num(holding.price);
+        const value = valueOf(quantity, price, s.currency);
+        const m = merged.get(key) ?? {
+          security: security(s),
+          quantity: '0',
+          price: null,
+          priceAsOf: null,
+          valueMinor: 0,
+          costBasisMinor: 0,
+          gainMinor: null,
+          positions: [],
+        };
+        m.positions.push({
+          accountId: holding.accountId,
+          accountName: names.get(holding.accountId) ?? '',
+          quantity: dec(quantity),
+          costBasisMinor: holding.costBasisMinor,
+          valueMinor: value,
+          source: holding.source,
+        });
+        m.quantity = dec(Number(m.quantity) + quantity);
+        // The newest price among its accounts values the whole.
+        if (price !== null && (m.priceAsOf === null || (holding.priceAsOf ?? '') > m.priceAsOf)) {
+          m.price = dec(price);
+          m.priceAsOf = holding.priceAsOf;
+        }
+        m.costBasisMinor =
+          m.costBasisMinor === null || holding.costBasisMinor === null
+            ? null
+            : m.costBasisMinor + holding.costBasisMinor;
+        merged.set(key, m);
+      }
+      const list = [...merged.values()].map((m) => {
+        const valueMinor = valueOf(Number(m.quantity), num(m.price), m.security.currency);
+        return {
+          ...m,
+          valueMinor,
+          gainMinor:
+            valueMinor === null || m.costBasisMinor === null ? null : valueMinor - m.costBasisMinor,
+        };
+      });
+      list.sort((a, b) => (b.valueMinor ?? 0) - (a.valueMinor ?? 0));
+      const levels = await accessLevels(tx);
+      const [conn] = ids.length
+        ? [
+            new Map(
+              (
+                await tx
+                  .select({ id: accounts.id, connectionId: accounts.connectionId })
+                  .from(accounts)
+                  .where(inArray(accounts.id, ids))
+              ).map((a) => [a.id, a.connectionId]),
+            ),
+          ]
+        : [new Map<string, string | null>()];
+      return {
+        currency: h!.currency,
+        totalMinor: visible.reduce((s, a) => s + (a.balance?.amountMinor ?? 0), 0),
+        accounts: visible.map((a) => ({
+          id: a.id,
+          name: a.name,
+          balanceMinor: a.balance?.amountMinor ?? null,
+          detail: a.yourAccess !== 'balance_only',
+          manual: !conn.get(a.id),
+          yours: levels.get(a.id) === 'owner',
+        })),
+        holdings: list,
+      };
+    });
+  }
+
+  /** An account's investment transactions, newest first. */
+  async transactions(ctx: HouseholdContext, accountId: string): Promise<InvestmentTransaction[]> {
+    return this.scope.run(ctx, async (tx) => {
+      const level = (await accessLevels(tx)).get(accountId);
+      if (!level || level === 'balance_only') throw problems.notFound();
+      const rows = await tx
+        .select({ t: investmentTransactions, s: securities })
+        .from(investmentTransactions)
+        .leftJoin(securities, eq(securities.id, investmentTransactions.securityId))
+        .where(eq(investmentTransactions.accountId, accountId))
+        .orderBy(desc(investmentTransactions.date), desc(investmentTransactions.createdAt))
+        .limit(1000);
+      return rows.map(({ t, s }) => toApi(t, s));
+    });
+  }
+
+  /** A trade entered by hand (owners, on an account with no bank connection). */
+  async add(
+    ctx: HouseholdContext,
+    accountId: string,
+    input: CreateInvestmentTransaction,
+  ): Promise<InvestmentTransaction> {
+    return this.scope.run(ctx, async (tx, activity) => {
+      const account = await this.#ownManual(tx, accountId);
+      let sec: SecurityRow | null = null;
+      if (input.securityId) {
+        const [found] = await tx
+          .select()
+          .from(securities)
+          .where(eq(securities.id, input.securityId));
+        if (!found) throw problems.notFound();
+        sec = found;
+      } else if (input.security) {
+        sec = await this.#securityFor(tx, ctx, input.security, account.currency);
+      }
+      const quantity =
+        input.quantity === undefined
+          ? null
+          : input.type === 'split'
+            ? input.quantity
+            : OUT_TYPES.has(input.type)
+              ? -input.quantity
+              : input.quantity;
+      const minor = 10 ** minorUnitExponent(sec?.currency ?? account.currency);
+      const amountMinor =
+        input.amountMinor ??
+        (input.type === 'buy' && input.quantity !== undefined && input.price !== undefined
+          ? -(Math.round(input.quantity * input.price * minor) + input.feesMinor)
+          : input.type === 'sell' && input.quantity !== undefined && input.price !== undefined
+            ? Math.round(input.quantity * input.price * minor) - input.feesMinor
+            : 0);
+      const [row] = await tx
+        .insert(investmentTransactions)
+        .values({
+          id: uuidv7(),
+          householdId: ctx.householdId,
+          accountId,
+          securityId: sec?.id ?? null,
+          date: input.date,
+          type: input.type,
+          quantity: quantity === null ? null : dec(quantity),
+          price: input.price === undefined ? null : dec(input.price),
+          amountMinor,
+          feesMinor: input.feesMinor,
+          description: input.description ?? null,
+          source: 'manual',
+          createdByMemberId: ctx.memberId,
+        })
+        .returning();
+      if (sec && TRADE_TYPES.has(input.type)) await this.#replay(tx, ctx, accountId, sec);
+      await record(activity, 'investment_transaction.created', row!.id, accountId, {
+        type: input.type,
+      });
+      return toApi(row!, sec);
+    });
+  }
+
+  async remove(ctx: HouseholdContext, accountId: string, id: string): Promise<void> {
+    await this.scope.run(ctx, async (tx, activity) => {
+      await this.#ownManual(tx, accountId);
+      const [row] = await tx
+        .delete(investmentTransactions)
+        .where(
+          and(eq(investmentTransactions.id, id), eq(investmentTransactions.accountId, accountId)),
+        )
+        .returning();
+      if (!row) throw problems.notFound();
+      if (row.securityId) {
+        const [sec] = await tx.select().from(securities).where(eq(securities.id, row.securityId));
+        if (sec) await this.#replay(tx, ctx, accountId, sec);
+      }
+      await record(activity, 'investment_transaction.deleted', id, accountId, { type: row.type });
+    });
+  }
+
+  /** Owners only (row-level security says so too); trades come from the bank on a synced one. */
+  async #ownManual(tx: Executor, accountId: string) {
+    const level = (await accessLevels(tx)).get(accountId);
+    if (level !== 'owner') {
+      throw level
+        ? problems.forbidden('Only the account’s owners change it.')
+        : problems.notFound();
+    }
+    const [a] = await tx.select().from(accounts).where(eq(accounts.id, accountId));
+    if (!a) throw problems.notFound();
+    if (!INVESTMENT_TYPES.has(a.type)) {
+      throw new Problem(422, 'not_investment', 'Only an investment account holds securities');
+    }
+    if (a.connectionId) {
+      throw new Problem(
+        409,
+        'synced_account',
+        'This account’s trades come from its bank',
+        'Only an account with no bank connection takes trades entered by hand.',
+      );
+    }
+    return a;
+  }
+
+  /** The household's security for a ticker, or a new one. */
+  async #securityFor(
+    tx: Executor,
+    ctx: HouseholdContext,
+    s: NonNullable<CreateInvestmentTransaction['security']>,
+    currency: string,
+  ): Promise<SecurityRow> {
+    if (s.ticker) {
+      const [found] = await tx
+        .select()
+        .from(securities)
+        .where(
+          and(
+            sql`upper(${securities.ticker}) = upper(${s.ticker})`,
+            sql`${securities.providerSecurityId} IS NULL`,
+          ),
+        );
+      if (found) return found;
+    }
+    const [made] = await tx
+      .insert(securities)
+      .values({
+        id: uuidv7(),
+        householdId: ctx.householdId,
+        ticker: s.ticker?.toUpperCase() ?? null,
+        name: s.name,
+        type: s.type,
+        currency,
+      })
+      .returning();
+    return made!;
+  }
+
+  /** Rebuilds one manual account's lots and holding in a security from its trades (I5). */
+  async #replay(tx: Executor, ctx: HouseholdContext, accountId: string, sec: SecurityRow) {
+    const rows = await tx
+      .select()
+      .from(investmentTransactions)
+      .where(
+        and(
+          eq(investmentTransactions.accountId, accountId),
+          eq(investmentTransactions.securityId, sec.id),
+        ),
+      )
+      .orderBy(asc(investmentTransactions.date), asc(investmentTransactions.createdAt));
+    const r = replayLots(
+      rows.map((t): LotTransaction => ({
+        id: t.id,
+        date: t.date,
+        type: t.type,
+        quantity: num(t.quantity),
+        price: num(t.price),
+        amountMinor: t.amountMinor,
+        feesMinor: t.feesMinor,
+      })),
+      10 ** minorUnitExponent(sec.currency),
+    );
+    await tx.delete(lots).where(and(eq(lots.accountId, accountId), eq(lots.securityId, sec.id)));
+    if (r.lots.length > 0) {
+      await tx.insert(lots).values(
+        r.lots.map((l) => ({
+          id: uuidv7(),
+          householdId: ctx.householdId,
+          accountId,
+          securityId: sec.id,
+          transactionId: l.transactionId,
+          acquiredOn: l.acquiredOn,
+          quantity: dec(l.quantity),
+          remaining: dec(l.remaining),
+          costMinor: l.costMinor,
+        })),
+      );
+    }
+    await tx
+      .insert(holdings)
+      .values({
+        id: uuidv7(),
+        householdId: ctx.householdId,
+        accountId,
+        securityId: sec.id,
+        quantity: dec(r.quantity),
+        costBasisMinor: r.costBasisMinor,
+        price: r.price === null ? null : dec(r.price),
+        priceAsOf: r.priceAsOf,
+        source: 'manual',
+      })
+      .onConflictDoUpdate({
+        target: [holdings.accountId, holdings.securityId],
+        set: {
+          quantity: dec(r.quantity),
+          costBasisMinor: r.costBasisMinor,
+          price: r.price === null ? null : dec(r.price),
+          priceAsOf: r.priceAsOf,
+          updatedAt: new Date(),
+        },
+      });
+  }
+}
+
+function toApi(
+  t: typeof investmentTransactions.$inferSelect,
+  s: SecurityRow | null,
+): InvestmentTransaction {
+  return {
+    id: t.id,
+    accountId: t.accountId,
+    security: s ? security(s) : null,
+    date: t.date,
+    type: t.type,
+    quantity: t.quantity === null ? null : dec(Number(t.quantity)),
+    price: t.price === null ? null : dec(Number(t.price)),
+    amountMinor: t.amountMinor,
+    feesMinor: t.feesMinor,
+    description: t.description,
+    source: t.source,
+  };
+}
+
+async function record(
+  activity: HouseholdActivity,
+  action: string,
+  targetId: string,
+  accountId: string,
+  metadata: Record<string, unknown>,
+) {
+  await activity.record({
+    action,
+    targetType: 'investment_transaction',
+    targetId,
+    accountId,
+    metadata,
+  });
+}

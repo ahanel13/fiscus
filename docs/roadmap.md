@@ -182,7 +182,7 @@ belongs to, or to the backlog.
 
 ## M6 · Investments
 **Epic: Investment tracking** (`area:investments`)
-- [P0] Securities, holdings, lots, investment transactions (buy/sell/dividend/split)
+- [P0] Securities, holdings, lots, investment transactions (buy/sell/dividend/split). Step 1 built (#87, #142): the tables, trades entered by hand on accounts with no bank connection (holdings and FIFO lots worked out from them), the Investments page merged by security, and the MCP's `GetInvestments`. Reading holdings and trades from Plaid is next
 - [P0] `PriceProvider` interface and a daily price refresh job
 - [P1] Performance: time-weighted return, gains/losses, cost basis, dividends
 - [P1] Allocation breakdown (asset class, sector, account, taxable vs tax-advantaged)

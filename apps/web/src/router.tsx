@@ -41,6 +41,7 @@ import { ImportPage } from './routes/import.js';
 import { ReviewPage } from './routes/review.js';
 import { BudgetPage } from './routes/budget.js';
 import { GoalsPage } from './routes/goals.js';
+import { InvestmentsPage } from './routes/investments.js';
 import { RecurringPage } from './routes/recurring.js';
 import { RulesSettings } from './routes/rules.js';
 import { SharedCostsPage } from './routes/shared-costs.js';
@@ -243,6 +244,7 @@ const SECTION_PAGES: Partial<Record<SectionId, () => React.JSX.Element>> = {
   budget: BudgetPage,
   goals: GoalsPage,
   recurring: RecurringPage,
+  investments: InvestmentsPage,
   shared: SharedCostsPage,
 };
 

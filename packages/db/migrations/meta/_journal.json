@@ -953,6 +953,13 @@
       "when": 1796732045303,
       "tag": "0135_ownership_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1796756912531,
+      "tag": "0136_investments",
+      "breakpoints": true
     }
   ]
 }

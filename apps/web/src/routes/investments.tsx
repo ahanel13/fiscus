@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {
+  formatMoney,
+  INVESTMENT_TRANSACTION_TYPES,
+  type InvestmentsOverview,
+  type InvestmentTransactionType,
+} from '@fiscus/shared';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useParams } from '@tanstack/react-router';
+import { PieChart } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
+import { api, type ApiError } from '../api/client.js';
+import { membersQuery } from '../api/queries.js';
+import { EmptyState } from '../components/EmptyState.js';
+import { PageHeader } from '../components/PageHeader.js';
+import {
+  Badge,
+  Button,
+  Card,
+  DatePicker,
+  DateText,
+  Dialog,
+  DialogActions,
+  Form,
+  LoadingRegion,
+  Select,
+  SelectItem,
+  Skeleton,
+  TextField,
+  toast,
+} from '../components/ui.js';
+
+// Investments, step 1 (#87, #142, investments walkthrough §1): holdings merged by security across
+// the accounts you can see (I1), cost basis or "—" when it isn't known (I4), where each is held,
+// and trades entered by hand on accounts with no bank connection. Performance, prices and
+// allocation come with the next steps.
+
+type Data<T> = { data: T };
+
+export const investmentsQuery = (householdId: string) =>
+  queryOptions({
+    queryKey: ['households', householdId, 'investments'],
+    queryFn: async () =>
+      (await api<Data<InvestmentsOverview>>('GET', `/api/v1/households/${householdId}/investments`))
+        .data,
+  });
+
+const TYPE_LABELS: Record<InvestmentTransactionType, string> = {
+  buy: 'Buy',
+  sell: 'Sell',
+  dividend: 'Dividend',
+  interest: 'Interest',
+  split: 'Split',
+  fee: 'Fee',
+  transfer_in: 'Transfer in',
+  transfer_out: 'Transfer out',
+  cash: 'Cash in or out',
+  other: 'Other',
+};
+
+const money = (minor: number | null, currency: string) =>
+  minor === null ? '—' : formatMoney(minor, currency);
+const qty = (q: string) => Number(q).toLocaleString(undefined, { maximumFractionDigits: 6 });
+
+export function InvestmentsPage() {
+  const { householdId } = useParams({ strict: false }) as { householdId: string };
+  const members = useQuery(membersQuery(householdId)).data ?? [];
+  const data = useQuery(investmentsQuery(householdId)).data;
+  const [adding, setAdding] = useState(false);
+  if (!data) {
+    return (
+      <LoadingRegion label="Loading investments">
+        <Skeleton className="h-40" />
+      </LoadingRegion>
+    );
+  }
+  const manual = data.accounts.filter((a) => a.manual && a.yours);
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:px-8 md:py-10">
+      <PageHeader
+        title="Investments"
+        showLens={false}
+        members={members}
+        action={
+          manual.length > 0 ? (
+            <Button onPress={() => setAdding(true)}>Add a trade</Button>
+          ) : undefined
+        }
+      />
+      {data.accounts.length === 0 ? (
+        <EmptyState icon={PieChart} title="No investment accounts yet">
+          Connect a brokerage, or add an investment account by hand under Accounts and enter its
+          trades here.
+        </EmptyState>
+      ) : (
+        <>
+          <Card>
+            <p className="text-sm text-muted">Value now</p>
+            <p className="text-3xl font-semibold tabular-nums">
+              {formatMoney(data.totalMinor, data.currency)}
+            </p>
+            <ul className="mt-3 divide-y divide-border text-sm">
+              {data.accounts.map((a) => (
+                <li key={a.id} className="flex items-center gap-3 py-2">
+                  <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                  {a.detail ? null : <Badge>Balance only</Badge>}
+                  {a.manual ? <Badge>By hand</Badge> : null}
+                  <span className="tabular-nums">{money(a.balanceMinor, data.currency)}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <Card>
+            <h2 className="mb-3 font-semibold">Holdings</h2>
+            {data.holdings.length === 0 ? (
+              <p className="text-sm text-muted">
+                Nothing held yet that you can see. Trades you enter, and holdings your bank sends,
+                show here.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-muted">
+                    <tr>
+                      <th className="py-2 pr-3 font-medium">Security</th>
+                      <th className="py-2 pr-3 text-right font-medium">Quantity</th>
+                      <th className="py-2 pr-3 text-right font-medium">Price</th>
+                      <th className="py-2 pr-3 text-right font-medium">Value</th>
+                      <th className="py-2 pr-3 text-right font-medium">Cost basis</th>
+                      <th className="py-2 text-right font-medium">Gain</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {data.holdings.map((h) => (
+                      <tr key={h.security.id} className="align-top">
+                        <td className="py-2 pr-3">
+                          <span className="font-medium">
+                            {h.security.ticker ?? h.security.name}
+                          </span>
+                          {h.security.ticker ? (
+                            <span className="block text-muted">{h.security.name}</span>
+                          ) : null}
+                          <span className="block text-xs text-muted">
+                            {h.positions
+                              .map((p) => `${p.accountName}: ${qty(p.quantity)}`)
+                              .join(' · ')}
+                          </span>
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{qty(h.quantity)}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          {h.price === null
+                            ? '—'
+                            : formatMoney(Math.round(Number(h.price) * 100), h.security.currency)}
+                          {h.priceAsOf ? (
+                            <span className="block text-xs text-muted">
+                              <DateText value={h.priceAsOf} />
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          {money(h.valueMinor, h.security.currency)}
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums">
+                          {money(h.costBasisMinor, h.security.currency)}
+                        </td>
+                        <td className="py-2 text-right tabular-nums">
+                          {money(h.gainMinor, h.security.currency)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </>
+      )}
+      {adding ? (
+        <AddTrade householdId={householdId} accounts={manual} onClose={() => setAdding(false)} />
+      ) : null}
+    </div>
+  );
+}
+
+function AddTrade({
+  householdId,
+  accounts,
+  onClose,
+}: {
+  householdId: string;
+  accounts: InvestmentsOverview['accounts'];
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [accountId, setAccountId] = useState(accounts[0]!.id);
+  const [type, setType] = useState<InvestmentTransactionType>('buy');
+  const [date, setDate] = useState<string | null>(new Date().toISOString().slice(0, 10));
+  const [ticker, setTicker] = useState('');
+  const [name, setName] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [price, setPrice] = useState('');
+  const add = useMutation({
+    mutationFn: () =>
+      api(
+        'POST',
+        `/api/v1/households/${householdId}/accounts/${accountId}/investment-transactions`,
+        {
+          body: {
+            date,
+            type,
+            security: { ticker: ticker.trim() || undefined, name: name.trim() || ticker.trim() },
+            ...(quantity ? { quantity } : {}),
+            ...(price ? { price } : {}),
+          },
+        },
+      ),
+    onSuccess: async () => {
+      toast('Added.');
+      await queryClient.invalidateQueries({ queryKey: ['households', householdId] });
+      onClose();
+    },
+    onError: (e) => {
+      const err = e as ApiError;
+      toast(err.title, { tone: 'error', ...(err.detail ? { description: err.detail } : {}) });
+    },
+  });
+  return (
+    <Dialog title="Add a trade" isOpen onOpenChange={(open) => (open ? null : onClose())}>
+      <Form
+        className="space-y-3"
+        onSubmit={(e: FormEvent<HTMLFormElement>) => {
+          e.preventDefault();
+          add.mutate();
+        }}
+      >
+        <Select label="Account" value={accountId} onChange={(v) => setAccountId(String(v))}>
+          {accounts.map((a) => (
+            <SelectItem key={a.id} id={a.id}>
+              {a.name}
+            </SelectItem>
+          ))}
+        </Select>
+        <Select label="What" value={type} onChange={(v) => setType(v as InvestmentTransactionType)}>
+          {INVESTMENT_TRANSACTION_TYPES.map((t) => (
+            <SelectItem key={t} id={t}>
+              {TYPE_LABELS[t]}
+            </SelectItem>
+          ))}
+        </Select>
+        <DatePicker label="Date" value={date} onChange={setDate} />
+        <TextField label="Ticker" value={ticker} onChange={setTicker} maxLength={20} />
+        <TextField
+          label="Name (optional with a ticker)"
+          value={name}
+          onChange={setName}
+          maxLength={200}
+        />
+        <TextField
+          label={type === 'split' ? 'Ratio' : 'Quantity'}
+          value={quantity}
+          onChange={setQuantity}
+          inputMode="decimal"
+        />
+        <TextField label="Price" value={price} onChange={setPrice} inputMode="decimal" />
+        <DialogActions>
+          <Button variant="secondary" onPress={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            isPending={add.isPending}
+            isDisabled={!date || !(ticker.trim() || name.trim())}
+          >
+            Add
+          </Button>
+        </DialogActions>
+      </Form>
+    </Dialog>
+  );
+}

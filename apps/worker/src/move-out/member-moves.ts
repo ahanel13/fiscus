@@ -734,6 +734,41 @@ export class MemberMoves {
             WHERE household_id = ${H} AND account_id = ANY (${A})`,
       );
     }
+    // Investments (#142): the securities what moves uses are copied, with new ids (both households
+    // keep theirs), and the holdings, trades and lots on the accounts move with them.
+    await exec(
+      tx,
+      sql`CREATE TEMP TABLE moved_securities (old uuid PRIMARY KEY, new uuid NOT NULL) ON COMMIT DROP`,
+    );
+    await exec(
+      tx,
+      sql`INSERT INTO moved_securities (old, new)
+          SELECT DISTINCT security_id, gen_random_uuid() FROM (
+            SELECT security_id FROM holdings WHERE household_id = ${H} AND account_id = ANY (${A})
+            UNION SELECT security_id FROM investment_transactions
+              WHERE household_id = ${H} AND account_id = ANY (${A}) AND security_id IS NOT NULL
+            UNION SELECT security_id FROM lots WHERE household_id = ${H} AND account_id = ANY (${A})
+          ) used`,
+    );
+    await exec(
+      tx,
+      sql`INSERT INTO securities (id, household_id, ticker, name, type, currency, provider_security_id)
+          SELECT m.new, ${N}, s.ticker, s.name, s.type, s.currency, s.provider_security_id
+          FROM securities s JOIN moved_securities m ON m.old = s.id`,
+    );
+    for (const table of ['holdings', 'investment_transactions', 'lots']) {
+      await exec(
+        tx,
+        sql`UPDATE ${sql.identifier(table)} t SET household_id = ${N},
+              security_id = coalesce((SELECT m.new FROM moved_securities m WHERE m.old = t.security_id), t.security_id)
+            WHERE t.household_id = ${H} AND t.account_id = ANY (${A})`,
+      );
+    }
+    await exec(
+      tx,
+      sql`UPDATE investment_transactions SET created_by_member_id = ${p.memberId}
+          WHERE household_id = ${N} AND account_id = ANY (${A}) AND created_by_member_id IS NOT NULL`,
+    );
     await exec(
       tx,
       sql`UPDATE recurring_series SET household_id = ${N}, created_by_member_id = ${p.memberId},

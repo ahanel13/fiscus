@@ -136,7 +136,7 @@ the activity history as yours.
 **Not carried over:** Monarch's credit score, Schedule C and business tools, saved filters,
 `SaveReport` and `ReportIssue` (Fiscus has none of those), and its `intent` argument, which records
 why data was read for Monarch's data providers. Fiscus has no such providers to answer to.
-Investments tools (`GetInvestments`, real estate) come with M6.
+`GetInvestments` is built with M6 step 1 (#142): holdings merged by security, as the Investments page shows them; real estate comes later in M6.
 
 **A5. Every tool works as you, and only as far as you can.** The token's member and household are
 the request's, so row-level security, account visibility and attribution (ADR 0006) apply exactly
