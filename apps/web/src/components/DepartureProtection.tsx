@@ -163,7 +163,6 @@ function StartProtection({
               }
             >
               {m.displayName}
-              {m.isYou ? ' (you)' : ''}
             </Checkbox>
           ))}
         </fieldset>
