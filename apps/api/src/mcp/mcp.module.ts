@@ -9,6 +9,7 @@ import { HouseholdsModule } from '../households/households.module.js';
 import { LedgerModule } from '../ledger/ledger.module.js';
 import { RecurringModule } from '../recurring/recurring.module.js';
 import { RulesModule } from '../rules/rules.module.js';
+import { SharedCostsModule } from '../shared-costs/shared-costs.module.js';
 import { AccessTokensController } from './access-tokens.controller.js';
 import { AccessTokensService } from './access-tokens.service.js';
 import { ChangeBatches } from './change-batches.js';
@@ -28,6 +29,7 @@ import { McpTools } from './tools.js';
     RecurringModule,
     RulesModule,
     ConnectionsModule,
+    SharedCostsModule,
   ],
   controllers: [AccessTokensController, McpController],
   providers: [AccessTokensService, ChangeBatches, McpTools],

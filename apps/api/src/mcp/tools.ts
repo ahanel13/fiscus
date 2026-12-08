@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { householdRanges } from '@fiscus/ledger';
 import {
+  accountTypeSchema,
+  accountVisibilitySchema,
+  attributionSchema,
   balancesQuerySchema,
   cashFlowQuerySchema,
+  createAccountSchema,
+  goalScopeSchema,
   lensSchema,
+  moveMoneySchema,
   netWorthQuerySchema,
   PRESETS,
   ruleActionsSchema,
@@ -25,8 +31,9 @@ import { CategoriesService } from '../ledger/categories.service.js';
 import { TransactionHistoryService } from '../ledger/history.service.js';
 import { TransactionsService } from '../ledger/transactions.service.js';
 import { RecurringService } from '../recurring/recurring.service.js';
-import { problems } from '../common/problem.js';
+import { Problem, problems } from '../common/problem.js';
 import { RulesService } from '../rules/rules.service.js';
+import { SharedCostsService } from '../shared-costs/shared-costs.service.js';
 import { ChangeBatches, type TransactionSnapshot } from './change-batches.js';
 import { inUnits, toMinor } from './units.js';
 
@@ -118,8 +125,9 @@ export class McpTools {
     private readonly rules: RulesService,
     private readonly connections: ConnectionsService,
     private readonly batches: ChangeBatches,
+    private readonly sharedCosts: SharedCostsService,
   ) {
-    this.tools = [...this.#read(), ...this.#write()];
+    this.tools = [...this.#read(), ...this.#write(), ...this.#plans()];
   }
 
   /** The tools a token with this scope may call. */
@@ -854,6 +862,515 @@ export class McpTools {
         scope: 'write',
         input: { changeBatchId: id },
         run: async (ctx, a) => this.batches.revert(ctx.household, a.changeBatchId as string),
+      },
+    ];
+  }
+
+  /** The budget the change is for: the one named, else the household's, else your own. */
+  async #budget(ctx: ToolContext, budgetId: string | undefined) {
+    const list = await this.budgets.list(ctx.household);
+    const b = budgetId
+      ? list.find((x) => x.id === budgetId)
+      : (list.find((x) => x.scope === 'household') ?? list[0]);
+    if (b) return b;
+    if (budgetId) throw problems.notFound();
+    throw new Problem(404, 'no_budget', 'There’s no budget yet', 'Start one in the app first.');
+  }
+
+  /** A goal you can see, put away or not, as GetGoals shows it. */
+  async #goal(ctx: ToolContext, goalId: string) {
+    const o = await this.goals.overview(ctx.household);
+    const goal = [...o.goals, ...o.archived].find((g) => g.id === goalId);
+    if (!goal) throw problems.notFound();
+    return goal;
+  }
+
+  /**
+   * Step 3 (#206): budget amounts, goals, accounts, shared costs and who a purchase is for. None of
+   * these change transactions' fields, so none is a change batch; each is in the activity history
+   * as yours, as the app's own changes are.
+   */
+  #plans(): Tool[] {
+    const units = (ctx: ToolContext, v: unknown) => inUnits(v, ctx.currency);
+    const positive = z.number().positive().describe('In currency units');
+    const budgetId = id
+      .optional()
+      .describe('A budget from GetBudget; default the household’s (else your own)');
+    /** A month as YYYY-MM, or any day in it (Monarch's form). */
+    const monthOrDay = z
+      .string()
+      .regex(/^\d{4}-\d{2}(-\d{2})?$/, 'A month, YYYY-MM (or a day in it, YYYY-MM-DD)')
+      .transform((m) => m.slice(0, 7));
+    const dryRun = z.boolean().optional().describe('Say what would change, and change nothing');
+    const thisMonth = async (ctx: ToolContext, m: unknown) =>
+      (m as string | undefined)?.slice(0, 7) ?? (await this.#thisMonth(ctx.household));
+
+    return [
+      {
+        name: 'GetSharedCosts',
+        title: 'Shared costs',
+        description:
+          'Who owes whom in the household for a month: shared spending, each person’s share by the ' +
+          'household’s split, settlements recorded, and the balances between you. Default this month.',
+        scope: 'read',
+        input: { month: monthOrDay.optional() },
+        run: async (ctx, a) =>
+          units(ctx, await this.sharedCosts.get(ctx.household, await thisMonth(ctx, a.month))),
+      },
+      {
+        name: 'SetBudgetAmount',
+        title: 'Set a budget amount',
+        description:
+          'Set what a category (or a goal’s line, or the flexible amount) gets in a month. Exactly one ' +
+          'of categoryId, goalId or flex. applyToFuture also sets later months, including ones that ' +
+          'had their own amount; without it, only this month changes. Recategorizing transactions ' +
+          'changes what was spent, not what was planned.',
+        scope: 'write',
+        input: {
+          month: monthOrDay,
+          amount: z.number().min(0).describe('In currency units'),
+          categoryId: id.optional(),
+          goalId: id.optional(),
+          flex: z.boolean().optional().describe('The flexible amount, in a flex budget'),
+          applyToFuture: z.boolean().optional(),
+          budgetId,
+        },
+        run: async (ctx, a) => {
+          const lines = [a.categoryId, a.goalId, a.flex ? true : undefined].filter(
+            (x) => x !== undefined,
+          );
+          if (lines.length !== 1) {
+            throw new Problem(422, 'one_line', 'Give exactly one of categoryId, goalId or flex');
+          }
+          const b = await this.#budget(ctx, a.budgetId as string | undefined);
+          const m = a.month as string;
+          const amountMinor = toMinor(a.amount as number, ctx.currency);
+          const applyTo = a.applyToFuture ? 'future' : 'month';
+          if (a.flex) {
+            await this.budgets.setFlexible(ctx.household, b.id, m, amountMinor);
+          } else if (a.goalId) {
+            await this.budgets.setGoalLine(
+              ctx.household,
+              b.id,
+              m,
+              a.goalId as string,
+              amountMinor,
+              applyTo,
+            );
+          } else {
+            await this.budgets.setAmount(
+              ctx.household,
+              b.id,
+              m,
+              a.categoryId as string,
+              amountMinor,
+              applyTo,
+            );
+          }
+          return units(ctx, await this.budgets.month(ctx.household, b.id, m));
+        },
+      },
+      {
+        name: 'MoveBudgetAmount',
+        title: 'Move budget money',
+        description:
+          'In a zero-based budget, move a planned amount between two lines in one month: a category or ' +
+          'a goal on each side (from and to). Later months don’t change, and no real money moves. ' +
+          'Other budgets change one line at a time, with SetBudgetAmount.',
+        scope: 'write',
+        input: {
+          month: monthOrDay,
+          amount: positive,
+          fromCategoryId: id.optional(),
+          fromGoalId: id.optional(),
+          toCategoryId: id.optional(),
+          toGoalId: id.optional(),
+          budgetId,
+        },
+        run: async (ctx, a) => {
+          const b = await this.#budget(ctx, a.budgetId as string | undefined);
+          const m = a.month as string;
+          await this.budgets.moveMoney(
+            ctx.household,
+            b.id,
+            m,
+            moveMoneySchema.parse({
+              fromCategoryId: a.fromCategoryId,
+              fromGoalId: a.fromGoalId,
+              toCategoryId: a.toCategoryId,
+              toGoalId: a.toGoalId,
+              amountMinor: toMinor(a.amount as number, ctx.currency),
+            }),
+          );
+          return units(ctx, await this.budgets.month(ctx.household, b.id, m));
+        },
+      },
+      {
+        name: 'CreateGoal',
+        title: 'Make a goal',
+        description:
+          'Make a savings goal with a target, or (with payDownAccountId) a goal to pay down a loan or ' +
+          'card, whose target defaults to what’s owed. A savings goal fills from accounts: link ' +
+          'accounts (all of each balance counts) here or with UpdateGoal, or put part of a balance ' +
+          'toward it with AllocateToGoal. monthlyAmount is its plan, and its budget line.',
+        scope: 'write',
+        input: {
+          name: z.string().min(1).max(80),
+          targetAmount: positive.optional().describe('Needed for saving up'),
+          targetDate: isoDate.nullable().optional(),
+          monthlyAmount: z.number().min(0).nullable().optional(),
+          scope: goalScopeSchema
+            .optional()
+            .describe('"household" (default with two or more of you) or "mine"'),
+          accountIdsToLink: z.array(id).max(20).optional(),
+          payDownAccountId: id.optional().describe('A loan or card to pay down'),
+        },
+        run: async (ctx, a) => {
+          const minor = (v: unknown) =>
+            v === undefined || v === null
+              ? (v as null | undefined)
+              : toMinor(v as number, ctx.currency);
+          const common = {
+            name: a.name as string,
+            ...(a.scope ? { scope: a.scope as 'household' | 'mine' } : {}),
+            ...(a.targetDate !== undefined ? { targetDate: a.targetDate as string | null } : {}),
+            ...(a.monthlyAmount !== undefined ? { planMinor: minor(a.monthlyAmount) } : {}),
+          };
+          if (a.payDownAccountId) {
+            if (a.accountIdsToLink) {
+              throw new Problem(
+                422,
+                'pay_down_no_claims',
+                'A pay-down goal is its debt, not claims',
+              );
+            }
+            return units(
+              ctx,
+              await this.goals.createPayDown(ctx.household, {
+                ...common,
+                accountId: a.payDownAccountId as string,
+                ...(a.targetAmount !== undefined ? { targetMinor: minor(a.targetAmount)! } : {}),
+              }),
+            );
+          }
+          if (a.targetAmount === undefined) {
+            throw new Problem(422, 'target_needed', 'A savings goal needs a targetAmount');
+          }
+          return units(
+            ctx,
+            await this.goals.create(ctx.household, {
+              ...common,
+              targetMinor: minor(a.targetAmount)!,
+              claims: ((a.accountIdsToLink as string[] | undefined) ?? []).map((accountId) => ({
+                accountId,
+                percentBps: 10_000,
+              })),
+            }),
+          );
+        },
+      },
+      {
+        name: 'UpdateGoal',
+        title: 'Change a goal',
+        description:
+          'Change a goal’s name, target, date or monthly amount, link or unlink accounts (a linked ' +
+          'account’s whole balance counts; only its owners link or unlink it), or put it away ' +
+          '(archived) and bring it back. Give only what changes.',
+        scope: 'write',
+        input: {
+          goalId: id,
+          name: z.string().min(1).max(80).optional(),
+          targetAmount: positive.optional(),
+          targetDate: isoDate.nullable().optional(),
+          monthlyAmount: z.number().min(0).nullable().optional(),
+          accountIdsToLink: z.array(id).max(20).optional(),
+          accountIdsToUnlink: z.array(id).max(20).optional(),
+          archived: z.boolean().optional(),
+        },
+        run: async (ctx, a) => {
+          const goalId = a.goalId as string;
+          const patch: Record<string, unknown> = {};
+          if (a.name !== undefined) patch.name = a.name;
+          if (a.targetAmount !== undefined)
+            patch.targetMinor = toMinor(a.targetAmount as number, ctx.currency);
+          if (a.targetDate !== undefined) patch.targetDate = a.targetDate;
+          if (a.monthlyAmount !== undefined)
+            patch.planMinor =
+              a.monthlyAmount === null ? null : toMinor(a.monthlyAmount as number, ctx.currency);
+          const link = (a.accountIdsToLink as string[] | undefined) ?? [];
+          const unlink = (a.accountIdsToUnlink as string[] | undefined) ?? [];
+          if (
+            Object.keys(patch).length === 0 &&
+            !link.length &&
+            !unlink.length &&
+            a.archived === undefined
+          ) {
+            throw new Problem(422, 'nothing_to_change', 'Nothing to change');
+          }
+          // Brought back first, so its claims can change; put away last, after them.
+          if (a.archived === false) await this.goals.archive(ctx.household, goalId, false);
+          if (Object.keys(patch).length > 0) {
+            const goal = await this.#goal(ctx, goalId);
+            await this.goals.update(ctx.household, goalId, patch as never, goal.version);
+          }
+          for (const accountId of link) {
+            await this.goals.claim(ctx.household, goalId, accountId, { percentBps: 10_000 });
+          }
+          for (const accountId of unlink) {
+            await this.goals.release(ctx.household, goalId, accountId);
+          }
+          if (a.archived === true) await this.goals.archive(ctx.household, goalId, true);
+          return units(ctx, await this.#goal(ctx, goalId));
+        },
+      },
+      {
+        name: 'DeleteGoal',
+        title: 'Delete a goal',
+        description:
+          'Delete a goal, its claims on accounts and its history. The money stays where it is. To keep ' +
+          'its history, put it away instead (UpdateGoal with archived).',
+        scope: 'write',
+        input: { goalId: id },
+        run: async (ctx, a) => {
+          await this.goals.remove(ctx.household, a.goalId as string);
+          return { deleted: a.goalId };
+        },
+      },
+      {
+        name: 'AllocateToGoal',
+        title: 'Put money toward a goal',
+        description:
+          'Put part of an account’s balance toward a savings goal: it adds to the goal’s fixed amount ' +
+          'from that account. Only the account’s owners can, and never beyond what isn’t already ' +
+          'toward other goals.',
+        scope: 'write',
+        input: { goalId: id, accountId: id, amount: positive },
+        run: async (ctx, a) => {
+          await this.goals.allocate(ctx.household, [
+            {
+              goalId: a.goalId as string,
+              accountId: a.accountId as string,
+              amountMinor: toMinor(a.amount as number, ctx.currency),
+            },
+          ]);
+          return units(ctx, await this.#goal(ctx, a.goalId as string));
+        },
+      },
+      {
+        name: 'ReduceGoalAllocation',
+        title: 'Take money back from a goal',
+        description:
+          'Take part of what an account puts toward a goal back; no more than it puts in. Taking all ' +
+          'of it ends the claim. The money stays in the account.',
+        scope: 'write',
+        input: { goalId: id, accountId: id, amount: positive },
+        run: async (ctx, a) =>
+          units(
+            ctx,
+            await this.goals.reduce(
+              ctx.household,
+              a.goalId as string,
+              a.accountId as string,
+              toMinor(a.amount as number, ctx.currency),
+            ),
+          ),
+      },
+      {
+        name: 'CreateManualAccount',
+        title: 'Add an account',
+        description:
+          'Add an account with no bank connection, yours alone unless the household is combined. ' +
+          'accountType is one of depository, credit, loan, investment, property, vehicle, crypto, ' +
+          'other; subtype is free text (checking, mortgage, …). For a card or loan, give what’s owed ' +
+          '(either sign). Bank-style accounts follow their transactions; the others are valued by hand.',
+        scope: 'write',
+        input: {
+          name: z.string().min(1).max(80),
+          accountType: accountTypeSchema,
+          subtype: z.string().min(1).max(60).optional(),
+          initialBalance: z
+            .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/)])
+            .optional()
+            .describe('In currency units; default 0'),
+          includeInNetWorth: z.boolean().optional(),
+          visibility: accountVisibilitySchema
+            .optional()
+            .describe('How others see it; default the household’s style'),
+        },
+        run: async (ctx, a) => {
+          const type = a.accountType as z.infer<typeof accountTypeSchema>;
+          let balance = Number(a.initialBalance ?? 0);
+          if (type === 'credit' || type === 'loan') balance = -Math.abs(balance);
+          const input = createAccountSchema.parse({
+            name: a.name,
+            type,
+            ...(a.subtype ? { subtype: a.subtype } : {}),
+            ...(a.visibility ? { visibility: a.visibility } : {}),
+            ...(a.includeInNetWorth !== undefined
+              ? { includeInNetWorth: a.includeInNetWorth }
+              : {}),
+            openingBalance: { amountMinor: toMinor(balance, ctx.currency) },
+          });
+          return units(ctx, await this.accounts.create(ctx.household, input));
+        },
+      },
+      {
+        name: 'UpdateAccount',
+        title: 'Change an account',
+        description:
+          'Change an account you own: its name, subtype, whether it counts in net worth, how others see ' +
+          'it, notes, or whether it’s a business account. Give only what changes. With dryRun, says ' +
+          'what would change.',
+        scope: 'write',
+        input: {
+          accountId: id,
+          name: z.string().min(1).max(80).optional(),
+          subtype: z.string().min(1).max(60).nullable().optional(),
+          includeInNetWorth: z.boolean().optional(),
+          visibility: accountVisibilitySchema.optional(),
+          notes: z.string().max(2000).nullable().optional(),
+          isBusiness: z.boolean().optional(),
+          dryRun,
+        },
+        run: async (ctx, a) => {
+          const { accountId, dryRun: dry, ...rest } = a;
+          const patch = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+          if (Object.keys(patch).length === 0) {
+            throw new Problem(422, 'nothing_to_change', 'Nothing to change');
+          }
+          const current = await this.accounts.get(ctx.household, accountId as string);
+          if (dry) {
+            const was = current as unknown as Record<string, unknown>;
+            return {
+              dryRun: true,
+              changes: Object.fromEntries(
+                Object.entries(patch)
+                  .filter(([k, v]) => (was[k] ?? null) !== v)
+                  .map(([k, v]) => [k, { from: was[k] ?? null, to: v }]),
+              ),
+            };
+          }
+          return units(
+            ctx,
+            await this.accounts.update(
+              ctx.household,
+              accountId as string,
+              current.version,
+              patch as never,
+            ),
+          );
+        },
+      },
+      {
+        name: 'CloseAccount',
+        title: 'Close an account',
+        description:
+          'Close an account you own, keeping its history; it can be reopened in the app. With dryRun, ' +
+          'says its balance, how net worth changes, and which goals draw on it, and closes nothing.',
+        scope: 'write',
+        input: { accountId: id, dryRun },
+        run: async (ctx, a) => {
+          const accountId = a.accountId as string;
+          const account = await this.accounts.get(ctx.household, accountId);
+          if (a.dryRun) {
+            const o = await this.goals.overview(ctx.household);
+            const balance = account.balance?.amountMinor ?? 0;
+            return units(ctx, {
+              dryRun: true,
+              account: { id: account.id, name: account.name, closed: account.closedAt !== null },
+              balance: account.balance,
+              netWorthChange: account.includeInNetWorth ? -balance : 0,
+              goals: o.goals
+                .filter(
+                  (g) =>
+                    g.claims.some((c) => c.accountId === accountId) ||
+                    g.debt?.accountId === accountId,
+                )
+                .map((g) => ({ id: g.id, name: g.name })),
+            });
+          }
+          await this.accounts.setClosed(ctx.household, accountId, true);
+          return units(ctx, await this.accounts.get(ctx.household, accountId));
+        },
+      },
+      {
+        name: 'UpdateAccountBalanceHistory',
+        title: 'Set an account’s balance history',
+        description:
+          'Write balances to an account with no bank connection. The entries replace the balances ' +
+          'entered between their first and last day; days between carry the one before forward. ' +
+          'Signed as GetAccounts shows them: owed is negative. With dryRun, says what it would write ' +
+          'and replace.',
+        scope: 'write',
+        input: {
+          accountId: id,
+          balances: z
+            .union([
+              z
+                .array(z.object({ date: isoDate, balance: z.number() }))
+                .min(1)
+                .max(5000),
+              z.string().max(400_000),
+            ])
+            .describe('[{ "date": "YYYY-MM-DD", "balance": number }], or that as a JSON string'),
+          dryRun,
+        },
+        run: async (ctx, a) => {
+          const entries = z
+            .array(z.object({ date: isoDate, balance: z.number() }))
+            .min(1)
+            .max(5000)
+            .parse(typeof a.balances === 'string' ? JSON.parse(a.balances) : a.balances);
+          return this.accounts.setBalances(
+            ctx.household,
+            a.accountId as string,
+            entries.map((e) => ({ asOf: e.date, amountMinor: toMinor(e.balance, ctx.currency) })),
+            a.dryRun === true,
+          );
+        },
+      },
+      {
+        name: 'SetTransactionAttribution',
+        title: 'Say who a purchase is for',
+        description:
+          'Say who a purchase is for (members by id from GetHouseholdMembers), which decides shared ' +
+          'costs: one member, several in equal shares, or each with a share in percent adding up to ' +
+          '100. An empty list puts it back to the paying account’s owners. Only the paying account’s ' +
+          'owners can. Not a change batch: call it again to change it back.',
+        scope: 'write',
+        input: {
+          transactionId: id,
+          attribution: z
+            .array(z.object({ memberId: id, share: z.number().positive().max(100).optional() }))
+            .max(20),
+        },
+        run: async (ctx, a) => {
+          const given = a.attribution as { memberId: string; share?: number }[];
+          const bps = given.map((g) =>
+            g.share === undefined ? undefined : Math.round(g.share * 100),
+          );
+          // 33.33 × 3 is 9 999: the last share takes up rounding, a basis point or two.
+          const total = bps.reduce<number>((s, b) => s + (b ?? 0), 0);
+          if (
+            bps.length &&
+            bps.every((b) => b !== undefined) &&
+            Math.abs(10_000 - total) <= bps.length
+          ) {
+            bps[bps.length - 1] = bps.at(-1)! + 10_000 - total;
+          }
+          const attribution = attributionSchema.parse(
+            given.map((g, i) => ({
+              memberId: g.memberId,
+              ...(bps[i] ? { shareBps: bps[i] } : {}),
+            })),
+          );
+          await this.transactions.setAttribution(
+            ctx.household,
+            a.transactionId as string,
+            attribution,
+          );
+          return units(ctx, await this.transactions.get(ctx.household, a.transactionId as string));
+        },
       },
     ];
   }

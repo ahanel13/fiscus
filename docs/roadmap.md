@@ -257,7 +257,7 @@ belongs to, or to the backlog.
 - [P0] Change-set engine: write tools produce previewable diffs, then apply atomically with one-click undo and an audit entry `via: assistant`
 - [P0] Write tools: recategorize, rename, tag, note, split, attribution, rules (with dry run), budget allocations, goals/bills, recurring confirm, receipt match
 - [P0] In-app assistant: chat panel in the web shell, server-side agent loop via `LlmProvider`, streaming, change-set review cards
-- [P0] MCP server (streamable HTTP and stdio) on the same registry, member-bound PAT with `read`/`write` scopes. Shaped like Monarch's (assistant walkthrough A1–A10): steps 1 and 2 built: the endpoint at `/api/v1/mcp`, the read tools, the stdio bridge (#208), and transaction, category, tag and rule changes, applied straight away, each call a revertible change batch (#205, #206); budget, goal and account changes are step 3
+- [P0] MCP server (streamable HTTP and stdio) on the same registry, member-bound PAT with `read`/`write` scopes. Shaped like Monarch's (assistant walkthrough A1–A10): steps 1 and 2 built: the endpoint at `/api/v1/mcp`, the read tools, the stdio bridge (#208), and transaction, category, tag and rule changes, applied straight away, each call a revertible change batch (#205, #206); step 3 built too: budget, goal and account changes, `GetSharedCosts` and `SetTransactionAttribution` (#206)
 - [P1] Conversation storage encrypted with the household key, retention setting (default 90 days), member can view/delete
 - [P1] Usage logging and per-household token budgets (soft/hard limits)
 - [P1] Prompt-injection test suite (adversarial merchant names, memos, receipts)

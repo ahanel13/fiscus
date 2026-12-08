@@ -121,6 +121,18 @@ this touch" that a change set would.
 | `CreateGoal`, `UpdateGoal`, `DeleteGoal`, `AllocateToGoal`, `ReduceGoalAllocation` | | Same |
 | `CreateManualAccount`, `UpdateAccount`, `CloseAccount`, `UpdateAccountBalanceHistory` | | Same |
 
+*As built (step 3):* arguments are camelCase, as the earlier steps' are, and amounts in currency
+units. `SetBudgetAmount` sets a category, a goal's line or the flexible amount (`flex`), this month
+only unless `applyToFuture`, as Monarch's; Fiscus has no category group amounts. `MoveBudgetAmount`
+works in a zero-based budget, as Move money does in the app. A goal "links" an account as a claim on
+all of its balance; `AllocateToGoal` adds to a fixed claim and `ReduceGoalAllocation` takes from one
+(all of it ends the claim). `CreateGoal` with `payDownAccountId` makes a pay-down goal, which Monarch's
+doesn't. `CloseAccount`, `UpdateAccount` and `UpdateAccountBalanceHistory` take `dryRun`;
+`UpdateAccountBalanceHistory` works on accounts with no bank connection, and its entries replace the
+balances entered between their first and last day. `SetTransactionAttribution` takes shares in
+percent. None of these is a change batch (they don't change a transaction's fields); each is in
+the activity history as yours.
+
 **Not carried over:** Monarch's credit score, Schedule C and business tools, saved filters,
 `SaveReport` and `ReportIssue` (Fiscus has none of those), and its `intent` argument, which records
 why data was read for Monarch's data providers. Fiscus has no such providers to answer to.
@@ -181,7 +193,7 @@ signed in with OAuth. Fiscus adds OAuth 2.1 (PKCE) for that once it runs at a pu
 |---|---|---|
 | 1 | Tokens (make, list, revoke; owners' view), `/api/v1/mcp`, the read tools, the stdio bridge (built) | #26, #202, #204, #208 |
 | 2 | Transaction, category, tag and rule changes; change batches and their revert (built) | #205, #206 |
-| 3 | Budget, goal and account changes; `GetSharedCosts`, attribution | #206 |
+| 3 | Budget, goal and account changes; `GetSharedCosts`, attribution (built) | #206 |
 | 4 | OAuth for a claude.ai connector, at a public address | (new) |
 | 5 | The in-app assistant, designed in this walkthrough when it starts | #203, #207, #209 |
 

@@ -438,6 +438,288 @@ describe('MCP', () => {
     });
   });
 
+  describe('budget, goal and account changes (step 3, #206)', () => {
+    /** The first object anywhere in `v` about this category. */
+    const rowFor = (v: unknown, categoryId: string): Record<string, unknown> | undefined => {
+      if (Array.isArray(v)) {
+        for (const x of v) {
+          const r = rowFor(x, categoryId);
+          if (r) return r;
+        }
+      } else if (v && typeof v === 'object') {
+        const o = v as Record<string, unknown>;
+        if (o.categoryId === categoryId) return o;
+        for (const x of Object.values(o)) {
+          const r = rowFor(x, categoryId);
+          if (r) return r;
+        }
+      }
+      return undefined;
+    };
+    let savings: string;
+
+    it('lists the step 3 tools to a change token, and only GetSharedCosts to a read one', async () => {
+      const names = async (token: string) =>
+        ((await mcp(token, 'tools/list')).body.result.tools as { name: string }[]).map(
+          (t) => t.name,
+        );
+      const read = await names(ids.vicToken!);
+      expect(read).toContain('GetSharedCosts');
+      expect(read).not.toContain('SetBudgetAmount');
+      expect(await names(ids.benToken!)).toEqual(
+        expect.arrayContaining([
+          'SetBudgetAmount',
+          'MoveBudgetAmount',
+          'CreateGoal',
+          'UpdateGoal',
+          'DeleteGoal',
+          'AllocateToGoal',
+          'ReduceGoalAllocation',
+          'CreateManualAccount',
+          'UpdateAccount',
+          'CloseAccount',
+          'UpdateAccountBalanceHistory',
+          'SetTransactionAttribution',
+        ]),
+      );
+    });
+
+    it('adds an account with no bank, writes its balance history, and changes it', async () => {
+      const made = await call(ids.benToken!, 'CreateManualAccount', {
+        name: 'Ben’s savings',
+        accountType: 'depository',
+        subtype: 'savings',
+        initialBalance: '1200.50',
+      });
+      expect(made.isError, String(made.data)).toBe(false);
+      savings = (made.data as { id: string }).id;
+
+      const balances = [
+        { date: '2026-10-01', balance: 1000 },
+        { date: '2026-11-01', balance: 1500.25 },
+      ];
+      const preview = await call(ids.benToken!, 'UpdateAccountBalanceHistory', {
+        accountId: savings,
+        balances: JSON.stringify(balances),
+        dryRun: true,
+      });
+      expect(preview.data).toMatchObject({ dryRun: true, from: '2026-10-01', written: 2 });
+      const written = await call(ids.benToken!, 'UpdateAccountBalanceHistory', {
+        accountId: savings,
+        balances,
+      });
+      expect(written.data).toMatchObject({ dryRun: false, to: '2026-11-01', written: 2 });
+      const details = (
+        await call(ids.benToken!, 'GetAccountDetails', {
+          accountId: savings,
+          startDate: '2026-09-01',
+          endDate: '2026-11-30',
+        })
+      ).data as { balances: { asOf: string; amount: number }[] };
+      expect(details.balances).toEqual(
+        expect.arrayContaining([expect.objectContaining({ asOf: '2026-11-01', amount: 1500.25 })]),
+      );
+
+      const dry = await call(ids.benToken!, 'UpdateAccount', {
+        accountId: savings,
+        name: 'Rainy day',
+        dryRun: true,
+      });
+      expect(dry.data).toEqual({
+        dryRun: true,
+        changes: { name: { from: 'Ben’s savings', to: 'Rainy day' } },
+      });
+      const renamed = await call(ids.benToken!, 'UpdateAccount', {
+        accountId: savings,
+        name: 'Rainy day',
+      });
+      expect(renamed.data).toMatchObject({ name: 'Rainy day' });
+    });
+
+    it('can’t touch an account its member doesn’t own', async () => {
+      for (const [tool, args] of [
+        ['CloseAccount', { accountId: ids.annPrivate }],
+        ['UpdateAccount', { accountId: ids.annPrivate, name: 'Mine now' }],
+        [
+          'UpdateAccountBalanceHistory',
+          { accountId: ids.annPrivate, balances: [{ date: '2026-11-01', balance: 1 }] },
+        ],
+      ] as const) {
+        expect((await call(ids.benToken!, tool, args)).isError, tool).toBe(true);
+      }
+    });
+
+    it('makes a goal, puts money toward it, takes some back, changes it and deletes it', async () => {
+      const made = await call(ids.benToken!, 'CreateGoal', {
+        name: 'Bike',
+        targetAmount: 800,
+        scope: 'mine',
+      });
+      expect(made.isError, String(made.data)).toBe(false);
+      const goalId = (made.data as { id: string }).id;
+      const claimOf = (g: unknown) =>
+        (g as { claims: { accountId: string; amount: number | null }[] }).claims.find(
+          (c) => c.accountId === savings,
+        );
+
+      const put = await call(ids.benToken!, 'AllocateToGoal', {
+        goalId,
+        accountId: savings,
+        amount: 300,
+      });
+      expect(claimOf(put.data)?.amount).toBe(300);
+      const back = await call(ids.benToken!, 'ReduceGoalAllocation', {
+        goalId,
+        accountId: savings,
+        amount: 100,
+      });
+      expect(claimOf(back.data)?.amount).toBe(200);
+      const tooMuch = await call(ids.benToken!, 'ReduceGoalAllocation', {
+        goalId,
+        accountId: savings,
+        amount: 500,
+      });
+      expect(tooMuch.isError).toBe(true);
+      // Nobody else's account: Ann's private one isn't Ben's to claim.
+      expect(
+        (
+          await call(ids.benToken!, 'AllocateToGoal', {
+            goalId,
+            accountId: ids.annPrivate,
+            amount: 1,
+          })
+        ).isError,
+      ).toBe(true);
+
+      const changed = await call(ids.benToken!, 'UpdateGoal', {
+        goalId,
+        name: 'Better bike',
+        targetAmount: 1000,
+      });
+      expect(changed.data).toMatchObject({ name: 'Better bike', target: 1000 });
+
+      const closing = await call(ids.benToken!, 'CloseAccount', {
+        accountId: savings,
+        dryRun: true,
+      });
+      expect(closing.data).toMatchObject({
+        dryRun: true,
+        goals: [{ id: goalId, name: 'Better bike' }],
+      });
+
+      const all = await call(ids.benToken!, 'ReduceGoalAllocation', {
+        goalId,
+        accountId: savings,
+        amount: 200,
+      });
+      expect(claimOf(all.data)).toBeUndefined();
+      expect((await call(ids.benToken!, 'DeleteGoal', { goalId })).data).toEqual({
+        deleted: goalId,
+      });
+      const left = (await call(ids.benToken!, 'GetGoals')).data as { goals: { id: string }[] };
+      expect(left.goals.map((g) => g.id)).not.toContain(goalId);
+    });
+
+    it('closes an account', async () => {
+      await call(ids.benToken!, 'CloseAccount', { accountId: savings });
+      const open = (await call(ids.benToken!, 'GetAccounts')).data as { id: string }[];
+      expect(open.map((a) => a.id)).not.toContain(savings);
+    });
+
+    it('sets and moves budget amounts; a viewer’s read token can’t', async () => {
+      const budget = await ann.post(`/api/v1/households/${hid}/budgets`, { amounts: [] });
+      expect(budget.status).toBe(201);
+      const groups = (await call(ids.benToken!, 'GetCategories')).data as {
+        categories: { id: string; name: string }[];
+      }[];
+      const restaurants = groups
+        .flatMap((g) => g.categories)
+        .find((c) => c.name === 'Restaurants')!.id;
+      const month = ((await call(ids.benToken!, 'GetBudget')).data as { month: string }).month;
+
+      const set = await call(ids.benToken!, 'SetBudgetAmount', {
+        month: `${month}-01`,
+        categoryId: ids.groceries,
+        amount: 500,
+      });
+      expect(set.isError, String(set.data)).toBe(false);
+      expect(Object.values(rowFor(set.data, ids.groceries!)!)).toContain(500);
+
+      // Money moves between lines in a zero-based budget, as in the app.
+      expect(
+        (
+          await ann.request(
+            'PUT',
+            `/api/v1/households/${hid}/budgets/${budget.body.data.id}/strategy`,
+            {
+              strategy: 'zero_based',
+              fromMonth: month,
+            },
+          )
+        ).status,
+      ).toBe(200);
+
+      const moved = await call(ids.benToken!, 'MoveBudgetAmount', {
+        month,
+        fromCategoryId: ids.groceries,
+        toCategoryId: restaurants,
+        amount: 125,
+      });
+      expect(moved.isError, String(moved.data)).toBe(false);
+      expect(Object.values(rowFor(moved.data, ids.groceries!)!)).toContain(375);
+      expect(Object.values(rowFor(moved.data, restaurants)!)).toContain(125);
+
+      expect((await call(ids.benToken!, 'SetBudgetAmount', { month, amount: 1 })).isError).toBe(
+        true,
+      );
+      expect(
+        (
+          await call(ids.vicToken!, 'SetBudgetAmount', {
+            month,
+            categoryId: ids.groceries,
+            amount: 1,
+          })
+        ).isError,
+      ).toBe(true);
+    });
+
+    it('says who a joint purchase is for, and the shared costs follow', async () => {
+      const [txn] = (
+        (
+          await call(ids.benToken!, 'GetTransactions', {
+            startDate: '2026-11-01',
+            endDate: '2026-11-30',
+            accountIds: [ids.joint],
+          })
+        ).data as { transactions: { id: string }[] }
+      ).transactions;
+      const set = await call(ids.benToken!, 'SetTransactionAttribution', {
+        transactionId: txn!.id,
+        attribution: [
+          { memberId: ids.ann, share: 66.67 },
+          { memberId: ids.ben, share: 33.33 },
+        ],
+      });
+      expect(set.isError, String(set.data)).toBe(false);
+      const costs = await call(ids.benToken!, 'GetSharedCosts', { month: '2026-11' });
+      expect(costs.isError, String(costs.data)).toBe(false);
+      expect(costs.data).toHaveProperty('balances');
+      // Ann's private purchase isn't Ben's to say anything about.
+      const secret = await owner.query(
+        `SELECT id FROM transactions WHERE household_id = $1 AND display_name = 'Secret shop'`,
+        [hid],
+      );
+      expect(
+        (
+          await call(ids.benToken!, 'SetTransactionAttribution', {
+            transactionId: secret.rows[0].id,
+            attribution: [{ memberId: ids.ben }],
+          })
+        ).isError,
+      ).toBe(true);
+    });
+  });
+
   it('[TOK-01/MEM] notes when a token was used, and stops it the moment it’s revoked', async () => {
     const used = (await ben.get(tokens())).body.data[0];
     expect(used.lastUsedAt).not.toBeNull();
