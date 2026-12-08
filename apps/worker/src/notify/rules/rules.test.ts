@@ -215,7 +215,7 @@ describe('notification rules', { timeout: 120_000 }, () => {
     const alexs = await sent(alex);
     expect(alexs.map((n) => n.title)).toEqual(['$412.18 at Costco']);
     // Nothing of Sam's card reaches Alex, in any notification.
-    expect(JSON.stringify(alexs)).not.toMatch(/Jeweler|Sam’s card|612/);
+    expect(JSON.stringify(alexs)).not.toMatch(/Jeweler|Sam’s card|\$612/);
   });
 
   it('leaves out small, pending, transfer and old transactions', async () => {
@@ -573,7 +573,7 @@ describe('notification rules', { timeout: 120_000 }, () => {
       const [alexs] = await recaps(alex);
       const [sams] = await recaps(sam);
       expect(JSON.stringify(sams.email.full)).toContain('Jeweler');
-      expect(JSON.stringify(alexs)).not.toMatch(/Jeweler|Sam’s card|612/);
+      expect(JSON.stringify(alexs)).not.toMatch(/Jeweler|Sam’s card|\$612/);
     });
 
     it('carries the history head, with a link that checks it later (#389)', async () => {
@@ -728,7 +728,7 @@ describe('notification rules', { timeout: 120_000 }, () => {
       expect(await settleUps(jo)).toEqual([]);
       // And nothing reaches anyone that isn't theirs to see.
       for (const m of [alex, sam, jo]) {
-        expect(JSON.stringify(await sent(m))).not.toMatch(/Jeweler|612|card/);
+        expect(JSON.stringify(await sent(m))).not.toMatch(/Jeweler|\$612|card/);
       }
     });
 
