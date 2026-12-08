@@ -1,0 +1,97 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { InvestmentsOverview } from '@fiscus/shared';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import type { ComponentType } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InvestmentsPage } from './investments.js';
+
+// Investments, step 1 (#142): holdings merged by security, cost basis or "—", and accounts shared
+// as a balance only. What each member sees is tested in the api.
+
+vi.mock(import('@tanstack/react-router'), async (original) => ({
+  ...(await original()),
+  useParams: (() => ({ householdId: 'hh' })) as never,
+  createLink: ((Link: ComponentType<Record<string, unknown>>) =>
+    ({ to, params: _p, search: _s, ...rest }: Record<string, unknown>) => (
+      <Link {...rest} href={to} />
+    )) as never,
+  useNavigate: (() => vi.fn()) as never,
+  useSearch: (() => ({})) as never,
+}));
+
+const overview: InvestmentsOverview = {
+  currency: 'USD',
+  totalMinor: 1_234_500,
+  accounts: [
+    {
+      id: 'a',
+      name: 'Brokerage',
+      balanceMinor: 1_000_000,
+      detail: true,
+      manual: true,
+      yours: true,
+    },
+    {
+      id: 'b',
+      name: 'Sam’s crypto',
+      balanceMinor: 234_500,
+      detail: false,
+      manual: true,
+      yours: false,
+    },
+  ],
+  holdings: [
+    {
+      security: { id: 's', ticker: 'VTI', name: 'Vanguard Total', type: 'etf', currency: 'USD' },
+      quantity: '7',
+      price: '250',
+      priceAsOf: '2026-03-02',
+      valueMinor: 175_000,
+      costBasisMinor: null,
+      gainMinor: null,
+      positions: [
+        {
+          accountId: 'a',
+          accountName: 'Brokerage',
+          quantity: '5',
+          costBasisMinor: 110_000,
+          valueMinor: 125_000,
+          source: 'manual',
+        },
+        {
+          accountId: 'c',
+          accountName: 'IRA',
+          quantity: '2',
+          costBasisMinor: null,
+          valueMinor: 50_000,
+          source: 'manual',
+        },
+      ],
+    },
+  ],
+};
+
+beforeEach(() => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const path = new URL(url, 'http://x').pathname;
+    if (path.endsWith('/investments')) return new Response(JSON.stringify({ data: overview }));
+    return new Response(JSON.stringify({ data: [] }));
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('InvestmentsPage', () => {
+  it('shows holdings merged across accounts, and an unknown basis as “—”', async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <InvestmentsPage />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('VTI')).toBeInTheDocument();
+    expect(screen.getByText('Brokerage: 5 · IRA: 2')).toBeInTheDocument();
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Balance only')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add a trade' })).toBeInTheDocument();
+  });
+});

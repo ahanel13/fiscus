@@ -172,3 +172,10 @@ export {
   type MoveOutTag,
   type RuleIdMaps,
 } from './move-out.js';
+export {
+  type Lot,
+  type LotResult,
+  type LotTransaction,
+  type LotTransactionType,
+  replayLots,
+} from './lots.js';

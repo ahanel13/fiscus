@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import {
+  type CreateInvestmentTransaction,
+  createInvestmentTransactionSchema,
+  type InvestmentsOverview,
+  type InvestmentTransaction,
+  lensSchema,
+} from '@fiscus/shared';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { UuidPipe } from '../common/uuid-pipe.js';
+import { ZodPipe } from '../common/zod-pipe.js';
+import {
+  Household,
+  type HouseholdContext,
+  HouseholdGuard,
+} from '../households/household-context.js';
+import { InvestmentsService } from './investments.service.js';
+
+/** Investments, step 1 (#87, #142): what you can see, and trades entered by hand. */
+@Controller('api/v1/households/:householdId')
+@UseGuards(HouseholdGuard)
+export class InvestmentsController {
+  constructor(private readonly investments: InvestmentsService) {}
+
+  @Get('investments')
+  async overview(
+    @Household() ctx: HouseholdContext,
+    @Query(new ZodPipe(z.object({ lens: lensSchema.default('all') })))
+    q: { lens: z.infer<typeof lensSchema> },
+  ): Promise<{ data: InvestmentsOverview }> {
+    return { data: await this.investments.overview(ctx, q.lens) };
+  }
+
+  @Get('accounts/:accountId/investment-transactions')
+  async list(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+  ): Promise<{ data: InvestmentTransaction[] }> {
+    return { data: await this.investments.transactions(ctx, accountId) };
+  }
+
+  @Post('accounts/:accountId/investment-transactions')
+  async add(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+    @Body(new ZodPipe(createInvestmentTransactionSchema)) body: CreateInvestmentTransaction,
+  ): Promise<{ data: InvestmentTransaction }> {
+    return { data: await this.investments.add(ctx, accountId, body) };
+  }
+
+  @Delete('accounts/:accountId/investment-transactions/:id')
+  @HttpCode(204)
+  async remove(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+    @Param('id', UuidPipe) id: string,
+  ): Promise<void> {
+    await this.investments.remove(ctx, accountId, id);
+  }
+}

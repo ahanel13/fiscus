@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { z } from 'zod';
+import { isoDateSchema } from './accounts.js';
+
+// Investments, step 1 (#87, #142, investments walkthrough §1): securities, holdings merged by
+// security across the accounts you can see (I1), cost basis from the bank or from lots, never
+// guessed (I4), and investment transactions entered by hand on accounts with no bank connection.
+// Quantities and prices are decimal strings, as numeric(28,10) keeps them.
+
+export const SECURITY_TYPES = [
+  'stock',
+  'etf',
+  'mutual_fund',
+  'bond',
+  'cash',
+  'crypto',
+  'option',
+  'other',
+] as const;
+export const securityTypeSchema = z.enum(SECURITY_TYPES);
+export type SecurityType = z.infer<typeof securityTypeSchema>;
+
+export const INVESTMENT_TRANSACTION_TYPES = [
+  'buy',
+  'sell',
+  'dividend',
+  'interest',
+  'split',
+  'fee',
+  'transfer_in',
+  'transfer_out',
+  'cash',
+  'other',
+] as const;
+export const investmentTransactionTypeSchema = z.enum(INVESTMENT_TRANSACTION_TYPES);
+export type InvestmentTransactionType = z.infer<typeof investmentTransactionTypeSchema>;
+
+export interface Security {
+  id: string;
+  ticker: string | null;
+  name: string;
+  type: SecurityType;
+  currency: string;
+}
+
+/** One account's part of a holding (I1: where it's held). */
+export interface HoldingPosition {
+  accountId: string;
+  accountName: string;
+  quantity: string;
+  costBasisMinor: number | null;
+  valueMinor: number | null;
+  source: 'provider' | 'manual';
+}
+
+/** A security across the accounts in view (I1). */
+export interface Holding {
+  security: Security;
+  quantity: string;
+  /** The price it's valued at, and that price's day. */
+  price: string | null;
+  priceAsOf: string | null;
+  valueMinor: number | null;
+  /** Null when any position's basis isn't known (I4): gain is then unknown too. */
+  costBasisMinor: number | null;
+  gainMinor: number | null;
+  positions: HoldingPosition[];
+}
+
+/** GET …/investments: what you can see of every investment account (I9). */
+export interface InvestmentsOverview {
+  currency: string;
+  /** The accounts' balances added up, as net worth counts them. */
+  totalMinor: number;
+  accounts: {
+    id: string;
+    name: string;
+    balanceMinor: number | null;
+    /** You see what's in it; false for one shared with you as a balance only. */
+    detail: boolean;
+    /** No bank connection: its trades are entered by hand. */
+    manual: boolean;
+    yours: boolean;
+  }[];
+  holdings: Holding[];
+}
+
+const decimal = z
+  .union([z.number(), z.string().regex(/^-?\d+(\.\d+)?$/)])
+  .transform((v) => Number(v))
+  .refine((n) => Number.isFinite(n) && Math.abs(n) < 1e17, 'A number');
+
+/** POST …/accounts/:id/investment-transactions: a trade entered by hand. */
+export const createInvestmentTransactionSchema = z
+  .strictObject({
+    date: isoDateSchema,
+    type: investmentTransactionTypeSchema,
+    /** A security already in the household, or a new one by ticker and name. */
+    securityId: z.uuid().optional(),
+    security: z
+      .strictObject({
+        ticker: z.string().trim().min(1).max(20).optional(),
+        name: z.string().trim().min(1).max(200),
+        type: securityTypeSchema.default('stock'),
+      })
+      .optional(),
+    /** Shares, positive; a sell or transfer out takes them away. For a split, its ratio. */
+    quantity: decimal.optional(),
+    price: decimal.optional(),
+    /** Cash effect in minor units, signed; worked out for a buy or sell when not given. */
+    amountMinor: z.number().int().optional(),
+    feesMinor: z.number().int().min(0).default(0),
+    description: z.string().trim().max(200).optional(),
+  })
+  .refine((t) => !(t.securityId && t.security), 'Name a security, or a new one, not both')
+  .refine(
+    (t) => ['interest', 'fee', 'cash', 'other'].includes(t.type) || t.securityId || t.security,
+    { message: 'This needs a security', path: ['securityId'] },
+  )
+  .refine(
+    (t) =>
+      !['buy', 'sell', 'split', 'transfer_in', 'transfer_out'].includes(t.type) ||
+      (t.quantity !== undefined && t.quantity > 0),
+    { message: 'This needs a quantity above zero', path: ['quantity'] },
+  );
+export type CreateInvestmentTransaction = z.infer<typeof createInvestmentTransactionSchema>;
+
+export interface InvestmentTransaction {
+  id: string;
+  accountId: string;
+  security: Security | null;
+  date: string;
+  type: InvestmentTransactionType;
+  quantity: string | null;
+  price: string | null;
+  amountMinor: number;
+  feesMinor: number;
+  description: string | null;
+  source: 'provider' | 'manual';
+}

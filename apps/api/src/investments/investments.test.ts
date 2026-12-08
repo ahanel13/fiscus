@@ -1,0 +1,228 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { randomUUID } from 'node:crypto';
+import { startTestDatabase, type TestDatabase } from '@fiscus/db/testing';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import pg from 'pg';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestApp, TestClient } from '../testing/test-app.js';
+
+/**
+ * Investments, step 1 (#87, #142, investments walkthrough I1, I4, I5, I9): trades entered by hand
+ * make a manual account's holdings and lots, first in, first out; holdings merge by security
+ * across the accounts you can see; an account shared as a balance only shows its balance.
+ */
+describe('investments', () => {
+  let tdb: TestDatabase;
+  let app: NestFastifyApplication;
+  let owner: pg.Client;
+  let ann: TestClient;
+  let ben: TestClient;
+  let hid = '';
+  const ids: Record<string, string> = {};
+  const base = () => `/api/v1/households/${hid}`;
+  const trade = (c: TestClient, accountId: string, body: Record<string, unknown>) =>
+    c.post(`${base()}/accounts/${accountId}/investment-transactions`, body);
+
+  async function account(name: string, owners: string[], visibility: string, connected = false) {
+    const id = randomUUID();
+    await owner.query('BEGIN');
+    let connectionId: string | null = null;
+    if (connected) {
+      connectionId = randomUUID();
+      await owner.query(
+        `INSERT INTO connections (id, household_id, provider, owner_member_id, provider_item_id, status)
+         VALUES ($1, $2, 'plaid', $3, $4, 'ok')`,
+        [connectionId, hid, owners[0], `item-${connectionId}`],
+      );
+    }
+    await owner.query(
+      `INSERT INTO accounts (id, household_id, name, type, currency, visibility, balance_mode,
+         connection_id)
+       VALUES ($1, $2, $3, 'investment', 'USD', $4, 'value', $5)`,
+      [id, hid, name, visibility, connectionId],
+    );
+    for (const m of owners) {
+      await owner.query(
+        `INSERT INTO account_owners (account_id, member_id, household_id, share_bps)
+         VALUES ($1, $2, $3, $4)`,
+        [id, m, hid, 10000 / owners.length],
+      );
+    }
+    await owner.query('COMMIT');
+    return id;
+  }
+
+  beforeAll(async () => {
+    tdb = await startTestDatabase();
+    owner = new pg.Client({ connectionString: tdb.ownerUrl });
+    await owner.connect();
+    app = await createTestApp(tdb.appUrl, { signupMode: 'open' });
+    const signup = async (name: string) => {
+      const c = new TestClient(app);
+      await c.post('/api/v1/auth/signup', {
+        email: `${name}@invest.test`,
+        password: 'invest test Password1!',
+        displayName: name,
+      });
+      return c;
+    };
+    ann = await signup('ann');
+    ben = await signup('ben');
+    const created = await ann.post('/api/v1/households', {
+      name: 'Home',
+      baseCurrency: 'USD',
+      timezone: 'UTC',
+    });
+    hid = created.body.data.id;
+    ids.ann = created.body.data.you.memberId;
+    const invite = await ann.post(`${base()}/invites`, {
+      email: 'ben@invest.test',
+      role: 'member',
+    });
+    const res = await ben.post('/api/v1/invites/accept', {
+      token: new URLSearchParams(new URL(invite.body.data.url).hash.slice(1)).get('token'),
+    });
+    ids.ben = res.body.data.memberId;
+    ids.annBrokerage = await account('Ann’s brokerage', [ids.ann!], 'full');
+    ids.annIra = await account('Ann’s IRA', [ids.ann!], 'full');
+    ids.annSecret = await account('Ann’s private crypto', [ids.ann!], 'balance_only');
+    ids.synced = await account('Ann’s 401(k)', [ids.ann!], 'full', true);
+  }, 180_000);
+
+  afterAll(async () => {
+    await Promise.all([app?.close(), owner?.end()]);
+    await tdb?.stop();
+  });
+
+  it('works out holdings and lots from trades, first in, first out', async () => {
+    for (const body of [
+      {
+        date: '2026-01-02',
+        type: 'buy',
+        security: { ticker: 'vti', name: 'Vanguard Total' },
+        quantity: 10,
+        price: 200,
+      },
+      {
+        date: '2026-02-02',
+        type: 'buy',
+        security: { ticker: 'VTI', name: 'Vanguard Total' },
+        quantity: 10,
+        price: 220,
+      },
+      {
+        date: '2026-03-02',
+        type: 'sell',
+        security: { ticker: 'VTI', name: 'Vanguard Total' },
+        quantity: 15,
+        price: 250,
+      },
+    ]) {
+      const res = await trade(ann, ids.annBrokerage!, body);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    }
+    const listed = await ann.get(`${base()}/accounts/${ids.annBrokerage}/investment-transactions`);
+    expect(
+      listed.body.data.map((t: { type: string; amountMinor: number }) => [t.type, t.amountMinor]),
+    ).toEqual([
+      ['sell', 375_000],
+      ['buy', -220_000],
+      ['buy', -200_000],
+    ]);
+    const o = (await ann.get(`${base()}/investments`)).body.data;
+    const vti = o.holdings.find(
+      (h: { security: { ticker: string } }) => h.security.ticker === 'VTI',
+    );
+    // Five left, of the second lot: $1,100 of basis, valued at the last trade's $250.
+    expect(vti).toMatchObject({
+      quantity: '5',
+      costBasisMinor: 110_000,
+      valueMinor: 125_000,
+      gainMinor: 15_000,
+      price: '250',
+    });
+  });
+
+  it('merges a security across accounts, and says where it’s held (I1)', async () => {
+    await trade(ann, ids.annIra!, {
+      date: '2026-04-01',
+      type: 'transfer_in',
+      security: { ticker: 'VTI', name: 'Vanguard Total' },
+      quantity: 2,
+    });
+    const o = (await ann.get(`${base()}/investments`)).body.data;
+    const vti = o.holdings.find(
+      (h: { security: { ticker: string } }) => h.security.ticker === 'VTI',
+    );
+    expect(vti.quantity).toBe('7');
+    expect(vti.positions.map((p: { accountName: string }) => p.accountName).sort()).toEqual([
+      'Ann’s IRA',
+      'Ann’s brokerage',
+    ]);
+    // The IRA's shares came in with no price: the basis isn't known, so neither is the gain (I4).
+    expect(vti).toMatchObject({ costBasisMinor: null, gainMinor: null });
+  });
+
+  it('shows a balance-only account’s balance, never what’s in it (I9)', async () => {
+    await trade(ann, ids.annSecret!, {
+      date: '2026-04-01',
+      type: 'buy',
+      security: { ticker: 'BTC', name: 'Bitcoin', type: 'crypto' },
+      quantity: 1,
+      price: 50_000,
+    });
+    const o = (await ben.get(`${base()}/investments`)).body.data;
+    expect(o.accounts.find((a: { id: string }) => a.id === ids.annSecret)).toMatchObject({
+      detail: false,
+    });
+    expect(
+      o.holdings.map((h: { security: { ticker: string } }) => h.security.ticker),
+    ).not.toContain('BTC');
+    expect(
+      (await ben.get(`${base()}/accounts/${ids.annSecret}/investment-transactions`)).status,
+    ).toBe(404);
+  });
+
+  it('lets only owners enter trades, and only on an account with no bank connection', async () => {
+    const body = {
+      date: '2026-05-01',
+      type: 'buy',
+      security: { ticker: 'VTI', name: 'V' },
+      quantity: 1,
+      price: 1,
+    };
+    expect((await trade(ben, ids.annBrokerage!, body)).status).toBe(403);
+    const synced = await trade(ann, ids.synced!, body);
+    expect(synced.status).toBe(409);
+    expect(synced.body.code).toBe('synced_account');
+    expect(
+      (await trade(ann, ids.annBrokerage!, { date: '2026-05-01', type: 'buy', quantity: 1 }))
+        .status,
+    ).toBe(422);
+  });
+
+  it('deleting a trade works the holding out again', async () => {
+    const t = await trade(ann, ids.annBrokerage!, {
+      date: '2026-06-01',
+      type: 'buy',
+      security: { ticker: 'VTI', name: 'V' },
+      quantity: 5,
+      price: 260,
+    });
+    const before = (await ann.get(`${base()}/investments`)).body.data.holdings.find(
+      (h: { security: { ticker: string } }) => h.security.ticker === 'VTI',
+    );
+    expect(before.quantity).toBe('12');
+    expect(
+      (
+        await ann.delete(
+          `${base()}/accounts/${ids.annBrokerage}/investment-transactions/${t.body.data.id}`,
+        )
+      ).status,
+    ).toBe(204);
+    const after = (await ann.get(`${base()}/investments`)).body.data.holdings.find(
+      (h: { security: { ticker: string } }) => h.security.ticker === 'VTI',
+    );
+    expect(after.quantity).toBe('7');
+  });
+});

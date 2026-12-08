@@ -233,7 +233,7 @@ until replaced. Synced accounts' prices come with their holdings and are used wh
 
 | Step | What | Issues |
 |---|---|---|
-| 1 | Securities, holdings, lots and investment transactions, from Plaid and by hand | #87, #142 |
+| 1 | Securities, holdings, lots and investment transactions, from Plaid and by hand (by hand built; Plaid next) | #87, #142 |
 | 2 | Daily prices and the price provider | #143 |
 | 3 | Performance: value split, TWR and money-weighted, gains | #144 |
 | 4 | Allocation, overrides, diversification insights | #145, #148 |

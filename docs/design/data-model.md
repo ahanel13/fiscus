@@ -617,7 +617,13 @@ search, if wanted, decrypts within an already-filtered result set.
 - **M3:** `funding_targets` (§3.7). Who owes whom (#111) is computed when read from the transactions, their attribution, the owners on each date and `split_policies` (`expenseEffects`, `pairBalances` in `@fiscus/domain`), as budgets are, so there is no `settlement_entries` table. They reference `household_members`, `categories`, `transactions` (`is_settlement`). Budgets are in §3.6, split rules in §3.7.
 - **M4:** `recurring_series` (§3.7) and the notification tables (§3.8) are built; what decides when to notify (#127) adds no table of its own beyond them.
 - **M5:** goals are in §3.7a. Payoff goals (#134) use `goals.kind = 'pay_down'` and a loan or card (`goals.account_id`); goal lines in budgets (G4) key `budget_amounts` by goal as well as category.
-- **M6:** `securities`, `holdings`, `lots`, `investment_transactions`, `prices`. They reference `accounts` and use `numeric(28,10)`.
+- **M6:** `prices` (#143) is next. Built with step 1 (#142, migration `0136`; investments walkthrough I1, I4, I5, I9):
+  - **`securities`**: the household's: `ticker` (unique per household among those entered by hand, case-insensitive), `name`, `type` enum (`stock`/`etf`/`mutual_fund`/`bond`/`cash`/`crypto`/`option`/`other`), `currency`, `provider_security_id` (Plaid's, unique per household). Prices are fetched by ticker, so the provider never learns households. Everyone in the household reads them.
+  - **`holdings`**: one per account and security: `quantity` and `price` `numeric(28,10)`, `price_as_of`, `cost_basis_minor` (null when unknown, never guessed), `source` (`provider`/`manual`). A manual account's are worked out from its trades.
+  - **`investment_transactions`**: `date`, `type` enum (`buy`, `sell`, `dividend`, `interest`, `split`, `fee`, `transfer_in`, `transfer_out`, `cash`, `other`), `quantity` (signed; a split's ratio), `price`, `amount_minor` (signed cash effect), `fees_minor`, `description`, `source`, `provider_transaction_id`, `created_by_member_id`.
+  - **`lots`**: from a manual account's buys and transfers in, `remaining` after sells, first in, first out (`replayLots` in `@fiscus/domain`), `cost_minor` null when unknown.
+
+  All four reference `accounts` through composite keys (deferrable, 0122). The three under an account follow it as transactions do: read at view-only access or more, so a balance-only account shows only its balance; written by its owners. A read-only copy refuses changes (0127). Moving out copies the securities used and moves the rest with the account.
 - **M10:** `change_sets` will reference `audit_events`, and undo replays the inverse operations.
 
 ## 10. Decisions from review (#2)

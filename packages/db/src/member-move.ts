@@ -30,6 +30,12 @@ export const MEMBER_MOVE_TABLES: Record<string, MemberMoveRule> = {
   ownership_claims: 'stays',
   departure_protections: 'stays',
   ownership_grants: 'stays',
+  // Investments (#142): what's on accounts that move goes with them; the securities it uses are
+  // copied, so both households keep theirs.
+  securities: 'copied',
+  holdings: 'moves',
+  investment_transactions: 'moves',
+  lots: 'moves',
   consent_requests: 'stays',
   // Accounts they own alone, and everything under them.
   accounts: 'moves',

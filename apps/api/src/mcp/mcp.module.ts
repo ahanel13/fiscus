@@ -6,6 +6,7 @@ import { BudgetsModule } from '../budgets/budgets.module.js';
 import { ConnectionsModule } from '../connections/connections.module.js';
 import { GoalsModule } from '../goals/goals.module.js';
 import { HouseholdsModule } from '../households/households.module.js';
+import { InvestmentsModule } from '../investments/investments.module.js';
 import { LedgerModule } from '../ledger/ledger.module.js';
 import { RecurringModule } from '../recurring/recurring.module.js';
 import { RulesModule } from '../rules/rules.module.js';
@@ -30,6 +31,7 @@ import { McpTools } from './tools.js';
     RulesModule,
     ConnectionsModule,
     SharedCostsModule,
+    InvestmentsModule,
   ],
   controllers: [AccessTokensController, McpController],
   providers: [AccessTokensService, ChangeBatches, McpTools],
