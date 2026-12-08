@@ -11,6 +11,7 @@ import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
+import { copyText } from '../lib/clipboard.js';
 import {
   Alert,
   Button,
@@ -332,12 +333,8 @@ function TokenMade({ token, onClose }: { token: CreatedAccessToken; onClose: () 
     2,
   );
   const copy = async (text: string, what: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(`Copied ${what}.`);
-    } catch {
-      toast('Couldn’t copy: select it and copy it yourself.', { tone: 'error' });
-    }
+    if (await copyText(text)) toast(`Copied ${what}.`);
+    else toast('Couldn’t copy: select it and copy it yourself.', { tone: 'error' });
   };
   return (
     <Dialog
