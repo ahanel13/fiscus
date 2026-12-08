@@ -14,6 +14,7 @@ describe('instance settings registry', () => {
       'simplefin.enabled': true,
       'sync.intervalHours': 4,
       'plaid.refreshNowEnabled': true,
+      'admin.ownershipRecovery': false,
     });
     for (const s of Object.values(INSTANCE_SETTINGS)) {
       expect(s.schema.safeParse(s.default).success).toBe(true);
