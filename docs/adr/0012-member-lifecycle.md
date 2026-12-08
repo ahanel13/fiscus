@@ -151,6 +151,11 @@ members are never held hostage by someone who is gone or unresponsive.
    when all affected adult members agree, or after **90 days at most** (extendable only by all
    affected adults), so no one can freeze a household indefinitely. Turning it on and off is
    audit-logged and visible to the household.
+
+   *As built (#258, budgeting walkthrough D40):* Household settings → Members → **Departure
+   protection**, for owners and members. The database refuses the frozen changes from the api for
+   everyone (migration `0133`); bank sync and a departure's move job carry on. Removing other
+   co-owners was already refused (ACC-08). Extending past 90 days isn't built.
 4. **Departure statement.** A report as of the departure date:
    - balances and net worth split into *mine / [name]'s / ours*;
    - joint balances and each member's contributions;

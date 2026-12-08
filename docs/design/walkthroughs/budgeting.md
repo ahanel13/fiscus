@@ -604,6 +604,23 @@ owner can remove a member who's gone quiet, or who isn't welcome any more, witho
 - **Not twice:** while someone's on their way out, Remove says so and offers nothing more.
   The household learns only that they're leaving, never where.
 
+
+**D40 (#258). During a contested departure, any adult can freeze the household's shared history.**
+After a breakup or a falling-out, nobody should be able to quietly delete or rewrite what the
+household shared before it (ADR 0012 §Departures item 3).
+- **Where:** Household settings → Members → **Departure protection**, for owners and members (not
+  viewers). Choose the day (today or earlier) and who's leaving.
+- **What it freezes, before that day:** deleting a joint account; deleting, splitting or unsplitting
+  a purchase on a joint account or one that was for someone; changing who a purchase was for; and
+  recording or changing settle-up. Removing other co-owners is refused anyway (ACC-08). The
+  database refuses these from the app, for everyone, owners included; new activity carries on, and
+  so do bank sync and the move job of someone leaving.
+- **Everyone sees it,** on Members, with who turned it on, who's leaving, and who it still waits on.
+  Turning it on, each agreement and its end are in the household's activity.
+- **It ends** when everyone leaving has left, when every adult has agreed (each with **Agree to end
+  it**), or after 90 days. One at a time.
+- *Not built:* extending it past 90 days with every adult's agreement.
+
 ---
 
 ## 8. Shared costs: who owes whom
@@ -924,6 +941,7 @@ real.
 | D36 | A shared goal's contributions are its claims growing with new money moved into each member's accounts, by ownership on joint ones; earmarks aren't anyone's | #133 |
 | D38 | Leaving takes a read-only copy of what you could see that day: joint and shared accounts as closed, read-only accounts, the household budget, shared goals and your settle-up as a statement | #257 |
 | D39 | Removing someone previews it as the owner sees it, then gives them the departure package moving out would, built as them | #266 |
+| D40 | Any adult can freeze shared history before a day during a contested departure; the database refuses changes to it; it ends when they've left, everyone agrees, or after 90 days | #258 |
 
 ## Open questions
 

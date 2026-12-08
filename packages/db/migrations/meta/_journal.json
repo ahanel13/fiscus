@@ -932,6 +932,13 @@
       "when": 1796714417124,
       "tag": "0132_member_moves_removed_by",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1796730555032,
+      "tag": "0133_departure_protections",
+      "breakpoints": true
     }
   ]
 }

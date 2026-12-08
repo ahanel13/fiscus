@@ -50,6 +50,14 @@ export class ProblemFilter implements ExceptionFilter {
       title = 'This is a read-only copy';
       detail =
         'It’s what you could see in a household you left, as it was that day. Nobody can change it.';
+    } else if (violatedConstraint(exception) === 'departure_protection') {
+      // The database refuses changes to shared history a departure protection froze (#258), on
+      // every path.
+      status = 409;
+      code = 'departure_protection';
+      title = 'Shared history is protected';
+      detail =
+        'Departure protection is on: shared history before its day can’t be deleted or changed, and co-owners can’t be removed, until it ends.';
     } else if (exception instanceof HttpException || hasStatusCode(exception)) {
       status = exception instanceof HttpException ? exception.getStatus() : exception.statusCode;
       [code, title] = CODES[status] ?? (status < 500 ? ['bad_request', title] : [code, title]);
