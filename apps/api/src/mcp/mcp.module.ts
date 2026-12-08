@@ -11,6 +11,7 @@ import { RecurringModule } from '../recurring/recurring.module.js';
 import { RulesModule } from '../rules/rules.module.js';
 import { AccessTokensController } from './access-tokens.controller.js';
 import { AccessTokensService } from './access-tokens.service.js';
+import { ChangeBatches } from './change-batches.js';
 import { McpController } from './mcp.controller.js';
 import { McpTools } from './tools.js';
 
@@ -29,6 +30,6 @@ import { McpTools } from './tools.js';
     ConnectionsModule,
   ],
   controllers: [AccessTokensController, McpController],
-  providers: [AccessTokensService, McpTools],
+  providers: [AccessTokensService, ChangeBatches, McpTools],
 })
 export class McpModule {}

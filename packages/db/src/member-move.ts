@@ -24,6 +24,9 @@ export const MEMBER_MOVE_TABLES: Record<string, MemberMoveRule> = {
   member_moves: 'household',
   // A token works in one household, as one member: leaving ends it (#26).
   access_tokens: 'stays',
+  // What an MCP call changed, to revert it (#206): about this household's transactions.
+  change_batches: 'stays',
+  change_batch_items: 'stays',
   ownership_claims: 'stays',
   consent_requests: 'stays',
   // Accounts they own alone, and everything under them.
