@@ -17,7 +17,14 @@ import { MakeJointOffer } from './make-joint.js';
 import { MemberHistory } from './member-history.js';
 import { MoveInCard, MoveOutCard } from './move-out.js';
 import { DepartureProtectionCard } from '../components/DepartureProtection.js';
-import { householdQuery, meQuery, membersQuery, sessionsQuery } from '../api/queries.js';
+import { TransferRequestsCard } from '../components/JointTransfer.js';
+import {
+  accountsQuery,
+  householdQuery,
+  meQuery,
+  membersQuery,
+  sessionsQuery,
+} from '../api/queries.js';
 import {
   Avatar,
   Badge,
@@ -249,6 +256,17 @@ function OtherHouseholds({ householdId }: { householdId: string }) {
 }
 
 /** Who's in the household, how you appear to them, and invites. */
+/** Requests to take a joint account along (#265, D41), named by the accounts you can see. */
+function TransferRequests({ householdId }: { householdId: string }) {
+  const accounts = useQuery(accountsQuery(householdId, 'all')).data ?? [];
+  return (
+    <TransferRequestsCard
+      householdId={householdId}
+      accountNames={new Map(accounts.map((a) => [a.id, a.name]))}
+    />
+  );
+}
+
 export function MembersSettings() {
   const { householdId } = useParams({ strict: false }) as { householdId: string };
   const household = useSuspenseQuery(householdQuery(householdId)).data;
@@ -316,6 +334,7 @@ export function MembersSettings() {
         canStart={household.you.role !== 'viewer'}
         today={todayIn(household.timezone)}
       />
+      <TransferRequests householdId={householdId} />
       {members.some((m) => m.isYou) ? (
         <YouInHousehold
           key={members.map((m) => `${m.id}:${m.displayName}:${m.color}`).join()}

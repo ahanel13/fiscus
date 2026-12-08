@@ -94,6 +94,11 @@ export interface MoveOutInput {
   attributedElsewhere: number;
   /** Purchases on accounts that move, attributed to someone else: they become theirs. */
   forOthers: number;
+  /**
+   * Joint accounts every other owner agreed to let go with them (#265, D41): these move as if
+   * they owned them alone. Optional, so older callers plan as before.
+   */
+  transferAgreed?: string[];
 }
 
 /** Why someone can't move out yet. */
@@ -108,6 +113,8 @@ export interface MoveOutPlan {
     transactionCount: number;
     /** Its bank connection goes too, it needs re-linking in the new household, or it has none. */
     connection: 'moves' | 'relink' | null;
+    /** A joint account the other owners agreed to let go with them (D41). */
+    joint: boolean;
   }[];
   /** Joint accounts: these stay, without them, and their share goes to the other owners. */
   jointAccounts: {
@@ -235,7 +242,8 @@ export function planMoveOut(input: MoveOutInput): MoveOutPlan {
   }
 
   const mine = input.accounts.filter((a) => a.owners.some((o) => o.memberId === me));
-  const sole = mine.filter((a) => a.owners.every((o) => o.memberId === me));
+  const agreed = new Set(input.transferAgreed ?? []);
+  const sole = mine.filter((a) => a.owners.every((o) => o.memberId === me) || agreed.has(a.id));
   const moving = new Set(sole.map((a) => a.id));
   const connections = new Map(input.connections.map((c) => [c.id, c]));
   const theirs = input.connections.filter((c) => c.ownerMemberId === me);
@@ -247,7 +255,13 @@ export function planMoveOut(input: MoveOutInput): MoveOutPlan {
       : c && c.ownerMemberId === me && c.credentialSetId === null
         ? 'moves'
         : 'relink';
-    return { id: a.id, name: a.name, transactionCount: a.transactionCount, connection };
+    return {
+      id: a.id,
+      name: a.name,
+      transactionCount: a.transactionCount,
+      connection,
+      joint: a.owners.some((o) => o.memberId !== me),
+    };
   });
   const jointAccounts = mine
     .filter((a) => !moving.has(a.id))

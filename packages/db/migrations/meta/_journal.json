@@ -939,6 +939,13 @@
       "when": 1796730555032,
       "tag": "0133_departure_protections",
       "breakpoints": true
+    },
+    {
+      "idx": 134,
+      "version": "7",
+      "when": 1796731871370,
+      "tag": "0134_joint_account_transfer",
+      "breakpoints": true
     }
   ]
 }

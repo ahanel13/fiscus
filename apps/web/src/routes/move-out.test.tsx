@@ -85,6 +85,9 @@ beforeEach(() => {
         ? new Response(JSON.stringify({ data: move }))
         : new Response(JSON.stringify({ code: 'not_found', title: 'Not found' }), { status: 404 });
     }
+    if (path.endsWith('/consent-requests') || path.endsWith('/members')) {
+      return new Response(JSON.stringify({ data: [] }));
+    }
     return new Response(JSON.stringify({ data: {} }));
   });
 });

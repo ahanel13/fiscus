@@ -89,7 +89,7 @@ describe('planMoveOut', () => {
     );
     expect(plan.blockers).toEqual([]);
     expect(plan.accounts).toEqual([
-      { id: 'checking', name: 'checking', transactionCount: 3, connection: null },
+      { id: 'checking', name: 'checking', transactionCount: 3, connection: null, joint: false },
     ]);
     expect(plan.jointAccounts).toEqual([
       {
@@ -102,6 +102,29 @@ describe('planMoveOut', () => {
         ],
       },
     ]);
+  });
+
+  it('moves a joint account every other owner agreed to let go with them (#265, D41)', () => {
+    const plan = planMoveOut(
+      input({
+        members: [ada, sam, jo],
+        accounts: [
+          account('joint', [
+            ['sam', 5000],
+            ['ada', 5000],
+          ]),
+          account('other', [
+            ['sam', 5000],
+            ['jo', 5000],
+          ]),
+        ],
+        transferAgreed: ['joint'],
+      }),
+    );
+    expect(plan.accounts).toEqual([
+      { id: 'joint', name: 'joint', transactionCount: 3, connection: null, joint: true },
+    ]);
+    expect(plan.jointAccounts.map((a) => a.id)).toEqual(['other']);
   });
 
   it('moves bank connections made with the server’s keys, and re-links the household’s', () => {

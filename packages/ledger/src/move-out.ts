@@ -240,7 +240,39 @@ export async function loadMoveOutInput(
     tags,
     attributedElsewhere: counts?.elsewhere ?? 0,
     forOthers: counts?.for_others ?? 0,
+    transferAgreed: await transferAgreed(tx, householdId, memberId, accounts),
   };
+}
+
+/**
+ * Their joint accounts every other current owner has agreed, by accepting a request from them, to
+ * let go with them (#265, D41). An agreement counts while the owners are the same as when it was
+ * given; anyone who has become an owner since hasn't agreed.
+ */
+async function transferAgreed(
+  tx: Executor,
+  householdId: string,
+  memberId: string,
+  accounts: { id: string; owners: { memberId: string }[] }[],
+): Promise<string[]> {
+  const joint = accounts.filter(
+    (a) => a.owners.some((o) => o.memberId === memberId) && a.owners.length > 1,
+  );
+  if (joint.length === 0) return [];
+  const accepted = await rows<{ account_id: string; member_id: string }>(
+    tx,
+    sql`SELECT account_id, member_id FROM consent_requests
+        WHERE household_id = ${householdId} AND kind = 'joint_account_transfer'
+          AND status = 'accepted' AND requested_by_member_id = ${memberId}
+          AND account_id = ANY (${ids(joint.map((a) => a.id))})`,
+  );
+  return joint
+    .filter((a) =>
+      a.owners
+        .filter((o) => o.memberId !== memberId)
+        .every((o) => accepted.some((r) => r.account_id === a.id && r.member_id === o.memberId)),
+    )
+    .map((a) => a.id);
 }
 
 /** Reads and plans in one go. */

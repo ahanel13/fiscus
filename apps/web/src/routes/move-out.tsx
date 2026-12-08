@@ -11,6 +11,7 @@ import { useNavigate, useParams } from '@tanstack/react-router';
 import { House, Link2, Tag, Truck, UserMinus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { api, ApiError } from '../api/client.js';
+import { AskToTake } from '../components/JointTransfer.js';
 import { ReauthCancelled, useRecentAuth } from '../components/RecentAuth.js';
 import {
   Alert,
@@ -179,6 +180,7 @@ export function MoveOutPlan({ householdId, p }: { householdId: string; p: MoveOu
               <span className="font-medium">{a.name}</span>
               <span className="block text-muted">
                 {plural(a.transactionCount, 'transaction')}, with their notes, tags and balances
+                {a.joint ? '. Joint: the other owners agreed it goes with you' : ''}
               </span>
             </Item>
           ))}
@@ -225,8 +227,10 @@ export function MoveOutPlan({ householdId, p }: { householdId: string; p: MoveOu
               <span className="font-medium">{a.name}</span>
               <span className="block text-muted">
                 Joint: you stop being an owner, and your share goes to{' '}
-                {a.owners.map((o) => `${o.displayName} (${percent(o.shareBps)})`).join(', ')}.
+                {a.owners.map((o) => `${o.displayName} (${percent(o.shareBps)})`).join(', ')}. Or it
+                goes with you, if they all agree.
               </span>
+              <AskToTake householdId={householdId} accountId={a.id} owners={a.owners} />
             </Item>
           ))}
         />

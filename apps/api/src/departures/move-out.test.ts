@@ -133,7 +133,13 @@ describe('moving out', () => {
     expect(p.blockers).toEqual([]);
     expect(p.moving).toBeNull();
     expect(p.moves.accounts).toEqual([
-      { id: ids.checking, name: 'Ben’s checking', transactionCount: 1, connection: null },
+      {
+        id: ids.checking,
+        name: 'Ben’s checking',
+        transactionCount: 1,
+        connection: null,
+        joint: false,
+      },
     ]);
     expect(p.stays.jointAccounts).toEqual([
       {

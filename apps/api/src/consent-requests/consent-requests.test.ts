@@ -184,4 +184,82 @@ describe('consent requests', () => {
     await C.request('PUT', url('/income-split/consent'), { basis: 'actual' });
     expect((await list(A)).find((x) => x.id === id)).toMatchObject({ status: 'expired' });
   });
+  describe('taking a joint account along when moving out (D41)', () => {
+    let joint = '';
+    let solo = '';
+    const account = async (name: string, owners: string[]) => {
+      const owner = new pg.Client({ connectionString: tdb.ownerUrl });
+      await owner.connect();
+      await owner.query('BEGIN');
+      const { rows } = await owner.query(
+        `INSERT INTO accounts (id, household_id, name, type, currency, visibility, balance_mode)
+         VALUES (gen_random_uuid(), $1, $2, 'depository', 'USD', 'full', 'transactions')
+         RETURNING id`,
+        [hh, name],
+      );
+      for (const m of owners) {
+        await owner.query(
+          `INSERT INTO account_owners (account_id, member_id, household_id, share_bps)
+           VALUES ($1, $2, $3, $4)`,
+          [rows[0].id, m, hh, 10000 / owners.length],
+        );
+      }
+      await owner.query('COMMIT');
+      await owner.end();
+      return rows[0].id as string;
+    };
+    const askToTake = (c: TestClient, memberId: string, accountId: string) =>
+      c.post(url('/consent-requests'), { kind: 'joint_account_transfer', memberId, accountId });
+
+    beforeAll(async () => {
+      joint = await account('Joint', [member.A, member.B]);
+      solo = await account('Ada’s own', [member.A]);
+    });
+
+    it('asks only another owner of a joint account you own', async () => {
+      expect((await askToTake(B, member.C, joint)).status).toBe(422);
+      expect((await askToTake(B, member.A, solo)).status).toBe(422);
+      expect(
+        (
+          await B.post(url('/consent-requests'), {
+            kind: 'joint_account_transfer',
+            memberId: member.A,
+          })
+        ).status,
+      ).toBe(422);
+    });
+
+    it('moves the account with you once every other owner agrees; until then it stays', async () => {
+      const preview = async () => (await B.get(url('/move-out/preview'))).body.data;
+      expect((await preview()).stays.jointAccounts.map((a: { id: string }) => a.id)).toEqual([
+        joint,
+      ]);
+      const asked = await askToTake(B, member.A, joint);
+      expect(asked.status, JSON.stringify(asked.body)).toBe(201);
+      expect(asked.body.data).toMatchObject({ accountId: joint, status: 'pending' });
+      // Only the person asked agrees, and a split by income is agreed elsewhere.
+      expect((await B.post(url(`/consent-requests/${asked.body.data.id}/accept`))).status).toBe(
+        404,
+      );
+      const accepted = await A.post(url(`/consent-requests/${asked.body.data.id}/accept`));
+      expect(accepted.status, JSON.stringify(accepted.body)).toBe(200);
+      expect(accepted.body.data.status).toBe('accepted');
+      const p = await preview();
+      expect(p.moves.accounts).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: joint, joint: true })]),
+      );
+      expect(p.stays.jointAccounts).toEqual([]);
+      expect((await askToTake(B, member.A, joint)).status).toBe(409);
+      expect(await actions()).toContain(`consent_request.accepted ${asked.body.data.id}`);
+    });
+
+    it('can’t accept a split by income here', async () => {
+      const asked = (await list(A)).find(
+        (r) => (r as { kind?: string }).kind === 'income_split' && r.memberId === member.C,
+      )!;
+      const res = await C.post(url(`/consent-requests/${asked.id}/accept`));
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('agree_elsewhere');
+    });
+  });
 });

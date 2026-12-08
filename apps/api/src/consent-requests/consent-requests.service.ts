@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { consentRequests, type Executor, householdMembers } from '@fiscus/db';
+import { accountOwners, consentRequests, type Executor, householdMembers } from '@fiscus/db';
 import { householdRanges, type HouseholdActivity } from '@fiscus/ledger';
 import type { ConsentRequest, ConsentRequestKind, CreateConsentRequest } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
@@ -61,7 +61,22 @@ export class ConsentRequestsService {
           'Only someone who signs in, and isn’t a viewer, can agree',
         );
       }
-      if (await agreed(tx, input.kind, input.memberId, ctx.householdId)) {
+      if (input.kind === 'joint_account_transfer') {
+        // A joint account you both own: they're asked to let it go with you.
+        const owners = await tx
+          .select({ memberId: accountOwners.memberId })
+          .from(accountOwners)
+          .where(eq(accountOwners.accountId, input.accountId!));
+        const ids = owners.map((o) => o.memberId);
+        if (!ids.includes(ctx.memberId) || !ids.includes(input.memberId)) {
+          throw new Problem(
+            422,
+            'not_joint',
+            'Only another owner of a joint account you own can be asked',
+          );
+        }
+      }
+      if (await agreed(tx, input, ctx.memberId, ctx.householdId)) {
         throw new Problem(409, 'already_agreed', 'They’ve already agreed');
       }
       const [row] = await tx
@@ -71,6 +86,7 @@ export class ConsentRequestsService {
           kind: input.kind,
           requestedByMemberId: ctx.memberId,
           memberId: input.memberId,
+          accountId: input.accountId ?? null,
         })
         .onConflictDoNothing()
         .returning();
@@ -86,9 +102,52 @@ export class ConsentRequestsService {
         action: 'consent_request.created',
         targetType: 'consent_request',
         targetId: row.id,
-        metadata: { kind: row.kind, memberId: row.memberId, expiresAt: row.expiresAt },
+        metadata: {
+          kind: row.kind,
+          memberId: row.memberId,
+          expiresAt: row.expiresAt,
+          ...(row.accountId ? { accountId: row.accountId } : {}),
+        },
       });
       return toApi(row);
+    });
+  }
+
+  /**
+   * The person asked agrees to a joint account going with whoever asked (#265, D41). A split by
+   * income is agreed under Shared costs instead, with the income it needs.
+   */
+  async accept(ctx: HouseholdContext, id: string): Promise<ConsentRequest> {
+    return this.scope.run(ctx, async (tx, activity) => {
+      const [row] = await tx
+        .select()
+        .from(consentRequests)
+        .where(and(eq(consentRequests.id, id), eq(consentRequests.memberId, ctx.memberId)));
+      if (!row) throw problems.notFound();
+      if (row.kind !== 'joint_account_transfer') {
+        throw new Problem(
+          422,
+          'agree_elsewhere',
+          'Agree to a split by income under Shared costs',
+          'It needs your income, which only you enter.',
+        );
+      }
+      if (toApi(row).status !== 'pending') {
+        throw new Problem(409, 'request_ended', 'This request has already ended');
+      }
+      const [ended] = await tx
+        .update(consentRequests)
+        .set({ status: 'accepted', closedAt: sql`now()` })
+        .where(eq(consentRequests.id, id))
+        .returning();
+      await activity.record({
+        action: 'consent_request.accepted',
+        targetType: 'consent_request',
+        targetId: id,
+        accountId: row.accountId ?? undefined,
+        metadata: { kind: row.kind, memberId: row.memberId, accountId: row.accountId },
+      });
+      return toApi(ended!);
     });
   }
 
@@ -171,14 +230,30 @@ export async function acceptConsentRequests(
   }
 }
 
-/** Whether they've already agreed, today. */
+/** Whether they've already agreed: today, or to this transfer. */
 async function agreed(
   tx: Executor,
-  kind: ConsentRequestKind,
-  memberId: string,
+  input: CreateConsentRequest,
+  askerId: string,
   householdId: string,
 ): Promise<boolean> {
-  switch (kind) {
+  const memberId = input.memberId;
+  switch (input.kind) {
+    case 'joint_account_transfer': {
+      const [row] = await tx
+        .select({ id: consentRequests.id })
+        .from(consentRequests)
+        .where(
+          and(
+            eq(consentRequests.kind, 'joint_account_transfer'),
+            eq(consentRequests.accountId, input.accountId!),
+            eq(consentRequests.requestedByMemberId, askerId),
+            eq(consentRequests.memberId, memberId),
+            eq(consentRequests.status, 'accepted'),
+          ),
+        );
+      return Boolean(row);
+    }
     case 'income_split': {
       const { today } = await householdRanges(tx, householdId);
       const { rows } = await tx.execute<{ consented: boolean }>(
@@ -198,6 +273,7 @@ function toApi(row: typeof consentRequests.$inferSelect): ConsentRequest {
     kind: row.kind,
     requestedByMemberId: row.requestedByMemberId,
     memberId: row.memberId,
+    accountId: row.accountId,
     status: lapsed ? 'expired' : row.status,
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),

@@ -93,6 +93,7 @@ describe('consent requests (#265, D34)', () => {
   const request = (over: Partial<ConsentRequest>): ConsentRequest => ({
     id: 'r1',
     kind: 'income_split',
+    accountId: null,
     requestedByMemberId: 'a',
     memberId: 's',
     status: 'pending',
