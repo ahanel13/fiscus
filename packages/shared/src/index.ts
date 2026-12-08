@@ -14,6 +14,7 @@ export * from './api/ledger.js';
 export * from './api/notifications.js';
 export * from './api/history-copies.js';
 export * from './api/move-out.js';
+export * from './api/departure-protection.js';
 export * from './api/ownership-claims.js';
 export * from './api/recap.js';
 export * from './api/recurring.js';

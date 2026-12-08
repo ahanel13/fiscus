@@ -28,6 +28,7 @@ export const MEMBER_MOVE_TABLES: Record<string, MemberMoveRule> = {
   change_batches: 'stays',
   change_batch_items: 'stays',
   ownership_claims: 'stays',
+  departure_protections: 'stays',
   consent_requests: 'stays',
   // Accounts they own alone, and everything under them.
   accounts: 'moves',

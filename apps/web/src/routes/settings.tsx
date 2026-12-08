@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type HouseholdMember, MEMBER_COLORS } from '@fiscus/shared';
+import { type HouseholdMember, MEMBER_COLORS, todayIn } from '@fiscus/shared';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { ArrowRightLeft, Monitor, Plus, Smartphone } from 'lucide-react';
@@ -16,6 +16,7 @@ import { InviteButton, InviteDialog, PendingInvites } from './invites.js';
 import { MakeJointOffer } from './make-joint.js';
 import { MemberHistory } from './member-history.js';
 import { MoveInCard, MoveOutCard } from './move-out.js';
+import { DepartureProtectionCard } from '../components/DepartureProtection.js';
 import { householdQuery, meQuery, membersQuery, sessionsQuery } from '../api/queries.js';
 import {
   Avatar,
@@ -309,6 +310,12 @@ export function MembersSettings() {
       {isOwner ? <HouseholdTokens householdId={householdId} members={members} /> : null}
       <MoveInCard householdId={householdId} />
       <OwnershipClaimCard householdId={householdId} />
+      <DepartureProtectionCard
+        householdId={householdId}
+        members={members}
+        canStart={household.you.role !== 'viewer'}
+        today={todayIn(household.timezone)}
+      />
       {members.some((m) => m.isYou) ? (
         <YouInHousehold
           key={members.map((m) => `${m.id}:${m.displayName}:${m.color}`).join()}
