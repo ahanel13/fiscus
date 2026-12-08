@@ -179,3 +179,9 @@ export {
   type LotTransactionType,
   replayLots,
 } from './lots.js';
+export {
+  holdingsValueHistory,
+  type SecurityPricing,
+  type ValuedTrade,
+  type ValuePoint,
+} from './holdings-value.js';

@@ -994,6 +994,8 @@ export function AccountDetailPage() {
   const a = account.data;
   // A read-only copy from a household you left (#257, D38): nobody changes it, owners included.
   const owner = a.yourAccess === 'owner' && !a.historyCopyId;
+  // Entered by hand with trades, its value comes from its holdings (#142): nothing to set here.
+  const fromHoldings = balances.data?.some((p) => p.source === 'holdings') ?? false;
   const points = chart.data;
   const opening = points?.[0];
   const latest = points?.at(-1);
@@ -1037,7 +1039,7 @@ export function AccountDetailPage() {
               <MoreHorizontal aria-hidden className="size-5" />
             </Button>
             <Menu placement="bottom end">
-              {owner && !a.closedAt ? (
+              {owner && !a.closedAt && !fromHoldings ? (
                 <MenuItem onAction={() => setDialog('balance')}>Update balance</MenuItem>
               ) : null}
               <MenuItem onAction={() => setDialog('history')}>Balance history</MenuItem>
@@ -1145,12 +1147,24 @@ export function AccountDetailPage() {
             <h2 id="account-balances" className="font-semibold">
               Balances
             </h2>
-            {owner && !a.closedAt ? (
+            {fromHoldings ? (
+              <Link
+                to={`/h/${householdId}/investments`}
+                className="text-sm font-medium text-accent-text"
+              >
+                Trades and prices
+              </Link>
+            ) : owner && !a.closedAt ? (
               <Button variant="secondary" size="sm" onPress={() => setDialog('balance')}>
                 Update balance
               </Button>
             ) : null}
           </div>
+          {fromHoldings ? (
+            <p className="text-sm text-muted">
+              Its value is what it holds at each day’s price, from its first trade on.
+            </p>
+          ) : null}
           <BalanceHistory account={a} points={balances.data} />
         </section>
       )}
@@ -1252,7 +1266,9 @@ function BalanceHistory({
                     ? 'Entered'
                     : p.source === 'provider'
                       ? 'Bank'
-                      : 'Calculated'}
+                      : p.source === 'holdings'
+                        ? 'From holdings'
+                        : 'Calculated'}
                 </Cell>
                 <Cell align="end">
                   <Amount

@@ -13,7 +13,13 @@ import {
   households,
   institutions,
 } from '@fiscus/db';
-import { accessLevels, householdRanges, recomputeBalances, replaceOwners } from '@fiscus/ledger';
+import {
+  accessLevels,
+  householdRanges,
+  recomputeBalances,
+  replaceOwners,
+  valuedByHoldings,
+} from '@fiscus/ledger';
 import { planVersionedPatch } from '@fiscus/domain';
 import { buckets, ownersFromDefault } from '@fiscus/shared';
 import type {
@@ -119,6 +125,14 @@ const reviewerCannotReview = () =>
   );
 
 const futureDate = () => new Problem(422, 'future_date', 'Balances can’t be set for a future date');
+/** An investment account entered by hand with trades is valued from them (#142). */
+const holdingsValued = () =>
+  new Problem(
+    409,
+    'valued_by_holdings',
+    'This account’s value comes from its holdings',
+    'Its balance is what it holds at each day’s price. Add a trade, or set a price, to change it.',
+  );
 
 interface HouseholdInfo {
   baseCurrency: string;
@@ -621,6 +635,7 @@ export class AccountsService {
     return this.scope.run(ctx, async (tx, activity) => {
       const level = (await accessLevels(tx)).get(accountId);
       if (level !== 'owner') throw notVisibleOrForbidden(level);
+      if (await valuedByHoldings(tx, accountId)) throw holdingsValued();
       const hh = await this.#household(tx, ctx);
       if (asOf > todayIn(hh.timezone)) throw futureDate();
       const [previous] = await tx
@@ -697,6 +712,7 @@ export class AccountsService {
           'Only an account with no bank connection takes a balance history.',
         );
       }
+      if (await valuedByHoldings(tx, accountId)) throw holdingsValued();
       const hh = await this.#household(tx, ctx);
       const byDay = new Map(entries.map((e) => [e.asOf, e.amountMinor]));
       const days = [...byDay.keys()].sort();

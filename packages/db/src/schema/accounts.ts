@@ -49,7 +49,16 @@ export const accountAccessLevel = pgEnum('account_access_level', [
 ]);
 /** How a manual balance moves: with transactions (bank-style) or set by hand (house, car). */
 export const balanceMode = pgEnum('balance_mode', ['transactions', 'value']);
-export const balanceSource = pgEnum('balance_source', ['provider', 'computed', 'manual']);
+/**
+ * Where a balance came from. `holdings`: an investment account entered by hand, valued from its
+ * holdings at each day's prices (#142).
+ */
+export const balanceSource = pgEnum('balance_source', [
+  'provider',
+  'computed',
+  'manual',
+  'holdings',
+]);
 
 export const accounts = pgTable(
   'accounts',

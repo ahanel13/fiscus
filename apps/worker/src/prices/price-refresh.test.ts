@@ -10,13 +10,14 @@ import { type PriceProvider, ProviderUnavailable } from './provider.js';
 // records them; the provider sees tickers, never households; when it's down, the last prices stay.
 describe('price refresh (worker)', () => {
   let h: WorkerHarness;
+  let account = '';
   const silent = { log: () => {}, warn: () => {}, error: () => {} };
   const q = async (text: string, values: unknown[] = []) =>
     (await h.owner.query(text, values)).rows;
 
   beforeAll(async () => {
     h = await startWorkerHarness();
-    const account = await h.account({
+    account = await h.account({
       householdId: h.householdId,
       owners: [h.memberId],
       type: 'investment',
@@ -84,6 +85,32 @@ describe('price refresh (worker)', () => {
   it('does nothing with no provider set up', async () => {
     const refresh = new PriceRefresh(h.worker.db, h.crypto, { spacingMs: 0 }, silent);
     expect(await refresh.pass()).toBe(0);
+  });
+
+  it('revalues an account entered by hand from its trades at the newest prices (#142)', async () => {
+    const [vti] = await q(`SELECT id FROM securities WHERE ticker = 'vti'`);
+    await h.owner.query(
+      `INSERT INTO investment_transactions (id, household_id, account_id, security_id, date, type,
+         quantity, price, amount_minor, source)
+       VALUES (gen_random_uuid(), $1, $2, $3, '2026-12-01', 'buy', 10, 280, -280000, 'manual')`,
+      [h.householdId, account, vti!.id],
+    );
+    const now = () => new Date('2026-12-08T12:00:00Z');
+    const refresh = new PriceRefresh(h.worker.db, h.crypto, { spacingMs: 0, now }, silent);
+    expect(await refresh.revalue()).toBe(3);
+    const rows = await q(
+      `SELECT as_of::text, balance_minor::int AS minor, source::text FROM balance_snapshots
+       WHERE account_id = $1 ORDER BY as_of`,
+      [account],
+    );
+    // The trade's price, then the close recorded above (301.25) from its day on.
+    expect(rows).toEqual([
+      { as_of: '2026-12-01', minor: 280_000, source: 'holdings' },
+      { as_of: '2026-12-07', minor: 301_250, source: 'holdings' },
+      { as_of: '2026-12-08', minor: 301_250, source: 'holdings' },
+    ]);
+    // Nothing changed: nothing written.
+    expect(await refresh.revalue()).toBe(0);
   });
 });
 
