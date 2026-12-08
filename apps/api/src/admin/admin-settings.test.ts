@@ -31,6 +31,7 @@ const DEFAULTS = {
   'simplefin.enabled': true,
   'sync.intervalHours': 4,
   'plaid.refreshNowEnabled': true,
+  'admin.ownershipRecovery': false,
 };
 
 /** Every key of a JSON value, as dotted paths: what an allow-list test compares. */
@@ -280,6 +281,7 @@ describe('instance settings (ADM-05, in part)', () => {
         'data/settings/simplefin.enabled',
         'data/settings/sync.intervalHours',
         'data/settings/plaid.refreshNowEnabled',
+        'data/settings/admin.ownershipRecovery',
         'data/stats/plaidInstanceKeys/households',
         'data/stats/plaidInstanceKeys/connections',
         'data/stats/plaidHouseholdKeys/households',
@@ -301,6 +303,7 @@ describe('instance settings (ADM-05, in part)', () => {
         'data/simplefin.enabled',
         'data/sync.intervalHours',
         'data/plaid.refreshNowEnabled',
+        'data/admin.ownershipRecovery',
       ].sort(),
     );
   });

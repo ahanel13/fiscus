@@ -282,7 +282,11 @@ describe('cross-tenant isolation (generated from routes)', () => {
     app
       .getHttpAdapter()
       .getInstance()
-      .fiscusRoutes.filter((r) => r.url.includes(':householdId'));
+      // Admin routes name a household too, but they're the instance admin's (ADM-03/04), not a
+      // member's, and are tested in admin/ (#268).
+      .fiscusRoutes.filter(
+        (r) => r.url.includes(':householdId') && !r.url.startsWith('/api/v1/admin/'),
+      );
 
   const fill = (url: string, values: Record<string, string>) =>
     url.replace(/:(\w+)/g, (_, param: string) => {

@@ -36,6 +36,7 @@ import { Logger } from '@nestjs/common';
 import { and, eq, sql } from 'drizzle-orm';
 import type { ConsentRequestNotices } from './consent-requests.js';
 import type { OwnershipClaimNotices } from './ownership-claims.js';
+import type { OwnershipGrants } from './ownership-grants.js';
 import type { NotificationRules } from './rules/runner.js';
 
 // Delivering notifications (#125, #126, #130). Whatever writes a notification (the api, or a
@@ -93,6 +94,7 @@ export interface NotifierDeps {
   consentRequests?: ConsentRequestNotices;
   /** Ends or grants ownership claims and tells the people involved (#267), looked at with the rules. */
   ownershipClaims?: OwnershipClaimNotices;
+  ownershipGrants?: OwnershipGrants;
   logger?: Pick<Logger, 'log' | 'warn' | 'error'>;
 }
 
@@ -165,6 +167,7 @@ export class Notifier {
     }
     try {
       await this.#deps.ownershipClaims?.maybePass();
+      await this.#deps.ownershipGrants?.pass();
     } catch (error) {
       this.#logger.error(`Ownership claims failed: ${describeError(error)}`);
     }
