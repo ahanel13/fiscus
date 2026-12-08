@@ -25,7 +25,9 @@ import { CategoriesService } from '../ledger/categories.service.js';
 import { TransactionHistoryService } from '../ledger/history.service.js';
 import { TransactionsService } from '../ledger/transactions.service.js';
 import { RecurringService } from '../recurring/recurring.service.js';
+import { problems } from '../common/problem.js';
 import { RulesService } from '../rules/rules.service.js';
+import { ChangeBatches, type TransactionSnapshot } from './change-batches.js';
 import { inUnits, toMinor } from './units.js';
 
 // The MCP's tools (#204, #208, assistant walkthrough §3): Monarch's names and arguments (A1), each
@@ -38,6 +40,8 @@ export type ToolScope = 'read' | 'write';
 export interface ToolContext {
   household: HouseholdContext;
   currency: string;
+  /** The access token the call came with, named on the changes it makes. */
+  tokenId: string | null;
 }
 
 export interface Tool {
@@ -74,6 +78,28 @@ const rangeOf = (w: Window, fallback: (typeof PRESETS)[number]) =>
     ? { range: 'custom' as const, from: w.startDate, to: w.endDate }
     : { range: w.range ?? fallback };
 
+/** A rule's conditions as a client gives them, an amount in currency units, as the api's. */
+const conditionsInMinor = (given: unknown, currency: string) => {
+  const raw = { ...(given as Record<string, unknown>) };
+  const amount = raw.amount as { min?: number; max?: number } | undefined;
+  if (amount) {
+    raw.amount = {
+      ...(amount.min === undefined ? {} : { min: toMinor(amount.min, currency) }),
+      ...(amount.max === undefined ? {} : { max: toMinor(amount.max, currency) }),
+    };
+  }
+  return ruleConditionsSchema.parse(raw);
+};
+
+/** What a change tool says it did: the batch to revert it by, when there is one. */
+const done = (changeBatchId: string | null, extra: Record<string, unknown> = {}) => ({
+  ...extra,
+  changeBatchId,
+  ...(changeBatchId
+    ? { revert: 'RevertTransactionChangeBatch with this changeBatchId puts it back' }
+    : {}),
+});
+
 @Injectable()
 export class McpTools {
   readonly tools: Tool[];
@@ -91,8 +117,9 @@ export class McpTools {
     private readonly members: MembersService,
     private readonly rules: RulesService,
     private readonly connections: ConnectionsService,
+    private readonly batches: ChangeBatches,
   ) {
-    this.tools = this.#read();
+    this.tools = [...this.#read(), ...this.#write()];
   }
 
   /** The tools a token with this scope may call. */
@@ -367,19 +394,11 @@ export class McpTools {
           scope: ruleScopeSchema.optional(),
         },
         run: async (ctx, a) => {
-          const raw = { ...(a.conditions as Record<string, unknown>) };
-          const amount = raw.amount as { min?: number; max?: number } | undefined;
-          if (amount) {
-            raw.amount = {
-              ...(amount.min === undefined ? {} : { min: toMinor(amount.min, ctx.currency) }),
-              ...(amount.max === undefined ? {} : { max: toMinor(amount.max, ctx.currency) }),
-            };
-          }
           return units(
             ctx,
             await this.rules.preview(ctx.household, {
               scope: (a.scope as 'household' | 'mine' | undefined) ?? 'household',
-              conditions: ruleConditionsSchema.parse(raw),
+              conditions: conditionsInMinor(a.conditions, ctx.currency),
               actions: ruleActionsSchema.parse(a.actions),
             }),
           );
@@ -392,6 +411,449 @@ export class McpTools {
         scope: 'read',
         input: {},
         run: async (ctx) => units(ctx, await this.connections.list(ctx.household)),
+      },
+    ];
+  }
+
+  /**
+   * Runs a change and records it as one batch (A2): the transactions as they were before and after.
+   * `ids` limits the snapshot to those transactions; without them it's every one the member sees,
+   * for a rule, which may change any.
+   */
+  async #batched<T>(
+    ctx: ToolContext,
+    tool: string,
+    ids: readonly string[] | undefined,
+    change: () => Promise<T>,
+    created?: (result: T) => string,
+  ): Promise<{ result: T; changeBatchId: string | null }> {
+    const before = await this.batches.snapshot(ctx.household, ids);
+    const result = await change();
+    const after = await this.batches.snapshot(
+      ctx.household,
+      ids ? [...ids, ...(created ? [created(result)] : [])] : undefined,
+    );
+    const changeBatchId = await this.batches.record(
+      ctx.household,
+      tool,
+      ctx.tokenId,
+      before,
+      after,
+    );
+    return { result, changeBatchId };
+  }
+
+  #write(): Tool[] {
+    const units = (ctx: ToolContext, v: unknown) => inUnits(v, ctx.currency);
+    const ids = z.array(id).min(1).max(500);
+    const dryRun = z.boolean().optional().describe('Say what would change, and change nothing');
+    /** Which of these a change would touch, and which are already that way. */
+    const wouldChange = async (
+      ctx: ToolContext,
+      transactionIds: string[],
+      differs: (s: TransactionSnapshot) => boolean,
+    ) => {
+      const now = await this.batches.snapshot(ctx.household, transactionIds);
+      return {
+        dryRun: true,
+        wouldChange: transactionIds.filter((t) => now.has(t) && differs(now.get(t)!)),
+        alreadyThat: transactionIds.filter((t) => now.has(t) && !differs(now.get(t)!)),
+        notFound: transactionIds.filter((t) => !now.has(t)),
+      };
+    };
+    const bulk = async (ctx: ToolContext, tool: string, a: Record<string, unknown>) => {
+      const changes: Record<string, unknown> = {};
+      if (a.categoryId !== undefined) changes.categoryId = a.categoryId;
+      if (a.needsReview !== undefined)
+        changes.reviewStatus = a.needsReview ? 'needs_review' : 'reviewed';
+      if (a.hideFromReports !== undefined) changes.excluded = a.hideFromReports;
+      if (a.addTagIds !== undefined) changes.addTagIds = a.addTagIds;
+      if (a.removeTagIds !== undefined) changes.removeTagIds = a.removeTagIds;
+      const transactionIds = a.transactionIds as string[];
+      if (a.dryRun) {
+        return wouldChange(
+          ctx,
+          transactionIds,
+          (s) =>
+            (changes.categoryId !== undefined && s.categoryId !== changes.categoryId) ||
+            (changes.reviewStatus !== undefined && s.reviewStatus !== changes.reviewStatus) ||
+            (changes.excluded !== undefined && s.excluded !== changes.excluded) ||
+            ((changes.addTagIds as string[] | undefined) ?? []).some(
+              (t) => !s.tagIds.includes(t),
+            ) ||
+            ((changes.removeTagIds as string[] | undefined) ?? []).some((t) =>
+              s.tagIds.includes(t),
+            ),
+        );
+      }
+      const { result, changeBatchId } = await this.#batched(ctx, tool, transactionIds, () =>
+        this.transactions.bulkUpdate(ctx.household, { ids: transactionIds, changes } as never),
+      );
+      return done(changeBatchId, { updated: result.updated, refused: result.refused });
+    };
+
+    return [
+      {
+        name: 'UpdateTransaction',
+        title: 'Change a transaction',
+        description:
+          'Change one transaction, by id: its category, merchant name, date, amount (manual ones), tags ' +
+          '(the full set), whether it needs review, whether it counts in reports and budgets. Applies ' +
+          'straight away; the result names the change batch to revert it by.',
+        scope: 'write',
+        input: {
+          transactionId: id,
+          categoryId: id.nullable().optional(),
+          merchantName: z.string().min(1).max(200).optional(),
+          date: isoDate.nullable().optional().describe('Null puts back the bank’s date'),
+          amount: z
+            .number()
+            .optional()
+            .describe('Manual transactions only; signed, in currency units'),
+          tagIds: z.array(id).max(20).optional(),
+          needsReview: z.boolean().optional(),
+          hideFromReports: z.boolean().optional(),
+          isBusiness: z.boolean().nullable().optional(),
+        },
+        run: async (ctx, a) => {
+          const transactionId = a.transactionId as string;
+          const patch: Record<string, unknown> = {};
+          if (a.categoryId !== undefined) patch.categoryId = a.categoryId;
+          if (a.merchantName !== undefined) patch.displayName = a.merchantName;
+          if (a.date !== undefined) patch.date = a.date;
+          if (a.amount !== undefined) patch.amountMinor = toMinor(a.amount as number, ctx.currency);
+          if (a.tagIds !== undefined) patch.tagIds = a.tagIds;
+          if (a.needsReview !== undefined)
+            patch.reviewStatus = a.needsReview ? 'needs_review' : 'reviewed';
+          if (a.hideFromReports !== undefined) patch.excluded = a.hideFromReports;
+          if (a.isBusiness !== undefined) patch.isBusiness = a.isBusiness;
+          const { result, changeBatchId } = await this.#batched(
+            ctx,
+            'UpdateTransaction',
+            [transactionId],
+            async () => {
+              const current = await this.transactions.get(ctx.household, transactionId);
+              return this.transactions.update(
+                ctx.household,
+                transactionId,
+                current.version,
+                patch as never,
+              );
+            },
+          );
+          return done(changeBatchId, { transaction: units(ctx, result) });
+        },
+      },
+      {
+        name: 'BulkUpdateTransactions',
+        title: 'Change many transactions',
+        description:
+          'Change up to 500 transactions at once: category, needs review, counts in reports, tags to add ' +
+          'or remove. With dryRun, says which would change and changes nothing. One change batch.',
+        scope: 'write',
+        input: {
+          transactionIds: ids,
+          categoryId: id.nullable().optional(),
+          needsReview: z.boolean().optional(),
+          hideFromReports: z.boolean().optional(),
+          addTagIds: z.array(id).max(20).optional(),
+          removeTagIds: z.array(id).max(20).optional(),
+          dryRun,
+        },
+        run: (ctx, a) => bulk(ctx, 'BulkUpdateTransactions', a),
+      },
+      {
+        name: 'BulkRecategorizeTransactions',
+        title: 'Recategorize transactions',
+        description:
+          'Move up to 500 transactions to one category. With dryRun, says which would change. One ' +
+          'change batch.',
+        scope: 'write',
+        input: { transactionIds: ids, categoryId: id.nullable(), dryRun },
+        run: (ctx, a) => bulk(ctx, 'BulkRecategorizeTransactions', a),
+      },
+      {
+        name: 'CreateTransaction',
+        title: 'Add a transaction',
+        description:
+          'Add a transaction to an account you own that follows its transactions (manual or imported). ' +
+          'Signed amount in currency units: money out is negative.',
+        scope: 'write',
+        input: {
+          accountId: id,
+          date: isoDate,
+          amount: z.number(),
+          merchantName: z.string().min(1).max(200),
+          categoryId: id.nullable().optional(),
+          tagIds: z.array(id).max(20).optional(),
+        },
+        run: async (ctx, a) => {
+          const { result, changeBatchId } = await this.#batched(
+            ctx,
+            'CreateTransaction',
+            [],
+            () =>
+              this.transactions.create(ctx.household, {
+                accountId: a.accountId as string,
+                date: a.date as string,
+                amountMinor: toMinor(a.amount as number, ctx.currency),
+                displayName: a.merchantName as string,
+                categoryId: (a.categoryId as string | null | undefined) ?? null,
+                ...(a.tagIds ? { tagIds: a.tagIds as string[] } : {}),
+              }),
+            (t) => t.id,
+          );
+          return done(changeBatchId, { transaction: units(ctx, result) });
+        },
+      },
+      {
+        name: 'DeleteTransaction',
+        title: 'Delete a transaction',
+        description:
+          'Delete a transaction on an account you own. It stays in the activity history, but this ' +
+          'can’t be reverted with a change batch.',
+        scope: 'write',
+        input: { transactionId: id },
+        run: async (ctx, a) => {
+          await this.transactions.remove(ctx.household, a.transactionId as string);
+          return { deleted: a.transactionId };
+        },
+      },
+      {
+        name: 'UpdateTransactionSplits',
+        title: 'Split a transaction',
+        description:
+          'Split a transaction into parts (two or more), each with its amount and optionally its ' +
+          'category and name; the parts add up to the whole. Not revertible with a change batch.',
+        scope: 'write',
+        input: {
+          transactionId: id,
+          splits: z
+            .array(
+              z.object({
+                amount: z.number(),
+                categoryId: id.nullable().optional(),
+                merchantName: z.string().min(1).max(200).optional(),
+              }),
+            )
+            .min(2)
+            .max(50),
+        },
+        run: async (ctx, a) =>
+          units(
+            ctx,
+            await this.transactions.setSplits(ctx.household, a.transactionId as string, {
+              parts: (
+                a.splits as { amount: number; categoryId?: string | null; merchantName?: string }[]
+              ).map((p) => ({
+                amountMinor: toMinor(p.amount, ctx.currency),
+                ...(p.categoryId !== undefined ? { categoryId: p.categoryId } : {}),
+                ...(p.merchantName ? { displayName: p.merchantName } : {}),
+              })),
+            }),
+          ),
+      },
+      {
+        name: 'CreateCategory',
+        title: 'Add a category',
+        description: 'Add a category to a group (GetCategories lists the groups).',
+        scope: 'write',
+        input: {
+          name: z.string().min(1).max(60),
+          groupId: id,
+          icon: z.string().max(32).optional(),
+        },
+        run: async (ctx, a) =>
+          units(ctx, await this.categories.createCategory(ctx.household, a as never)),
+      },
+      {
+        name: 'UpdateCategory',
+        title: 'Change a category',
+        description: 'Rename a category, move it to another group, change its icon, or archive it.',
+        scope: 'write',
+        input: {
+          categoryId: id,
+          name: z.string().min(1).max(60).optional(),
+          groupId: id.optional(),
+          icon: z.string().max(32).nullable().optional(),
+          archived: z.boolean().optional(),
+        },
+        run: async (ctx, a) => {
+          const { categoryId, ...patch } = a;
+          return units(
+            ctx,
+            await this.categories.updateCategory(
+              ctx.household,
+              categoryId as string,
+              patch as never,
+            ),
+          );
+        },
+      },
+      {
+        name: 'DeleteCategory',
+        title: 'Delete a category',
+        description:
+          'Delete a category. Its transactions, rules and budget amounts move to moveToCategoryId when ' +
+          'given; one in use needs it.',
+        scope: 'write',
+        input: { categoryId: id, moveToCategoryId: id.optional() },
+        run: async (ctx, a) =>
+          this.categories.deleteCategory(
+            ctx.household,
+            a.categoryId as string,
+            a.moveToCategoryId as string | undefined,
+          ),
+      },
+      {
+        name: 'CreateTag',
+        title: 'Add a tag',
+        description: 'Add a tag, with a color like #2f6fdb.',
+        scope: 'write',
+        input: { name: z.string().min(1).max(40), color: z.string().regex(/^#[0-9a-fA-F]{6}$/) },
+        run: async (ctx, a) => this.categories.createTag(ctx.household, a as never),
+      },
+      {
+        name: 'UpdateTag',
+        title: 'Change a tag',
+        description: 'Rename a tag or change its color.',
+        scope: 'write',
+        input: {
+          tagId: id,
+          name: z.string().min(1).max(40).optional(),
+          color: z
+            .string()
+            .regex(/^#[0-9a-fA-F]{6}$/)
+            .optional(),
+        },
+        run: async (ctx, a) => {
+          const { tagId, ...patch } = a;
+          return this.categories.updateTag(ctx.household, tagId as string, patch as never);
+        },
+      },
+      {
+        name: 'DeleteTag',
+        title: 'Delete a tag',
+        description: 'Delete a tag; it comes off every transaction.',
+        scope: 'write',
+        input: { tagId: id },
+        run: async (ctx, a) => {
+          await this.categories.deleteTag(ctx.household, a.tagId as string);
+          return { deleted: a.tagId };
+        },
+      },
+      {
+        name: 'CreateRule',
+        title: 'Make a rule',
+        description:
+          'Make a rule for new transactions, last in order. Use PreviewRule first to see what it would ' +
+          'match, and ApplyRuleToExistingTransactions to run it on past ones. An amount condition is ' +
+          'in currency units.',
+        scope: 'write',
+        input: {
+          name: z.string().max(80).optional(),
+          scope: ruleScopeSchema.optional(),
+          conditions: z.record(z.string(), z.unknown()),
+          actions: z.record(z.string(), z.unknown()),
+        },
+        run: async (ctx, a) =>
+          units(
+            ctx,
+            await this.rules.create(ctx.household, {
+              scope: (a.scope as 'household' | 'mine' | undefined) ?? 'household',
+              ...(a.name ? { name: a.name as string } : {}),
+              conditions: conditionsInMinor(a.conditions, ctx.currency),
+              actions: ruleActionsSchema.parse(a.actions),
+            } as never),
+          ),
+      },
+      {
+        name: 'UpdateRule',
+        title: 'Change a rule',
+        description: 'Change a rule’s name, conditions, actions, or turn it on or off.',
+        scope: 'write',
+        input: {
+          ruleId: id,
+          name: z.string().max(80).nullable().optional(),
+          enabled: z.boolean().optional(),
+          conditions: z.record(z.string(), z.unknown()).optional(),
+          actions: z.record(z.string(), z.unknown()).optional(),
+        },
+        run: async (ctx, a) => {
+          const patch: Record<string, unknown> = {};
+          if (a.name !== undefined) patch.name = a.name;
+          if (a.enabled !== undefined) patch.enabled = a.enabled;
+          if (a.conditions !== undefined)
+            patch.conditions = conditionsInMinor(a.conditions, ctx.currency);
+          if (a.actions !== undefined) patch.actions = ruleActionsSchema.parse(a.actions);
+          return units(
+            ctx,
+            await this.rules.update(ctx.household, a.ruleId as string, patch as never),
+          );
+        },
+      },
+      {
+        name: 'DeleteRule',
+        title: 'Delete a rule',
+        description: 'Delete a rule. What it already changed stays.',
+        scope: 'write',
+        input: { ruleId: id },
+        run: async (ctx, a) => {
+          await this.rules.remove(ctx.household, a.ruleId as string);
+          return { deleted: a.ruleId };
+        },
+      },
+      {
+        name: 'ReorderRules',
+        title: 'Reorder rules',
+        description: 'Put rules in the order they run: every rule id, first to last.',
+        scope: 'write',
+        input: { ruleIds: z.array(id).min(1).max(1000) },
+        run: async (ctx, a) => {
+          await this.rules.reorder(ctx.household, { ids: a.ruleIds as string[] });
+          return units(ctx, await this.rules.list(ctx.household));
+        },
+      },
+      {
+        name: 'ApplyRuleToExistingTransactions',
+        title: 'Run a rule on past transactions',
+        description:
+          'Run a rule on every past transaction it matches. It changes everything it matches, as in ' +
+          'the app. With dryRun, returns what it would change instead. One change batch.',
+        scope: 'write',
+        input: { ruleId: id, dryRun },
+        run: async (ctx, a) => {
+          const ruleId = a.ruleId as string;
+          if (a.dryRun) {
+            const rule = (await this.rules.list(ctx.household)).find((r) => r.id === ruleId);
+            if (!rule) throw problems.notFound();
+            return units(ctx, {
+              dryRun: true,
+              ...(await this.rules.preview(ctx.household, {
+                scope: rule.scope,
+                conditions: rule.conditions,
+                actions: rule.actions,
+              })),
+            });
+          }
+          const { result, changeBatchId } = await this.#batched(
+            ctx,
+            'ApplyRuleToExistingTransactions',
+            undefined,
+            () => this.rules.apply(ctx.household, ruleId),
+          );
+          return done(changeBatchId, result);
+        },
+      },
+      {
+        name: 'RevertTransactionChangeBatch',
+        title: 'Revert a change',
+        description:
+          'Put back what a change batch did. A transaction changed since by anyone is left as it is, ' +
+          'and listed with why. A batch reverts once.',
+        scope: 'write',
+        input: { changeBatchId: id },
+        run: async (ctx, a) => this.batches.revert(ctx.household, a.changeBatchId as string),
       },
     ];
   }

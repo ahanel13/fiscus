@@ -4,6 +4,7 @@ export * from './access-tokens.js';
 export * from './account-layout.js';
 export * from './accounts.js';
 export * from './budgets.js';
+export * from './change-batches.js';
 export * from './connections.js';
 export * from './consent-requests.js';
 export * from './goals.js';

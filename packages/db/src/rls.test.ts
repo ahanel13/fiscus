@@ -37,6 +37,8 @@ describe('row-level security', () => {
     'budget_strategies',
     'budget_templates',
     'budgets',
+    'change_batch_items',
+    'change_batches',
     'categories',
     'connection_secrets',
     'connections',

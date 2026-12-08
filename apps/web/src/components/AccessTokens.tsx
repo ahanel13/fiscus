@@ -281,7 +281,7 @@ function NewToken({
                 <span className="block text-muted">
                   {viewer
                     ? 'A viewer’s token can read, not change things.'
-                    : 'Also change things, as you could. Changes are coming to MCP; until then it reads.'}
+                    : 'Also recategorize, tag, change rules and more, as you could. Each change can be reverted.'}
                 </span>
               </span>
             </Radio>

@@ -260,6 +260,184 @@ describe('MCP', () => {
     expect(res).toEqual({ isError: true, data: 'Not found' });
   });
 
+  describe('changes (step 2, A2)', () => {
+    let restaurants: string;
+    let fresh: string[];
+    const txnIds = async (token: string) =>
+      (
+        (
+          await call(token, 'GetTransactions', {
+            startDate: '2026-11-01',
+            endDate: '2026-11-30',
+            search: 'Fresh Market',
+          })
+        ).data as { transactions: { id: string; categoryId: string | null; displayName: string }[] }
+      ).transactions;
+
+    beforeAll(async () => {
+      const groups = (await call(ids.benToken!, 'GetCategories')).data as {
+        categories: { id: string; name: string }[];
+      }[];
+      restaurants = groups.flatMap((g) => g.categories).find((c) => c.name === 'Restaurants')!.id;
+      fresh = (await txnIds(ids.benToken!)).map((t) => t.id);
+    });
+
+    it('lists change tools only to a token that may change things', async () => {
+      const read = (await mcp(ids.vicToken!, 'tools/list')).body.result.tools as { name: string }[];
+      expect(read.map((t) => t.name)).not.toContain('UpdateTransaction');
+      const write = (await mcp(ids.benToken!, 'tools/list')).body.result.tools as {
+        name: string;
+      }[];
+      expect(write.map((t) => t.name)).toEqual(
+        expect.arrayContaining([
+          'UpdateTransaction',
+          'BulkRecategorizeTransactions',
+          'CreateRule',
+          'ApplyRuleToExistingTransactions',
+          'RevertTransactionChangeBatch',
+        ]),
+      );
+    });
+
+    it('says what a bulk change would do, changes it in one batch, and reverts it', async () => {
+      const dry = await call(ids.benToken!, 'BulkRecategorizeTransactions', {
+        transactionIds: fresh,
+        categoryId: restaurants,
+        dryRun: true,
+      });
+      expect(dry.data).toMatchObject({ dryRun: true, wouldChange: fresh, alreadyThat: [] });
+      expect((await txnIds(ids.benToken!)).every((t) => t.categoryId === ids.groceries)).toBe(true);
+
+      const res = await call(ids.benToken!, 'BulkRecategorizeTransactions', {
+        transactionIds: fresh,
+        categoryId: restaurants,
+      });
+      const batch = (res.data as { changeBatchId: string }).changeBatchId;
+      expect(batch).toMatch(/^[0-9a-f-]{36}$/);
+      expect((await txnIds(ids.benToken!)).every((t) => t.categoryId === restaurants)).toBe(true);
+      // In the activity, as Ben's.
+      const { rows } = await owner.query(
+        `SELECT count(*)::int AS n FROM audit_events
+         WHERE household_id = $1 AND action = 'change_batch.recorded'`,
+        [hid],
+      );
+      expect(rows[0].n).toBeGreaterThan(0);
+
+      const back = await call(ids.benToken!, 'RevertTransactionChangeBatch', {
+        changeBatchId: batch,
+      });
+      expect(back.data).toMatchObject({ reverted: expect.arrayContaining(fresh), skipped: [] });
+      expect((await txnIds(ids.benToken!)).every((t) => t.categoryId === ids.groceries)).toBe(true);
+      // Once.
+      const again = await call(ids.benToken!, 'RevertTransactionChangeBatch', {
+        changeBatchId: batch,
+      });
+      expect(again.isError).toBe(true);
+    });
+
+    it('leaves a transaction changed since as it is, and says so', async () => {
+      const [first, second] = fresh as [string, string];
+      const res = await call(ids.benToken!, 'BulkUpdateTransactions', {
+        transactionIds: [first, second],
+        needsReview: false,
+      });
+      const batch = (res.data as { changeBatchId: string }).changeBatchId;
+      // Ann renames one of them afterwards.
+      const annWrite = (
+        await ann.post(tokens(), { name: 'Ann write', scope: 'write', expiresInDays: 30 })
+      ).body.data.token as string;
+      ids.annWrite = annWrite;
+      await call(annWrite, 'UpdateTransaction', {
+        transactionId: first,
+        merchantName: 'Fresh Mkt',
+      });
+      const back = await call(ids.benToken!, 'RevertTransactionChangeBatch', {
+        changeBatchId: batch,
+      });
+      expect(back.data).toEqual({
+        changeBatchId: batch,
+        reverted: [second],
+        skipped: [{ transactionId: first, reason: 'changed_since' }],
+      });
+    });
+
+    it('reverts only your own batches', async () => {
+      const res = await call(ids.annWrite!, 'UpdateTransaction', {
+        transactionId: fresh[1],
+        merchantName: 'Fresh Market (Ann)',
+      });
+      const batch = (res.data as { changeBatchId: string }).changeBatchId;
+      const ben = await call(ids.benToken!, 'RevertTransactionChangeBatch', {
+        changeBatchId: batch,
+      });
+      expect(ben).toEqual({ isError: true, data: 'Not found' });
+      const annBack = await call(ids.annWrite!, 'RevertTransactionChangeBatch', {
+        changeBatchId: batch,
+      });
+      expect((annBack.data as { reverted: string[] }).reverted).toEqual([fresh[1]]);
+    });
+
+    it('[TXN-04/MEM] can’t change what its member can’t: Ann’s private account', async () => {
+      const { rows } = await owner.query(`SELECT id FROM transactions WHERE account_id = $1`, [
+        ids.annPrivate,
+      ]);
+      const res = await call(ids.benToken!, 'UpdateTransaction', {
+        transactionId: rows[0].id,
+        merchantName: 'Mine now',
+      });
+      expect(res.isError).toBe(true);
+    });
+
+    it('adds a transaction in a batch, which reverting removes', async () => {
+      const res = await call(ids.benToken!, 'CreateTransaction', {
+        accountId: ids.joint,
+        date: '2026-11-25',
+        amount: -12.5,
+        merchantName: 'Corner Cafe',
+        categoryId: restaurants,
+      });
+      const made = res.data as {
+        changeBatchId: string;
+        transaction: { id: string; amount: number };
+      };
+      expect(made.transaction.amount).toBe(-12.5);
+      await call(ids.benToken!, 'RevertTransactionChangeBatch', {
+        changeBatchId: made.changeBatchId,
+      });
+      const { rows } = await owner.query('SELECT deleted_at FROM transactions WHERE id = $1', [
+        made.transaction.id,
+      ]);
+      expect(rows[0].deleted_at).not.toBeNull();
+    });
+
+    it('makes a rule, previews it on past transactions, applies it in a batch, and reverts it', async () => {
+      const rule = (
+        await call(ids.benToken!, 'CreateRule', {
+          name: 'Fresh Market is dining',
+          conditions: { description: { op: 'contains', value: 'Fresh Market' } },
+          actions: { categoryId: restaurants },
+        })
+      ).data as { id: string };
+      const dry = await call(ids.benToken!, 'ApplyRuleToExistingTransactions', {
+        ruleId: rule.id,
+        dryRun: true,
+      });
+      expect(dry.data).toMatchObject({ dryRun: true, total: 2 });
+      const applied = await call(ids.benToken!, 'ApplyRuleToExistingTransactions', {
+        ruleId: rule.id,
+      });
+      const batch = applied.data as { changeBatchId: string; changed: number };
+      expect(batch.changed).toBe(2);
+      expect((await txnIds(ids.benToken!)).every((t) => t.categoryId === restaurants)).toBe(true);
+      const back = await call(ids.benToken!, 'RevertTransactionChangeBatch', {
+        changeBatchId: batch.changeBatchId,
+      });
+      expect((back.data as { reverted: string[] }).reverted).toHaveLength(2);
+      expect((await txnIds(ids.benToken!)).every((t) => t.categoryId === ids.groceries)).toBe(true);
+      await call(ids.benToken!, 'DeleteRule', { ruleId: rule.id });
+    });
+  });
+
   it('[TOK-01/MEM] notes when a token was used, and stops it the moment it’s revoked', async () => {
     const used = (await ben.get(tokens())).body.data[0];
     expect(used.lastUsedAt).not.toBeNull();

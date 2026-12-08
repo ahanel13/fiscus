@@ -9,8 +9,9 @@ Its decisions are **A1–A10**, collected [at the end](#decisions). Monarch is t
 is what this household uses today, so Fiscus's should feel the same to the person asking and to
 the model doing the work, and do better where Fiscus can.
 
-**Status:** the decisions were settled with the draft (#566); A1–A4 amend ADR 0009 for MCP. **Step
-1 is built** (§6): access tokens, the endpoint, the read tools and the stdio bridge. Each read takes
+**Status:** the decisions were settled with the draft (#566); A1–A4 amend ADR 0009 for MCP. **Steps
+1 and 2 are built** (§6): access tokens, the endpoint, the read tools, the stdio bridge, and
+the transaction, category, tag and rule changes with their revert. Each read takes
 `startDate`/`endDate`, or a preset `range` (`last_month`, `ytd`, …), as the app's ranges do.
 
 **About the screens.** They're static HTML prototypes in
@@ -73,7 +74,9 @@ are in the currency's units (`-229.78`), as Monarch's are.
 - `RevertTransactionChangeBatch` (and **Undo** on the activity entry in Fiscus) puts a batch back.
   `GetTransactionChangeHistory` lists a transaction's changes, as Monarch's does.
 - What would change a lot says so first: `PreviewRule` before a rule, and `dryRun: true` on the
-  bulk tools returns what would change without changing it. Applying a rule to existing
+  bulk tools (and on `ApplyRuleToExistingTransactions`) returns what would change without changing
+  it. *As built:* creating a transaction is revertible (it's removed); deleting one and splitting
+  one aren't, and say so. Category, tag and rule changes aren't change batches. Applying a rule to existing
   transactions changes everything it matches, as it does in the app.
 - The client's own permission prompt is the check before each call. Claude Code asks before every
   write tool unless you allow it.
@@ -177,7 +180,7 @@ signed in with OAuth. Fiscus adds OAuth 2.1 (PKCE) for that once it runs at a pu
 | Step | What | Issues |
 |---|---|---|
 | 1 | Tokens (make, list, revoke; owners' view), `/api/v1/mcp`, the read tools, the stdio bridge (built) | #26, #202, #204, #208 |
-| 2 | Transaction, category, tag and rule changes; change batches and their revert | #205, #206 |
+| 2 | Transaction, category, tag and rule changes; change batches and their revert (built) | #205, #206 |
 | 3 | Budget, goal and account changes; `GetSharedCosts`, attribution | #206 |
 | 4 | OAuth for a claude.ai connector, at a public address | (new) |
 | 5 | The in-app assistant, designed in this walkthrough when it starts | #203, #207, #209 |
@@ -229,6 +232,5 @@ recategorizing, rule previews, change history and revert.
   scripts would do.
 - **Never-expiring tokens:** allowed (as above), or a year at most? Proposal: allowed, and owners
   see them.
-- **Undo window:** can any change batch be reverted, however old, or only while nothing changed
-  the same transactions since? Proposal: only while nothing changed them since, and the revert says
-  which ones it couldn't.
+- **Undo window (settled with step 2):** a batch reverts once, and only the transactions nothing
+  has changed since; the revert lists the rest with why (changed since, gone, or refused).

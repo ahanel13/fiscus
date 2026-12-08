@@ -134,6 +134,7 @@ export class McpController {
           userId: t.user_id,
         },
         currency: t.currency,
+        tokenId: t.token_id,
       },
     };
   }
