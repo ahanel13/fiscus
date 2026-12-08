@@ -28,5 +28,6 @@ import { SplitPoliciesService } from './split-policies.service.js';
     SharedCostsService,
     SplitPoliciesService,
   ],
+  exports: [SharedCostsService],
 })
 export class SharedCostsModule {}

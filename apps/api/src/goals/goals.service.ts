@@ -759,6 +759,67 @@ export class GoalsService {
     });
   }
 
+  /**
+   * Takes part of a fixed claim back (the MCP's ReduceGoalAllocation, #206): what's left stays
+   * claimed, and taking all of it releases the claim. Owners only, as setting a claim is; the money
+   * stays in the account.
+   */
+  async reduce(
+    ctx: HouseholdContext,
+    goalId: string,
+    accountId: string,
+    amountMinor: number,
+  ): Promise<Goal> {
+    return this.scope.run(ctx, async (tx, activity) => {
+      if (ctx.role === 'viewer') throw problems.forbidden('Viewers don’t claim accounts.');
+      const row = await findGoal(tx, goalId);
+      if (row.archivedAt) {
+        throw new Problem(409, 'goal_archived', `${row.name} is put away`, 'Bring it back first.');
+      }
+      const [existing] = await tx
+        .select()
+        .from(goalClaims)
+        .where(and(eq(goalClaims.goalId, goalId), eq(goalClaims.accountId, accountId)));
+      if (!existing) {
+        throw new Problem(404, 'no_claim', `${row.name} has nothing from that account`);
+      }
+      if (existing.amountMinor === null) {
+        throw new Problem(
+          422,
+          'percent_claim',
+          `${row.name} draws on that account by a percentage`,
+          'Change its percentage on the goal instead.',
+        );
+      }
+      if (amountMinor > existing.amountMinor) {
+        throw new Problem(
+          422,
+          'more_than_claimed',
+          'That’s more than the goal has from that account',
+          `It has ${existing.amountMinor} (minor units) from it.`,
+        );
+      }
+      const left = existing.amountMinor - amountMinor;
+      if (left > 0) {
+        await setClaim(tx, ctx, row, accountId, { amountMinor: left });
+        await record(activity, row, 'goal.claim_set', { name: row.name, amountMinor: left });
+        await tellCoOwners(tx, activity, row, accountId, 'goal.joint_claim_set', {
+          amountMinor: left,
+        });
+      } else {
+        const [gone] = await tx
+          .delete(goalClaims)
+          .where(and(eq(goalClaims.goalId, goalId), eq(goalClaims.accountId, accountId)))
+          .returning();
+        if (!gone) throw problems.forbidden('Only the account’s owners take its claims off.');
+        await event(tx, ctx, gone, 'released', null);
+        await record(activity, row, 'goal.claim_released', { name: row.name });
+        await tellCoOwners(tx, activity, row, accountId, 'goal.joint_claim_released', {});
+      }
+      return this.#one(tx, ctx, goalId);
+    });
+  }
+
   async #one(tx: Executor, ctx: HouseholdContext, goalId: string): Promise<Goal> {
     const row = await findGoal(tx, goalId);
     const claims = await tx.select().from(goalClaims).where(eq(goalClaims.goalId, goalId));

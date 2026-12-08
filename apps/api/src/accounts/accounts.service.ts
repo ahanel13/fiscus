@@ -664,6 +664,103 @@ export class AccountsService {
   }
 
   /**
+   * Balance history for an account with no bank connection (the MCP's UpdateAccountBalanceHistory,
+   * #206), as Monarch's: the entries replace the balances entered between their first and last
+   * day, and the days between carry the one before forward, as everywhere else. Owners only, never
+   * a future day; one transaction and one activity entry. With `dryRun`, says what it would do.
+   */
+  async setBalances(
+    ctx: HouseholdContext,
+    accountId: string,
+    entries: { asOf: string; amountMinor: number }[],
+    dryRun = false,
+  ): Promise<{
+    dryRun: boolean;
+    from: string;
+    to: string;
+    written: number;
+    replaced: string[];
+    latestChanges: boolean;
+  }> {
+    return this.scope.run(ctx, async (tx, activity) => {
+      const level = (await accessLevels(tx)).get(accountId);
+      if (level !== 'owner') throw notVisibleOrForbidden(level);
+      const [account] = await tx
+        .select({ connectionId: accounts.connectionId })
+        .from(accounts)
+        .where(eq(accounts.id, accountId));
+      if (account?.connectionId) {
+        throw new Problem(
+          422,
+          'synced_account',
+          'This account’s balances come from its bank',
+          'Only an account with no bank connection takes a balance history.',
+        );
+      }
+      const hh = await this.#household(tx, ctx);
+      const byDay = new Map(entries.map((e) => [e.asOf, e.amountMinor]));
+      const days = [...byDay.keys()].sort();
+      const from = days[0]!;
+      const to = days.at(-1)!;
+      if (to > todayIn(hh.timezone)) throw futureDate();
+      const existing = await tx
+        .select({ asOf: balanceSnapshots.asOf, source: balanceSnapshots.source })
+        .from(balanceSnapshots)
+        .where(
+          and(
+            eq(balanceSnapshots.accountId, accountId),
+            gte(balanceSnapshots.asOf, from),
+            lte(balanceSnapshots.asOf, to),
+            sql`${balanceSnapshots.source} <> 'computed'`,
+          ),
+        );
+      const [latest] = await tx
+        .select({ asOf: balanceSnapshots.asOf })
+        .from(balanceSnapshots)
+        .where(eq(balanceSnapshots.accountId, accountId))
+        .orderBy(desc(balanceSnapshots.asOf))
+        .limit(1);
+      const summary = {
+        from,
+        to,
+        written: days.length,
+        replaced: existing.map((e) => e.asOf).sort(),
+        latestChanges: !latest || to >= latest.asOf,
+      };
+      if (dryRun) return { dryRun: true, ...summary };
+      await tx
+        .delete(balanceSnapshots)
+        .where(
+          and(
+            eq(balanceSnapshots.accountId, accountId),
+            gte(balanceSnapshots.asOf, from),
+            lte(balanceSnapshots.asOf, to),
+          ),
+        );
+      await tx.insert(balanceSnapshots).values(
+        days.map((asOf) => ({
+          accountId,
+          householdId: ctx.householdId,
+          asOf,
+          balanceMinor: byDay.get(asOf)!,
+          availableMinor: null,
+          creditLimitMinor: null,
+          source: 'manual' as const,
+        })),
+      );
+      await recomputeBalances(tx, accountId);
+      await activity.record({
+        action: 'account.balance_history_set',
+        targetType: 'account',
+        targetId: accountId,
+        accountId,
+        metadata: { from, to, days: days.length, replaced: existing.length },
+      });
+      return { dryRun: false, ...summary };
+    });
+  }
+
+  /**
    * Net worth "visible to you" (F3) under a lens: current assets and liabilities, plus a daily
    * series that carries each account's last balance forward (ADR 0011). Accounts in other
    * currencies are reported, not converted, until #43.
