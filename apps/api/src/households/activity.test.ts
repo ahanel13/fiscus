@@ -4,6 +4,7 @@ import {
   type DbHandle,
   households,
   INSTANCE_SCOPE,
+  tags,
   systemContext,
   verifyChain,
   withContext,
@@ -186,6 +187,69 @@ describe('activity history', () => {
       await sql('DELETE FROM audit_events WHERE household_id = $1 AND seq >= 3', [hid]);
       expect(await verify()).toMatchObject({ ok: false, reason: 'head_mismatch', seq: 2 });
       expect(saved.seq).toBe('3');
+    });
+  });
+  describe('one transaction for several runs (HouseholdScope.atomic, #205)', () => {
+    const tag = (name: string) => ({ householdId: hid, name, color: '#2f6fdb' });
+    const named = async (name: string) =>
+      (await sql(`SELECT id FROM tags WHERE household_id = $1 AND name = $2`, [hid, name])).length;
+    const recordTag = async (
+      tx: Parameters<Parameters<HouseholdScope['run']>[1]>[0],
+      activity: Parameters<Parameters<HouseholdScope['run']>[1]>[1],
+      name: string,
+    ) => {
+      const [row] = await tx.insert(tags).values(tag(name)).returning();
+      await activity.record({ action: 'tag.created', targetType: 'tag', targetId: row!.id });
+    };
+
+    it('commits its runs together, or not at all', async () => {
+      const scope = app.get(HouseholdScope);
+      await scope.atomic(ctx, async () => {
+        await scope.run(ctx, (tx, activity) => recordTag(tx, activity, 'atomic one'));
+        // A run that only reads, after one that wrote, isn't taken for an unrecorded write.
+        await scope.run(ctx, (tx) => tx.select().from(tags));
+        await scope.run(ctx, (tx, activity) => recordTag(tx, activity, 'atomic two'));
+      });
+      expect(await named('atomic one')).toBe(1);
+      expect(await named('atomic two')).toBe(1);
+
+      await expect(
+        scope.atomic(ctx, async () => {
+          await scope.run(ctx, (tx, activity) => recordTag(tx, activity, 'rolled back'));
+          throw new Error('after the change');
+        }),
+      ).rejects.toThrow('after the change');
+      expect(await named('rolled back')).toBe(0);
+    });
+
+    it('rolls a run that throws back to its own savepoint, and carries on', async () => {
+      const scope = app.get(HouseholdScope);
+      await scope.atomic(ctx, async () => {
+        await expect(
+          scope.run(ctx, async (tx, activity) => {
+            await recordTag(tx, activity, 'refused');
+            // A database error aborts the savepoint, not the whole transaction.
+            await tx.insert(tags).values(tag('refused'));
+          }),
+        ).rejects.toThrow();
+        await scope.run(ctx, (tx, activity) => recordTag(tx, activity, 'kept'));
+      });
+      expect(await named('refused')).toBe(0);
+      expect(await named('kept')).toBe(1);
+    });
+
+    it('still refuses a run inside it that writes without recording', async () => {
+      const scope = app.get(HouseholdScope);
+      await expect(
+        scope.atomic(ctx, async () => {
+          await scope.run(ctx, (tx, activity) => recordTag(tx, activity, 'recorded first'));
+          await scope.run(ctx, async (tx) => {
+            await tx.insert(tags).values(tag('unrecorded'));
+          });
+        }),
+      ).rejects.toThrow(UnrecordedWriteError);
+      expect(await named('recorded first')).toBe(0);
+      expect(await named('unrecorded')).toBe(0);
     });
   });
 });

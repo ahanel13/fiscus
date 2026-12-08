@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { FieldCrypto } from '@fiscus/crypto';
 import {
   type DbHandle,
@@ -23,6 +24,20 @@ export {
   UnrecordedWriteError,
 } from '@fiscus/ledger';
 
+/** The transaction `atomic` opened, which runs for the same member inside it join. */
+interface Open {
+  tx: Executor;
+  householdId: string;
+  memberId: string;
+  userId: string;
+}
+const opened = new AsyncLocalStorage<Open>();
+const sameMember = (o: Open | undefined, ctx: HouseholdContext): o is Open =>
+  !!o &&
+  o.householdId === ctx.householdId &&
+  o.memberId === ctx.memberId &&
+  o.userId === ctx.userId;
+
 /**
  * The only way household feature code reaches the database. Every query runs in a transaction
  * carrying the household context that row-level security enforces (#18/#19), and any transaction
@@ -40,6 +55,8 @@ export class HouseholdScope {
     ctx: HouseholdContext,
     fn: (tx: Executor, activity: HouseholdActivity) => Promise<T>,
   ): Promise<T> {
+    const open = opened.getStore();
+    if (sameMember(open, ctx)) return this.#nested(open, ctx, fn);
     return withContext(
       this.db.db,
       { householdId: ctx.householdId, memberId: ctx.memberId, userId: ctx.userId, system: false },
@@ -52,6 +69,53 @@ export class HouseholdScope {
           fn,
         ),
     );
+  }
+
+  /**
+   * Runs `fn` and every `run` it makes as the same member in **one** transaction, so they commit or
+   * roll back together: a change and the record that makes it revertible (#205, the MCP's change
+   * batches). Each `run` inside is a savepoint with its own activity gate, which answers for its own
+   * writes only; one that throws rolls back to its savepoint, so a caller can catch it and go on.
+   * Opt-in: a plain `run` still opens its own transaction. Runs inside must not be concurrent (one
+   * connection), so await them one at a time.
+   */
+  atomic<T>(ctx: HouseholdContext, fn: () => Promise<T>): Promise<T> {
+    if (sameMember(opened.getStore(), ctx)) return fn();
+    return withContext(
+      this.db.db,
+      { householdId: ctx.householdId, memberId: ctx.memberId, userId: ctx.userId, system: false },
+      (tx) =>
+        opened.run(
+          { tx, householdId: ctx.householdId, memberId: ctx.memberId, userId: ctx.userId },
+          fn,
+        ),
+    );
+  }
+
+  /** A `run` inside `atomic`: a savepoint in its transaction, gated on its own writes (ADR 0013). */
+  #nested<T>(
+    open: Open,
+    ctx: HouseholdContext,
+    fn: (tx: Executor, activity: HouseholdActivity) => Promise<T>,
+  ): Promise<T> {
+    return open.tx.transaction(async (sp) => {
+      // The write flag is the transaction's; earlier runs already answered for theirs, so this one
+      // starts it clear, and puts it back after (a savepoint that rolls back restores it anyway).
+      const { rows } = await sp.execute<{ wrote: string }>(
+        sql`SELECT coalesce(current_setting('fiscus.household_write', true), '') AS wrote`,
+      );
+      const earlier = rows[0]?.wrote === 'on';
+      if (earlier) await sp.execute(sql`SELECT set_config('fiscus.household_write', '', true)`);
+      const result = await guardActivity(
+        sp,
+        ctx.householdId,
+        { kind: 'user', userId: ctx.userId, memberId: ctx.memberId },
+        this.crypto,
+        fn,
+      );
+      if (earlier) await sp.execute(sql`SELECT set_config('fiscus.household_write', 'on', true)`);
+      return result;
+    });
   }
 
   /**

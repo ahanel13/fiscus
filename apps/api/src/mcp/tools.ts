@@ -424,31 +424,34 @@ export class McpTools {
   }
 
   /**
-   * Runs a change and records it as one batch (A2): the transactions as they were before and after.
+   * Runs a change and records it as one batch (A2): the transactions as they were before and after,
+   * all in one database transaction (#205), so the change is never there without its revert data.
    * `ids` limits the snapshot to those transactions; without them it's every one the member sees,
    * for a rule, which may change any.
    */
-  async #batched<T>(
+  #batched<T>(
     ctx: ToolContext,
     tool: string,
     ids: readonly string[] | undefined,
     change: () => Promise<T>,
     created?: (result: T) => string,
   ): Promise<{ result: T; changeBatchId: string | null }> {
-    const before = await this.batches.snapshot(ctx.household, ids);
-    const result = await change();
-    const after = await this.batches.snapshot(
-      ctx.household,
-      ids ? [...ids, ...(created ? [created(result)] : [])] : undefined,
-    );
-    const changeBatchId = await this.batches.record(
-      ctx.household,
-      tool,
-      ctx.tokenId,
-      before,
-      after,
-    );
-    return { result, changeBatchId };
+    return this.scope.atomic(ctx.household, async () => {
+      const before = await this.batches.snapshot(ctx.household, ids);
+      const result = await change();
+      const after = await this.batches.snapshot(
+        ctx.household,
+        ids ? [...ids, ...(created ? [created(result)] : [])] : undefined,
+      );
+      const changeBatchId = await this.batches.record(
+        ctx.household,
+        tool,
+        ctx.tokenId,
+        before,
+        after,
+      );
+      return { result, changeBatchId };
+    });
   }
 
   #write(): Tool[] {
