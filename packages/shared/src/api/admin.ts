@@ -201,3 +201,24 @@ export const grantOwnershipSchema = z.strictObject({
   reason: z.string().trim().min(10).max(500),
 });
 export type GrantOwnership = z.infer<typeof grantOwnershipSchema>;
+
+// ── Prices (#143, investments walkthrough I16, ADR 0004) ────────────────────────────────────────
+
+export const PRICE_PROVIDER_NAMES = ['finnhub'] as const;
+
+/** GET /admin/prices: the server's price provider, never its key. */
+export const pricesStatusSchema = z.strictObject({
+  provider: z.enum(PRICE_PROVIDER_NAMES).nullable(),
+  /** A key is saved but couldn't be decrypted: set it again. */
+  keyUnreadable: z.boolean(),
+  /** When prices were last fetched. */
+  lastFetchedAt: z.string().nullable(),
+});
+export type PricesStatus = z.infer<typeof pricesStatusSchema>;
+
+/** PUT /admin/prices: the provider and its key. */
+export const setPricesSchema = z.strictObject({
+  provider: z.enum(PRICE_PROVIDER_NAMES),
+  apiKey: z.string().trim().min(8).max(200),
+});
+export type SetPrices = z.infer<typeof setPricesSchema>;

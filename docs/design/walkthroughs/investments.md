@@ -199,6 +199,15 @@ always wins.** The worker fetches closing prices once a day for every security a
 says so. A security the provider doesn't know asks for a price, and a manually set price is kept
 until replaced. Synced accounts' prices come with their holdings and are used when newer.
 
+*As built (#143):* Server → Prices sets the provider: **Finnhub** first (a free key covers daily US
+closes), its key encrypted with the instance key and never shown. None is set by default, so
+households set prices by hand until an admin chooses one (the open question, settled as proposed).
+The worker asks once a day for each ticker held (`fiscus_held_tickers`: tickers only) and records
+the closes in `prices`, which belongs to no household; a provider that's down leaves the last
+prices, each with its date. A holding is valued at the price set by hand, else the newest of the
+server's close and the bank's or the last trade's, and says which (**Set a price** on each
+holding).
+
 ---
 
 ## 7. On a phone
@@ -234,7 +243,7 @@ until replaced. Synced accounts' prices come with their holdings and are used wh
 | Step | What | Issues |
 |---|---|---|
 | 1 | Securities, holdings, lots and investment transactions, from Plaid and by hand (by hand built; Plaid next) | #87, #142 |
-| 2 | Daily prices and the price provider | #143 |
+| 2 | Daily prices and the price provider (built) | #143 |
 | 3 | Performance: value split, TWR and money-weighted, gains | #144 |
 | 4 | Allocation, overrides, diversification insights | #145, #148 |
 | 5 | Manual assets and crypto | #146, #151, #152 |
@@ -285,9 +294,8 @@ manual assets, a benchmark.
 - **Plaid investments billing.** Investments is consented at Link already (PLAID_PLAN), billed on
   first `/investments/holdings/get`. Read it for every investment account, or only once someone
   opens Investments? Proposal: on first visit, then with each sync.
-- **Which price provider by default.** ADR 0004 lists Yahoo-compatible, Alpha Vantage, Finnhub and
-  manual. Proposal: manual only until an admin sets one up, with Server → Prices beside Server →
-  Email.
+- **Which price provider by default (settled with #143):** manual only until an admin sets one up,
+  with Server → Prices beside Server → Email; Finnhub is the first provider.
 - **Goals' growth rate (#140) from history.** Once performance exists, a goal on an investment
   account could suggest its account's long-run return instead of 5%. Proposal: later, as a
   suggestion only.

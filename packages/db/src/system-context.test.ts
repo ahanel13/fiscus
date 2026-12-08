@@ -656,6 +656,11 @@ describe('system context belongs to the worker', () => {
       'notification_deliveries.updated_at',
       'plaid_webhook_stats.count',
       'plaid_webhook_stats.last_at',
+      // A day's price fetched again replaces it (0137, #143).
+      'prices.close',
+      'prices.currency',
+      'prices.fetched_at',
+      'prices.provider',
       // Who looks after a bill: handed over, or passed on when someone leaves (0077).
       'recurring_series.responsible_member_id',
       'recurring_series.updated_at',
