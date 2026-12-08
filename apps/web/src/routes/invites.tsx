@@ -3,6 +3,7 @@ import type { Household, InviteSummary, MemberRole } from '@fiscus/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Share2, UserPlus } from 'lucide-react';
 import { type FormEvent, useRef, useState } from 'react';
+import { copyText } from '../lib/clipboard.js';
 import { api, type ApiError } from '../api/client.js';
 import {
   Alert,
@@ -33,32 +34,6 @@ const ROLE_HELP: Record<MemberRole, string> = {
 };
 
 export const invitesQueryKey = (householdId: string) => ['households', householdId, 'invites'];
-
-/**
- * Copies text. The Clipboard API only works on HTTPS or localhost, and a LAN instance on plain
- * HTTP is neither, so this falls back to selecting the text and the older copy command.
- */
-export async function copyText(text: string, field?: HTMLInputElement | null): Promise<boolean> {
-  try {
-    if (window.isSecureContext && navigator.clipboard) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // fall through
-  }
-  const input = field ?? Object.assign(document.createElement('textarea'), { value: text });
-  if (!field) document.body.append(input);
-  input.select();
-  let ok: boolean;
-  try {
-    ok = document.execCommand('copy');
-  } catch {
-    ok = false;
-  }
-  if (!field) input.remove();
-  return ok;
-}
 
 /** The link an invite makes, with Copy, and Share where the device has a share sheet. */
 export function InviteLink({ url, shareTitle }: { url: string; shareTitle: string }) {
