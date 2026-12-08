@@ -19,7 +19,9 @@ CREATE UNIQUE INDEX "prices_symbol_as_of" ON "prices" USING btree ("symbol","as_
 -- never which household holds them.
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON prices FROM fiscus_app, fiscus_maintenance;
 --> statement-breakpoint
-GRANT SELECT, INSERT, UPDATE ON prices TO fiscus_steward;
+GRANT SELECT, INSERT ON prices TO fiscus_steward;
+--> statement-breakpoint
+GRANT UPDATE (close, currency, provider, fetched_at) ON prices TO fiscus_steward;
 --> statement-breakpoint
 GRANT SELECT ON securities, holdings TO fiscus_steward;
 --> statement-breakpoint
