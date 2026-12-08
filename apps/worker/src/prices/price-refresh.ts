@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { FieldCrypto } from '@fiscus/crypto';
-import { type Database, readStoredPrices } from '@fiscus/db';
+import { type Database, readStoredPrices, systemContext, withContext } from '@fiscus/db';
 import { describeError } from '@fiscus/env';
+import { revalueHoldingAccounts } from '@fiscus/ledger';
+import { todayIn } from '@fiscus/shared';
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { FinnhubProvider } from './finnhub.js';
@@ -12,6 +14,9 @@ import { type PriceProvider, ProviderUnavailable, type Quote } from './provider.
 // tickers only, never who holds them) and records the closes (fiscus_record_prices). A ticker the
 // provider doesn't know is skipped; households set its price by hand. If the provider can't be
 // reached, it stops and keeps the last prices, each with its date: nothing breaks.
+//
+// After each look, investment accounts entered by hand are revalued from their holdings at the
+// newest prices (#142), so net worth follows the market. It writes only what changed.
 
 export interface PriceRefreshOptions {
   /** How often it looks; it fetches at most once a day. */
@@ -73,6 +78,33 @@ export class PriceRefresh {
     } catch (error) {
       this.#logger.error(`Price refresh failed: ${describeError(error)}`);
     }
+    await this.revalue();
+  }
+
+  /** Revalues each household's investment accounts entered by hand. Returns the days changed. */
+  async revalue(): Promise<number> {
+    const now = this.#options.now?.() ?? new Date();
+    let changed = 0;
+    try {
+      const { rows } = await this.#db.execute<{ household_id: string; timezone: string }>(
+        sql`SELECT household_id, timezone FROM fiscus_holding_households()`,
+      );
+      for (const { household_id: householdId, timezone } of rows) {
+        try {
+          const r = await withContext(this.#db, systemContext(householdId), (tx) =>
+            revalueHoldingAccounts(tx, todayIn(timezone, now)),
+          );
+          changed += r.changed;
+        } catch (error) {
+          this.#logger.error(
+            `Revaluing holdings for ${householdId} failed: ${describeError(error)}`,
+          );
+        }
+      }
+    } catch (error) {
+      this.#logger.error(`Revaluing holdings failed: ${describeError(error)}`);
+    }
+    return changed;
   }
 
   /** Fetches today's closes once a day. Returns how many prices it recorded. */

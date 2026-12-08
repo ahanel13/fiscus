@@ -258,4 +258,103 @@ describe('investments', () => {
       expect(await vti(ann)).toMatchObject({ priceSource: 'provider' });
     });
   });
+  describe('net worth follows holdings (#142)', () => {
+    const snapshots = async (accountId: string) =>
+      (
+        await owner.query(
+          `SELECT as_of::text AS "asOf", balance_minor::int AS "minor", source::text AS source
+           FROM balance_snapshots WHERE account_id = $1 ORDER BY as_of`,
+          [accountId],
+        )
+      ).rows;
+    const netWorth = async () => (await ann.get(`${base()}/net-worth`)).body.data.netWorthMinor;
+
+    it('values an account entered by hand from its holdings, from its first trade on', async () => {
+      const id = await account('Ann’s taxable', [ids.ann!], 'full');
+      for (const [day, minor] of [
+        ['2026-10-01', 500_000],
+        ['2026-11-10', 700_000],
+      ] as const) {
+        const res = await ann.request('PUT', `${base()}/accounts/${id}/balances/${day}`, {
+          amountMinor: minor,
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+      }
+      const before = await netWorth();
+      expect(
+        (
+          await trade(ann, id, {
+            date: '2026-11-01',
+            type: 'buy',
+            security: { ticker: 'ABCD', name: 'Abcd Inc' },
+            quantity: 10,
+            price: 100,
+          })
+        ).status,
+      ).toBe(201);
+      const rows = await snapshots(id);
+      // The balance entered before the first trade stays; the one after is replaced.
+      expect(rows[0]).toEqual({ asOf: '2026-10-01', minor: 500_000, source: 'manual' });
+      expect(rows[1]).toEqual({ asOf: '2026-11-01', minor: 100_000, source: 'holdings' });
+      expect(rows.filter((r) => r.source === 'manual')).toHaveLength(1);
+      expect(rows.at(-1)).toMatchObject({ minor: 100_000, source: 'holdings' });
+      expect((await ann.get(`${base()}/accounts/${id}`)).body.data.balance.amountMinor).toBe(
+        100_000,
+      );
+      expect(await netWorth()).toBe(before - 600_000);
+      ids.taxable = id;
+    });
+
+    it('moves with a price set by hand, and with a newer close', async () => {
+      const id = ids.taxable!;
+      const security = (await ann.get(`${base()}/investments`)).body.data.holdings.find(
+        (h: { security: { ticker: string } }) => h.security.ticker === 'ABCD',
+      ).security.id;
+      await owner.query(
+        `INSERT INTO prices (symbol, as_of, close, provider) VALUES ('ABCD', '2026-11-05', 110, 'fake')`,
+      );
+      expect(
+        (
+          await ann.request('PUT', `${base()}/securities/${security}/price`, {
+            price: '150',
+            asOf: '2026-11-20',
+          })
+        ).status,
+      ).toBe(204);
+      const rows = await snapshots(id);
+      expect(rows.find((r) => r.asOf === '2026-11-05')).toEqual({
+        asOf: '2026-11-05',
+        minor: 110_000,
+        source: 'holdings',
+      });
+      expect(rows.find((r) => r.asOf === '2026-11-20')?.minor).toBe(150_000);
+      expect(rows.at(-1)?.minor).toBe(150_000);
+      // Clearing it goes back to the server's close; running again changes nothing more.
+      expect((await ann.delete(`${base()}/securities/${security}/price`)).status).toBe(204);
+      expect((await snapshots(id)).at(-1)?.minor).toBe(110_000);
+    });
+
+    it('refuses a balance set by hand on it', async () => {
+      const res = await ann.request(
+        'PUT',
+        `${base()}/accounts/${ids.taxable}/balances/2026-12-01`,
+        {
+          amountMinor: 1,
+        },
+      );
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('valued_by_holdings');
+    });
+
+    it('goes back to the balances entered when its last trade is deleted', async () => {
+      const id = ids.taxable!;
+      const [t] = (await ann.get(`${base()}/accounts/${id}/investment-transactions`)).body.data;
+      expect(
+        (await ann.delete(`${base()}/accounts/${id}/investment-transactions/${t.id}`)).status,
+      ).toBe(204);
+      expect(await snapshots(id)).toEqual([
+        { asOf: '2026-10-01', minor: 500_000, source: 'manual' },
+      ]);
+    });
+  });
 });

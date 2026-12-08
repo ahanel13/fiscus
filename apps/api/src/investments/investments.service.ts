@@ -9,7 +9,7 @@ import {
   securities,
 } from '@fiscus/db';
 import { type LotTransaction, replayLots } from '@fiscus/domain';
-import { accessLevels } from '@fiscus/ledger';
+import { accessLevels, revalueHoldingAccounts } from '@fiscus/ledger';
 import {
   type CreateInvestmentTransaction,
   type Holding,
@@ -18,6 +18,7 @@ import {
   type Lens,
   minorUnitExponent,
   type Security,
+  todayIn,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
@@ -250,7 +251,10 @@ export class InvestmentsService {
           createdByMemberId: ctx.memberId,
         })
         .returning();
-      if (sec && TRADE_TYPES.has(input.type)) await this.#replay(tx, ctx, accountId, sec);
+      if (sec && TRADE_TYPES.has(input.type)) {
+        await this.#replay(tx, ctx, accountId, sec);
+        await this.#revalue(tx, ctx, [accountId]);
+      }
       await record(activity, 'investment_transaction.created', row!.id, accountId, {
         type: input.type,
       });
@@ -271,6 +275,7 @@ export class InvestmentsService {
       if (row.securityId) {
         const [sec] = await tx.select().from(securities).where(eq(securities.id, row.securityId));
         if (sec) await this.#replay(tx, ctx, accountId, sec);
+        await this.#revalue(tx, ctx, [accountId]);
       }
       await record(activity, 'investment_transaction.deleted', id, accountId, { type: row.type });
     });
@@ -297,6 +302,17 @@ export class InvestmentsService {
         .where(eq(securities.id, securityId))
         .returning({ id: securities.id });
       if (!row) throw problems.notFound();
+      // The accounts you own that hold it are revalued now; the rest with the worker's next pass.
+      const levels = await accessLevels(tx);
+      const holders = await tx
+        .selectDistinct({ accountId: holdings.accountId })
+        .from(holdings)
+        .where(eq(holdings.securityId, securityId));
+      await this.#revalue(
+        tx,
+        ctx,
+        holders.map((h) => h.accountId).filter((id) => levels.get(id) === 'owner'),
+      );
       await activity.record({
         action: price ? 'security.price_set' : 'security.price_cleared',
         targetType: 'security',
@@ -304,6 +320,15 @@ export class InvestmentsService {
         metadata: price ? { price: price.price } : {},
       });
     });
+  }
+
+  /** The accounts' balances from their holdings, through the household's today (#142). */
+  async #revalue(tx: Executor, ctx: HouseholdContext, accountIds: string[]) {
+    const [h] = await tx
+      .select({ timezone: households.timezone })
+      .from(households)
+      .where(eq(households.id, ctx.householdId));
+    await revalueHoldingAccounts(tx, todayIn(h!.timezone), accountIds);
   }
 
   /** Owners only (row-level security says so too); trades come from the bank on a synced one. */

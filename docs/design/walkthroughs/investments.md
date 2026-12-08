@@ -208,6 +208,16 @@ prices, each with its date. A holding is valued at the price set by hand, else t
 server's close and the bank's or the last trade's, and says which (**Set a price** on each
 holding).
 
+*As built (#142):* an investment account entered by hand is **valued from its holdings**, so net
+worth follows the market. From its first trade on, its balance each day is what it held that day
+at that day's price (the price set by hand from its day on; before that the newer of the server's
+close and the last trade's), written as `balance_snapshots(source = holdings)`. Balances entered
+before the first trade stay; those after it are replaced, and **Update balance** gives way to a
+link to its trades. Only securities are counted, not uninvested cash, and a security with no price
+yet, or in another currency than the account's, is left out. A trade or a price set by hand
+revalues it at once; the worker revalues every household's after each price check, writing only
+what changed. Deleting its last trade gives it back the balances entered before.
+
 ---
 
 ## 7. On a phone
@@ -242,7 +252,7 @@ holding).
 
 | Step | What | Issues |
 |---|---|---|
-| 1 | Securities, holdings, lots and investment transactions, from Plaid and by hand (by hand built; Plaid next) | #87, #142 |
+| 1 | Securities, holdings, lots and investment transactions, from Plaid and by hand (by hand built, valued daily into net worth; Plaid later) | #87, #142 |
 | 2 | Daily prices and the price provider (built) | #143 |
 | 3 | Performance: value split, TWR and money-weighted, gains | #144 |
 | 4 | Allocation, overrides, diversification insights | #145, #148 |

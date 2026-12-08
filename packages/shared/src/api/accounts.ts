@@ -270,7 +270,8 @@ export interface BalancePoint {
   amountMinor: number;
   availableMinor: number | null;
   creditLimitMinor: number | null;
-  source: 'provider' | 'computed' | 'manual';
+  /** `holdings`: an investment account entered by hand, valued from its holdings (#142). */
+  source: 'provider' | 'computed' | 'manual' | 'holdings';
 }
 
 export interface NetWorthPoint {

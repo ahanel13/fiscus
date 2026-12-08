@@ -967,6 +967,13 @@
       "when": 1796757530096,
       "tag": "0137_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1796769154102,
+      "tag": "0138_holdings_value",
+      "breakpoints": true
     }
   ]
 }
