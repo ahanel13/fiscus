@@ -101,10 +101,23 @@ export class ChangeBatches {
     return id;
   }
 
-  /** Puts a batch back, as far as it can (A2, the walkthrough's settled open question). */
-  async revert(ctx: HouseholdContext, batchId: string): Promise<RevertResult> {
+  /**
+   * Puts a batch back, as far as it can (A2, the walkthrough's settled open question), in one
+   * database transaction (#205): a transaction that's refused rolls back to its own savepoint and is
+   * listed, and the batch is marked reverted with whatever went back.
+   */
+  revert(ctx: HouseholdContext, batchId: string): Promise<RevertResult> {
+    return this.scope.atomic(ctx, () => this.#revert(ctx, batchId));
+  }
+
+  async #revert(ctx: HouseholdContext, batchId: string): Promise<RevertResult> {
     const batch = await this.scope.run(ctx, async (tx) => {
-      const [b] = await tx.select().from(changeBatches).where(eq(changeBatches.id, batchId));
+      // Locked, so two reverts of the same batch can't both go ahead.
+      const [b] = await tx
+        .select()
+        .from(changeBatches)
+        .where(eq(changeBatches.id, batchId))
+        .for('update');
       if (!b) throw problems.notFound();
       if (b.revertedAt) {
         throw new Problem(409, 'already_reverted', 'This change batch was already reverted');
