@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
   formatMoney,
+  type Holding,
   INVESTMENT_TRANSACTION_TYPES,
   type InvestmentsOverview,
   type InvestmentTransactionType,
@@ -67,6 +68,7 @@ export function InvestmentsPage() {
   const members = useQuery(membersQuery(householdId)).data ?? [];
   const data = useQuery(investmentsQuery(householdId)).data;
   const [adding, setAdding] = useState(false);
+  const [pricing, setPricing] = useState<Holding | null>(null);
   if (!data) {
     return (
       <LoadingRegion label="Loading investments">
@@ -153,9 +155,18 @@ export function InvestmentsPage() {
                             : formatMoney(Math.round(Number(h.price) * 100), h.security.currency)}
                           {h.priceAsOf ? (
                             <span className="block text-xs text-muted">
+                              {h.priceSource === 'manual' ? 'Set by hand, ' : ''}
                               <DateText value={h.priceAsOf} />
                             </span>
                           ) : null}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onPress={() => setPricing(h)}
+                            aria-label={`Set a price for ${h.security.ticker ?? h.security.name}`}
+                          >
+                            Set a price
+                          </Button>
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">
                           {money(h.valueMinor, h.security.currency)}
@@ -175,6 +186,9 @@ export function InvestmentsPage() {
           </Card>
         </>
       )}
+      {pricing ? (
+        <SetPrice householdId={householdId} holding={pricing} onClose={() => setPricing(null)} />
+      ) : null}
       {adding ? (
         <AddTrade householdId={householdId} accounts={manual} onClose={() => setAdding(false)} />
       ) : null}
@@ -272,6 +286,70 @@ function AddTrade({
             isDisabled={!date || !(ticker.trim() || name.trim())}
           >
             Add
+          </Button>
+        </DialogActions>
+      </Form>
+    </Dialog>
+  );
+}
+
+/** A price set by hand (I16): it wins until it's cleared, for everyone in the household. */
+function SetPrice({
+  householdId,
+  holding,
+  onClose,
+}: {
+  householdId: string;
+  holding: Holding;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [price, setPrice] = useState(holding.price ?? '');
+  const url = `/api/v1/households/${householdId}/securities/${holding.security.id}/price`;
+  const done = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['households', householdId, 'investments'] });
+    onClose();
+  };
+  const failed = (e: unknown) => toast((e as ApiError).title, { tone: 'error' });
+  const save = useMutation({
+    mutationFn: () => api('PUT', url, { body: { price } }),
+    onSuccess: done,
+    onError: failed,
+  });
+  const clear = useMutation({
+    mutationFn: () => api('DELETE', url),
+    onSuccess: done,
+    onError: failed,
+  });
+  return (
+    <Dialog
+      title={`Set a price for ${holding.security.ticker ?? holding.security.name}`}
+      isOpen
+      onOpenChange={(open) => (open ? null : onClose())}
+    >
+      <Form
+        className="space-y-3"
+        onSubmit={(e: FormEvent<HTMLFormElement>) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <p className="text-sm text-muted">
+          It’s used instead of any fetched price until you clear it, for everyone in the household.
+        </p>
+        <TextField label="Price" value={price} onChange={setPrice} inputMode="decimal" isRequired />
+        <DialogActions>
+          {holding.priceSource === 'manual' ? (
+            <Button variant="secondary" onPress={() => clear.mutate()}>
+              Clear it
+            </Button>
+          ) : null}
+          <Button
+            type="submit"
+            isPending={save.isPending}
+            isDisabled={!/^\d+(\.\d+)?$/.test(price)}
+          >
+            Save
           </Button>
         </DialogActions>
       </Form>

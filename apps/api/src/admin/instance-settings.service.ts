@@ -10,6 +10,10 @@ import {
   plaidWebhookPanel,
   readStoredMail,
   readStoredMailValue,
+  encryptPriceKey,
+  PRICE_SETTING_KEY,
+  readStoredPrices,
+  readStoredPricesValue,
   userContext,
   withContext,
 } from '@fiscus/db';
@@ -18,7 +22,9 @@ import {
   type BankConnectionStats,
   type MailStatus,
   type PlaidWebhookHealth,
+  type PricesStatus,
   type SetMailSettings,
+  type SetPrices,
   INSTANCE_SETTING_KEYS,
   type InstanceSettingKey,
   type InstanceSettings,
@@ -212,6 +218,64 @@ export class InstanceSettingsService {
   }
 
   /** Forgets the saved mail server. False when there was none. */
+  /** Server → Prices (#143): the provider, never its key. */
+  async pricesStatus(adminUserId: string): Promise<PricesStatus> {
+    return withContext(this.db.db, userContext(adminUserId), async (tx) => {
+      const stored = await readStoredPrices(tx, this.crypto);
+      const { rows } = await tx.execute<{ at: string | Date | null }>(
+        sql`SELECT max(fetched_at) AS at FROM prices`,
+      );
+      const at = rows[0]?.at;
+      return {
+        provider: stored?.provider ?? null,
+        keyUnreadable: stored?.keyUnreadable ?? false,
+        lastFetchedAt: at ? new Date(at).toISOString() : null,
+      };
+    });
+  }
+
+  /** Saves the price provider; its key is encrypted with the instance key, never logged. */
+  async setPrices(adminUserId: string, input: SetPrices, ip: string | null): Promise<void> {
+    await withContext(this.db.db, userContext(adminUserId), async (tx) => {
+      const before = await readStoredPricesValue(tx);
+      const value = {
+        provider: input.provider,
+        apiKeyEnc: encryptPriceKey(this.crypto, input.apiKey),
+      };
+      await tx.execute(
+        sql`SELECT fiscus_set_instance_setting(${PRICE_SETTING_KEY}, ${JSON.stringify(value)}::jsonb)`,
+      );
+      await appendActivity(tx, {
+        actorKind: 'instance_admin',
+        actorUserId: adminUserId,
+        householdId: null,
+        action: before ? 'admin.price_provider_changed' : 'admin.price_provider_set',
+        targetType: 'instance_setting',
+        targetId: PRICE_SETTING_KEY,
+        metadata: { provider: input.provider },
+        ip,
+      });
+    });
+  }
+
+  async removePrices(adminUserId: string, ip: string | null): Promise<boolean> {
+    return withContext(this.db.db, userContext(adminUserId), async (tx) => {
+      if (!(await readStoredPricesValue(tx))) return false;
+      await tx.execute(sql`SELECT fiscus_set_instance_setting(${PRICE_SETTING_KEY}, '{}'::jsonb)`);
+      await appendActivity(tx, {
+        actorKind: 'instance_admin',
+        actorUserId: adminUserId,
+        householdId: null,
+        action: 'admin.price_provider_removed',
+        targetType: 'instance_setting',
+        targetId: PRICE_SETTING_KEY,
+        metadata: {},
+        ip,
+      });
+      return true;
+    });
+  }
+
   async removeMail(adminUserId: string, ip: string | null): Promise<boolean> {
     const removed = await withContext(this.db.db, userContext(adminUserId), async (tx) => {
       if (!(await readStoredMailValue(tx))) return false;

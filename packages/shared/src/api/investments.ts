@@ -60,6 +60,11 @@ export interface Holding {
   /** The price it's valued at, and that price's day. */
   price: string | null;
   priceAsOf: string | null;
+  /**
+   * Where the price came from (I16): set by hand (wins until cleared), the server's provider, the
+   * bank, or the last trade; the newest of the last three when there's no manual one.
+   */
+  priceSource: 'manual' | 'provider' | 'bank' | 'trade' | null;
   valueMinor: number | null;
   /** Null when any position's basis isn't known (I4): gain is then unknown too. */
   costBasisMinor: number | null;
@@ -138,3 +143,10 @@ export interface InvestmentTransaction {
   description: string | null;
   source: 'provider' | 'manual';
 }
+
+/** PUT …/securities/:id/price: a price set by hand (I16); it wins until it's replaced or cleared. */
+export const setSecurityPriceSchema = z.strictObject({
+  price: decimal.refine((n) => n >= 0, 'Zero or more'),
+  asOf: isoDateSchema.optional(),
+});
+export type SetSecurityPrice = z.infer<typeof setSecurityPriceSchema>;

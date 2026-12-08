@@ -54,6 +54,9 @@ export const securities = pgTable(
     currency: text().notNull(),
     /** Plaid's security_id, for one read from a bank. */
     providerSecurityId: text(),
+    /** A price someone in the household set (#143, I16): it wins until it's replaced or cleared. */
+    manualPrice: numeric({ precision: 28, scale: 10 }),
+    manualPriceAsOf: date({ mode: 'string' }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -208,5 +211,31 @@ export const lots = pgTable(
     }).onDelete('cascade'),
     index().on(t.accountId, t.securityId),
     check('lots_remaining', sql`${t.remaining} >= 0 AND ${t.remaining} <= ${t.quantity}`),
+  ],
+);
+
+/**
+ * Daily closing prices (#143, I16), for every ticker any household holds, from the server's price
+ * provider. Not any household's: the provider sees tickers, never households, and so does this
+ * table. Only the worker writes it (fiscus_record_prices, migration 0137); everyone reads it.
+ */
+export const prices = pgTable(
+  'prices',
+  {
+    /** Upper-case ticker. */
+    symbol: text().notNull(),
+    asOf: date({ mode: 'string' }).notNull(),
+    close: numeric({ precision: 28, scale: 10 }).notNull(),
+    currency: text(),
+    provider: text().notNull(),
+    fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('prices_symbol_as_of').on(t.symbol, t.asOf),
+    check(
+      'prices_symbol',
+      sql`${t.symbol} = upper(${t.symbol}) AND length(${t.symbol}) BETWEEN 1 AND 20`,
+    ),
+    check('prices_close', sql`${t.close} >= 0`),
   ],
 );

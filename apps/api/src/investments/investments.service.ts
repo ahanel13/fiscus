@@ -76,19 +76,41 @@ export class InvestmentsService {
             .where(inArray(holdings.accountId, ids))
         : [];
       const names = new Map(visible.map((a) => [a.id, a.name]));
+      // The server's latest close for each ticker held here (#143).
+      const symbols = [
+        ...new Set(
+          rows.flatMap((r) => (r.security.ticker ? [r.security.ticker.toUpperCase()] : [])),
+        ),
+      ];
+      const latest = new Map(
+        symbols.length
+          ? (
+              await tx.execute<{ symbol: string; close: string; as_of: string }>(
+                sql`SELECT DISTINCT ON (symbol) symbol, close::text, as_of::text FROM prices
+                    WHERE symbol = ANY (${sql`ARRAY[${sql.join(
+                      symbols.map((x) => sql`${x}`),
+                      sql`, `,
+                    )}]::text[]`})
+                    ORDER BY symbol, as_of DESC`,
+              )
+            ).rows.map((p) => [p.symbol, { price: Number(p.close), asOf: p.as_of }])
+          : [],
+      );
       const merged = new Map<string, Holding>();
       for (const { holding, security: s } of rows) {
         const quantity = Number(holding.quantity);
         if (quantity === 0) continue;
         // One row per security across accounts (I1): the same ticker is the same security.
         const key = s.ticker ? `t:${s.ticker.toUpperCase()}` : `s:${s.id}`;
-        const price = num(holding.price);
+        const chosen = priceFor(s, holding, latest);
+        const price = chosen.price;
         const value = valueOf(quantity, price, s.currency);
         const m = merged.get(key) ?? {
           security: security(s),
           quantity: '0',
           price: null,
           priceAsOf: null,
+          priceSource: null,
           valueMinor: 0,
           costBasisMinor: 0,
           gainMinor: null,
@@ -104,9 +126,15 @@ export class InvestmentsService {
         });
         m.quantity = dec(Number(m.quantity) + quantity);
         // The newest price among its accounts values the whole.
-        if (price !== null && (m.priceAsOf === null || (holding.priceAsOf ?? '') > m.priceAsOf)) {
+        if (
+          price !== null &&
+          (m.priceAsOf === null ||
+            chosen.source === 'manual' ||
+            (m.priceSource !== 'manual' && (chosen.asOf ?? '') > m.priceAsOf))
+        ) {
           m.price = dec(price);
-          m.priceAsOf = holding.priceAsOf;
+          m.priceAsOf = chosen.asOf;
+          m.priceSource = chosen.source;
         }
         m.costBasisMinor =
           m.costBasisMinor === null || holding.costBasisMinor === null
@@ -248,6 +276,36 @@ export class InvestmentsService {
     });
   }
 
+  /** A price set by hand for a security (I16): it wins until it's replaced or cleared. */
+  async setPrice(
+    ctx: HouseholdContext,
+    securityId: string,
+    price: { price: number; asOf?: string } | null,
+  ): Promise<void> {
+    if (ctx.role === 'viewer') throw problems.forbidden('Viewers don’t set prices.');
+    await this.scope.run(ctx, async (tx, activity) => {
+      const [row] = await tx
+        .update(securities)
+        .set(
+          price
+            ? {
+                manualPrice: dec(price.price),
+                manualPriceAsOf: price.asOf ?? new Date().toISOString().slice(0, 10),
+              }
+            : { manualPrice: null, manualPriceAsOf: null },
+        )
+        .where(eq(securities.id, securityId))
+        .returning({ id: securities.id });
+      if (!row) throw problems.notFound();
+      await activity.record({
+        action: price ? 'security.price_set' : 'security.price_cleared',
+        targetType: 'security',
+        targetId: securityId,
+        metadata: price ? { price: price.price } : {},
+      });
+    });
+  }
+
   /** Owners only (row-level security says so too); trades come from the bank on a synced one. */
   async #ownManual(tx: Executor, accountId: string) {
     const level = (await accessLevels(tx)).get(accountId);
@@ -369,6 +427,30 @@ export class InvestmentsService {
         },
       });
   }
+}
+
+/**
+ * The price a holding is valued at (I16): one set by hand wins; otherwise the newest of the
+ * server's close for its ticker and the bank's (or the last trade's) price.
+ */
+function priceFor(
+  s: SecurityRow,
+  holding: typeof holdings.$inferSelect,
+  latest: Map<string, { price: number; asOf: string }>,
+): { price: number | null; asOf: string | null; source: Holding['priceSource'] } {
+  if (s.manualPrice !== null) {
+    return { price: Number(s.manualPrice), asOf: s.manualPriceAsOf, source: 'manual' };
+  }
+  const own = {
+    price: num(holding.price),
+    asOf: holding.priceAsOf,
+    source: (holding.source === 'provider' ? 'bank' : 'trade') as Holding['priceSource'],
+  };
+  const server = s.ticker ? latest.get(s.ticker.toUpperCase()) : undefined;
+  if (server && (own.price === null || server.asOf >= (own.asOf ?? ''))) {
+    return { price: server.price, asOf: server.asOf, source: 'provider' };
+  }
+  return own.price === null ? { price: null, asOf: null, source: null } : own;
 }
 
 function toApi(

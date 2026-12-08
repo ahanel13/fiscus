@@ -19,6 +19,7 @@ import {
 } from '../components/ui.js';
 import { InviteLink } from './invites.js';
 import { HouseholdsSection } from './server-households.js';
+import { PricesSection } from './server-prices.js';
 import { BankConnectionsSection } from './server-banks.js';
 import { MailSection } from './server-mail.js';
 
@@ -225,6 +226,7 @@ export function ServerPage() {
       <ServerInviteDialog isOpen={open} onOpenChange={setOpen} />
       <BankConnectionsSection />
       <MailSection email={me.email} />
+      <PricesSection />
       <HouseholdsSection />
     </div>
   );

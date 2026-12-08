@@ -5,6 +5,8 @@ import {
   type InvestmentsOverview,
   type InvestmentTransaction,
   lensSchema,
+  type SetSecurityPrice,
+  setSecurityPriceSchema,
 } from '@fiscus/shared';
 import {
   Body,
@@ -14,6 +16,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -67,5 +70,25 @@ export class InvestmentsController {
     @Param('id', UuidPipe) id: string,
   ): Promise<void> {
     await this.investments.remove(ctx, accountId, id);
+  }
+
+  /** A price set by hand (#143, I16); it wins until it's replaced or cleared. */
+  @Put('securities/:securityId/price')
+  @HttpCode(204)
+  async setPrice(
+    @Household() ctx: HouseholdContext,
+    @Param('securityId', UuidPipe) securityId: string,
+    @Body(new ZodPipe(setSecurityPriceSchema)) body: SetSecurityPrice,
+  ): Promise<void> {
+    await this.investments.setPrice(ctx, securityId, body);
+  }
+
+  @Delete('securities/:securityId/price')
+  @HttpCode(204)
+  async clearPrice(
+    @Household() ctx: HouseholdContext,
+    @Param('securityId', UuidPipe) securityId: string,
+  ): Promise<void> {
+    await this.investments.setPrice(ctx, securityId, null);
   }
 }

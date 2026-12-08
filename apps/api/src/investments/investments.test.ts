@@ -225,4 +225,37 @@ describe('investments', () => {
     );
     expect(after.quantity).toBe('7');
   });
+  describe('prices (#143, I16)', () => {
+    const vti = async (c: TestClient) =>
+      (await c.get(`${base()}/investments`)).body.data.holdings.find(
+        (h: { security: { ticker: string } }) => h.security.ticker === 'VTI',
+      );
+
+    it('values at the server’s close when it’s newer than the last trade', async () => {
+      await owner.query(
+        `INSERT INTO prices (symbol, as_of, close, provider) VALUES ('VTI', '2026-12-07', 300, 'fake')`,
+      );
+      expect(await vti(ann)).toMatchObject({
+        price: '300',
+        priceAsOf: '2026-12-07',
+        priceSource: 'provider',
+        valueMinor: 7 * 30_000,
+      });
+    });
+
+    it('a price set by hand wins until it’s cleared; viewers can’t set one', async () => {
+      const id = (await vti(ann)).security.id;
+      expect(
+        (
+          await ann.request('PUT', `${base()}/securities/${id}/price`, {
+            price: '250.5',
+            asOf: '2026-12-01',
+          })
+        ).status,
+      ).toBe(204);
+      expect(await vti(ann)).toMatchObject({ price: '250.5', priceSource: 'manual' });
+      expect((await ann.delete(`${base()}/securities/${id}/price`)).status).toBe(204);
+      expect(await vti(ann)).toMatchObject({ priceSource: 'provider' });
+    });
+  });
 });

@@ -47,6 +47,7 @@ const overview: InvestmentsOverview = {
       quantity: '7',
       price: '250',
       priceAsOf: '2026-03-02',
+      priceSource: 'trade',
       valueMinor: 175_000,
       costBasisMinor: null,
       gainMinor: null,
