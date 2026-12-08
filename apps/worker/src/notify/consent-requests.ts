@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { FieldCrypto } from '@fiscus/crypto';
 import {
+  accounts,
   consentRequests,
   type Database,
   enqueueNotification,
@@ -41,9 +42,10 @@ type Row = typeof consentRequests.$inferSelect;
 /** What each person is told, at full and summary detail (D17). */
 export function consentRequestText(
   event: 'asked' | 'accepted' | 'declined' | 'expired',
-  r: { kind: Row['kind']; asker: string; asked: string; endsOn: string },
+  r: { kind: Row['kind']; asker: string; asked: string; endsOn: string; account?: string },
 ) {
-  // The one kind so far: a split by income (D19).
+  if (r.kind === 'joint_account_transfer') return transferText(event, r);
+  // A split by income (D19).
   switch (event) {
     case 'asked':
       return {
@@ -67,6 +69,40 @@ export function consentRequestText(
       return {
         title: `Your request to ${r.asked} has ended`,
         body: `${r.asked} didn’t answer within 14 days, so shared costs they’re part of keep the household default. You can ask again.`,
+        summary: 'A request of yours has ended without an answer.',
+      };
+  }
+}
+
+/** Taking a joint account along when moving out (#265, D41). */
+function transferText(
+  event: 'asked' | 'accepted' | 'declined' | 'expired',
+  r: { asker: string; asked: string; endsOn: string; account?: string },
+) {
+  const account = r.account ?? 'a joint account';
+  switch (event) {
+    case 'asked':
+      return {
+        title: `${r.asker} asks to take ${account} with them`,
+        body: `If ${r.asker} moves out, ${account} would go to their own household, with its history, and you’d no longer own or see it. If you don’t agree, it stays here when they go. Answer under Household settings → Members by ${longDate(r.endsOn)}.`,
+        summary: 'Someone in your household asks for your agreement.',
+      };
+    case 'accepted':
+      return {
+        title: `${r.asked} agreed you can take ${account} with you`,
+        body: 'It goes with you if you move out once every other owner has agreed.',
+        summary: 'Someone answered your request.',
+      };
+    case 'declined':
+      return {
+        title: `${r.asked} declined: ${account} stays`,
+        body: 'If you move out, it stays in the household, and your share passes to the other owners. You keep a read-only copy of its history.',
+        summary: 'Someone answered your request.',
+      };
+    case 'expired':
+      return {
+        title: `Your request to ${r.asked} has ended`,
+        body: `${r.asked} didn’t answer within 14 days, so ${account} stays if you move out. You can ask again.`,
         summary: 'A request of yours has ended without an answer.',
       };
   }
@@ -170,6 +206,14 @@ export class ConsentRequestNotices {
         .select()
         .from(consentRequests)
         .where(or(eq(consentRequests.status, 'pending'), gt(consentRequests.closedAt, since)));
+      const accountNames = new Map(
+        (
+          await tx
+            .select({ id: accounts.id, name: accounts.name })
+            .from(accounts)
+            .where(eq(accounts.householdId, householdId))
+        ).map((a) => [a.id, a.name]),
+      );
       let sent = 0;
       for (const r of requests) {
         const asker = people.get(r.requestedByMemberId);
@@ -181,8 +225,12 @@ export class ConsentRequestNotices {
             asker: asker.name,
             asked: asked.name,
             endsOn: localTime(h?.timezone ?? 'UTC', r.expiresAt).date,
+            ...(r.accountId ? { account: accountNames.get(r.accountId) } : {}),
           });
-        const link = appLink(householdId, 'settings/shared-costs');
+        const link = appLink(
+          householdId,
+          r.kind === 'joint_account_transfer' ? 'settings/members' : 'settings/shared-costs',
+        );
         // Only someone still here, who can sign in, is told.
         const told = (m: typeof asker) => !m.leftAt && m.userId !== null;
         if (r.status === 'pending') {

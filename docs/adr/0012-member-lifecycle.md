@@ -89,8 +89,10 @@ too (#257, budgeting walkthrough D38): the api makes a `history_copies` row in t
 with a statement (the household budget, shared goals, the settle-up ledger, purchases attributed to
 the leaver, and the activity-chain head), built as the leaver; the worker's step 4 copies the
 accounts they could see into it as closed accounts with new ids, and the database refuses any
-change to them. Not built yet: transferring a joint account with the co-owners' agreement (a
-consent request), and moving private AI conversations and plans, which don't exist yet.
+change to them. Transferring a joint account with the co-owners' agreement is built too (#265,
+D41): the leaver asks each other owner with a consent request, and once every one has accepted,
+the account moves with them like one they own alone. Not built yet: moving private AI
+conversations and plans, which don't exist yet.
 
 ### Joining: new members see the household from their join date
 A member who joins later (a new roommate, a new partner) sees **household-shared records only from

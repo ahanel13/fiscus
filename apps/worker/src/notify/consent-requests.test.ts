@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { startWorkerHarness, type WorkerHarness } from '../testing/harness.js';
-import { ConsentRequestNotices } from './consent-requests.js';
+import { ConsentRequestNotices, consentRequestText } from './consent-requests.js';
 
 /**
  * Consent requests in the worker (#265, D34): after 14 days without an answer a request expires,
@@ -130,5 +130,20 @@ describe('consent requests (worker)', () => {
     } finally {
       await h.owner.query(`UPDATE household_members SET left_at = NULL WHERE id = $1`, [cal]);
     }
+  });
+});
+
+describe('consent request text (#265, D41)', () => {
+  it('names the joint account someone asks to take with them', () => {
+    const r = {
+      kind: 'joint_account_transfer' as const,
+      asker: 'Sam',
+      asked: 'Ada',
+      endsOn: '2026-12-22',
+      account: 'Joint checking',
+    };
+    expect(consentRequestText('asked', r).title).toBe('Sam asks to take Joint checking with them');
+    expect(consentRequestText('declined', r).title).toBe('Ada declined: Joint checking stays');
+    expect(consentRequestText('expired', r).body).toMatch(/Joint checking stays if you move out/);
   });
 });

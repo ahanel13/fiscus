@@ -29,6 +29,8 @@ export interface MoveOutPreview {
       transactionCount: number;
       /** Its bank connection moves too; or it needs re-linking in the new household. */
       connection: 'moves' | 'relink' | null;
+      /** A joint account the other owners agreed to let go with you (#265, D41). */
+      joint?: boolean;
     }[];
     connections: {
       id: string;

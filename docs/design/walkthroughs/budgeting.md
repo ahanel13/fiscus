@@ -533,7 +533,7 @@ have to re-enter years of history (ADR 0012 step 3).
   owners link it with theirs.
 
 *As built (#253, first part):* transferring a joint account, which needs the other owners'
-agreement (a consent request, D34), and the read-only copy of shared history that goes with
+agreement (a consent request, D34; built, D41), and the read-only copy of shared history that goes with
 every departure (#257) come next; so does removing a member with the same plan (#266, built: see
 D39).
 
@@ -620,6 +620,23 @@ household shared before it (ADR 0012 §Departures item 3).
 - **It ends** when everyone leaving has left, when every adult has agreed (each with **Agree to end
   it**), or after 90 days. One at a time.
 - *Not built:* extending it past 90 days with every adult's agreement.
+
+**D41 (#265). A joint account can go with you, if every other owner agrees.** Moving out leaves
+joint accounts behind (D37), which is right when they stay in use. When it's really yours (say the
+other owner only co-signed), it should be able to come with you, but only with their agreement
+(ADR 0012 step 3).
+- **Asking:** on the move-out preview, each joint account under **Stays here** has **Ask to take it
+  with you**, which asks every other owner (a consent request each, D34) and shows each one's
+  answer.
+- **Answering:** the owner asked sees it under Household settings → Members → **Asked of you**,
+  and is told in Fiscus, with **Agree** or **Decline**. Agreeing means the account, with its history,
+  goes to the household of the person moving, and they no longer own or see it. They have 14 days;
+  no answer is no.
+- **Then** the preview lists it under **Goes with you**, and the move takes it as if they owned it
+  alone. An agreement counts only while the owners are the same: someone who became an owner since
+  hasn't agreed.
+- **No agreement** changes nothing: it stays, with their share passed on, and they keep the
+  read-only copy (D38), as before.
 
 ---
 
@@ -942,6 +959,7 @@ real.
 | D38 | Leaving takes a read-only copy of what you could see that day: joint and shared accounts as closed, read-only accounts, the household budget, shared goals and your settle-up as a statement | #257 |
 | D39 | Removing someone previews it as the owner sees it, then gives them the departure package moving out would, built as them | #266 |
 | D40 | Any adult can freeze shared history before a day during a contested departure; the database refuses changes to it; it ends when they've left, everyone agrees, or after 90 days | #258 |
+| D41 | A joint account goes with someone moving out only if every other owner accepts a request; otherwise it stays | #265 |
 
 ## Open questions
 

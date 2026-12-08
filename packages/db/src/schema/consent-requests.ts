@@ -11,6 +11,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { id } from '../columns.js';
+import { accounts } from './accounts.js';
 import { householdMembers, households } from './households.js';
 
 // Consent requests (ADR 0012 §Departures item 5, #265, budgeting walkthrough D34): one member
@@ -18,11 +19,14 @@ import { householdMembers, households } from './households.js';
 // migration 0114.
 
 /**
- * What's asked. A split by income (F4, D19) is the first: it's answered by agreeing under Shared
- * costs (`income_split_consents`). Deleting or transferring a joint account (ADR 0012) adds kinds
- * here once those actions exist.
+ * What's asked. A split by income (F4, D19), answered by agreeing under Shared costs
+ * (`income_split_consents`); and taking a joint account along when moving out (#265, D41), one
+ * request to each other owner, answered by accepting it.
  */
-export const consentRequestKind = pgEnum('consent_request_kind', ['income_split']);
+export const consentRequestKind = pgEnum('consent_request_kind', [
+  'income_split',
+  'joint_account_transfer',
+]);
 
 /** `pending` until answered, withdrawn by whoever asked, or 14 days pass (`expired`). */
 export const consentRequestStatus = pgEnum('consent_request_status', [
@@ -51,6 +55,8 @@ export const consentRequests = pgTable(
     requestedByMemberId: uuid().notNull(),
     /** Who's asked. */
     memberId: uuid().notNull(),
+    /** The joint account a transfer is for; null for other kinds. */
+    accountId: uuid(),
     status: consentRequestStatus().notNull().default('pending'),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     expiresAt: timestamp({ withTimezone: true })
@@ -68,13 +74,21 @@ export const consentRequests = pgTable(
       columns: [t.householdId, t.memberId],
       foreignColumns: [householdMembers.householdId, householdMembers.id],
     }).onDelete('cascade'),
+    foreignKey({
+      columns: [t.householdId, t.accountId],
+      foreignColumns: [accounts.householdId, accounts.id],
+    }).onDelete('cascade'),
     uniqueIndex('consent_requests_pending')
-      .on(t.householdId, t.kind, t.memberId)
+      .on(t.householdId, t.kind, t.memberId, sql`coalesce(${t.accountId}, ${t.householdId})`)
       .where(sql`${t.status} = 'pending'`),
     index().on(t.memberId),
     index().on(t.requestedByMemberId),
     check('consent_requests_not_yourself', sql`${t.requestedByMemberId} <> ${t.memberId}`),
     check('consent_requests_closed', sql`(${t.status} = 'pending') = (${t.closedAt} IS NULL)`),
     check('consent_requests_expires', sql`${t.expiresAt} > ${t.createdAt}`),
+    check(
+      'consent_requests_account',
+      sql`(${t.accountId} IS NULL) = (${t.kind}::text = 'income_split')`,
+    ),
   ],
 );

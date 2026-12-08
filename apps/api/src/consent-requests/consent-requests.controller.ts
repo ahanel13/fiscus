@@ -39,6 +39,16 @@ export class ConsentRequestsController {
     return { data: await this.requests.create(ctx, body) };
   }
 
+  @Post(':requestId/accept')
+  @HouseholdRoles('owner', 'member')
+  @HttpCode(200)
+  async accept(
+    @Household() ctx: HouseholdContext,
+    @Param('requestId', UuidPipe) id: string,
+  ): Promise<{ data: ConsentRequest }> {
+    return { data: await this.requests.accept(ctx, id) };
+  }
+
   @Post(':requestId/decline')
   @HouseholdRoles('owner', 'member')
   @HttpCode(200)
