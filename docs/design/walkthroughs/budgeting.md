@@ -534,7 +534,8 @@ have to re-enter years of history (ADR 0012 step 3).
 
 *As built (#253, first part):* transferring a joint account, which needs the other owners'
 agreement (a consent request, D34), and the read-only copy of shared history that goes with
-every departure (#257) come next; so does removing a member with the same plan (#266).
+every departure (#257) come next; so does removing a member with the same plan (#266, built: see
+D39).
 
 **D38 (#257). Leaving takes a read-only copy of what you could already see.** Moving out (D37)
 takes what's yours. Everything else you saw stays with the household, but you shouldn't lose the
@@ -577,13 +578,31 @@ see**, as of the day they leave, and nobody can stop it.
   after a recent sign-in; nobody else sees it.
 - **It's made with the move.** The api builds the statement as you when you start (through the same
   services your screens use, so it shows what you saw, never more), and the move job copies the
-  accounts in the same job, before you leave. Removing someone (#266) will build it the same way.
+  accounts in the same job, before you leave. Removing someone (#266, D39) builds it the same way.
   If you move out again, the copies go with you.
 - **The export** (HH-13) of your new household will include it, so "a full export" in ADR 0012
   needs nothing of its own.
 
 *Settled with the design:* copied accounts for transactions, a statement for budgets, goals and
 settle-up; balance-only accounts give their balances.
+
+**D39 (#266). Removing someone gives them what moving out would, and they need do nothing.** An
+owner can remove a member who's gone quiet, or who isn't welcome any more, without stranding them
+(ADR 0012 §Departures items 0, 1 and 6).
+- **Where:** Household settings → Members → **Remove**, on each other member's row, for owners.
+- **Preview first,** as you see it: what goes with them (accounts they own alone that you can see,
+  their goals and rules you can see, and a line saying anything private to them goes too, unnamed),
+  which joint accounts stay with whom, which bank connections were their login and need yours, and
+  your settle-up with them. It's their move-out plan (D37), read as you.
+- **Removing them** asks for your password, and records "started removing" in the household's
+  activity at once. It makes them a household of their own ("Sam's household") as if they'd moved
+  out: the read-only copy (D38) and their settle-up with everyone are built **as them**, since it's
+  what they had, and the worker moves their things. When it's done, the household's activity
+  records it as your removal, the other owners are told, and so are they, in their new household.
+- **A profile without a login** (a dependent's) has nowhere to move to, so it's removed as before
+  (and not while it owns accounts).
+- **Not twice:** while someone's on their way out, Remove says so and offers nothing more.
+  The household learns only that they're leaving, never where.
 
 ---
 
@@ -904,6 +923,7 @@ real.
 | D35 | A member can claim ownership once no owner has used Fiscus for 30 days; owners have 30 days' notice, and rejecting or using Fiscus ends it | #267 |
 | D36 | A shared goal's contributions are its claims growing with new money moved into each member's accounts, by ownership on joint ones; earmarks aren't anyone's | #133 |
 | D38 | Leaving takes a read-only copy of what you could see that day: joint and shared accounts as closed, read-only accounts, the household budget, shared goals and your settle-up as a statement | #257 |
+| D39 | Removing someone previews it as the owner sees it, then gives them the departure package moving out would, built as them | #266 |
 
 ## Open questions
 

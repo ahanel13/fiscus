@@ -4,10 +4,11 @@ import {
   MOVE_OUT_BLOCKER_TEXT,
   type MemberMove,
   type MoveOutPreview,
+  type RemovalPreview,
 } from '@fiscus/shared';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from '@tanstack/react-router';
-import { House, Link2, Tag, Truck } from 'lucide-react';
+import { House, Link2, Tag, Truck, UserMinus } from 'lucide-react';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { api, ApiError } from '../api/client.js';
 import { ReauthCancelled, useRecentAuth } from '../components/RecentAuth.js';
@@ -428,6 +429,252 @@ export function MoveInCard({ householdId }: { householdId: string }) {
           </div>
         ) : null}
       </div>
+    </Card>
+  );
+}
+
+export const removalPreviewQuery = (householdId: string, memberId: string) =>
+  queryOptions({
+    queryKey: ['households', householdId, 'members', memberId, 'removal'],
+    queryFn: async () =>
+      (
+        await api<Data<RemovalPreview>>(
+          'GET',
+          `/api/v1/households/${householdId}/members/${memberId}/removal-preview`,
+        )
+      ).data,
+  });
+
+/**
+ * Household settings → Members → Remove (#266, HH-04, ADR 0012 §Departures item 6): what removing
+ * someone does, as you see it, then removing them. They get what moving out would give them, in a
+ * household of their own, and need do nothing.
+ */
+export function RemoveMemberPage() {
+  const { householdId, memberId } = useParams({ strict: false }) as {
+    householdId: string;
+    memberId: string;
+  };
+  const preview = useQuery(removalPreviewQuery(householdId, memberId));
+  if (preview.error) {
+    return <Alert tone="error">{(preview.error as ApiError).title}</Alert>;
+  }
+  if (!preview.data) {
+    return (
+      <LoadingRegion label="Working out what removing them would do">
+        <Skeleton className="h-40" />
+      </LoadingRegion>
+    );
+  }
+  return <RemovalPlan householdId={householdId} p={preview.data} />;
+}
+
+export function RemovalPlan({ householdId, p }: { householdId: string; p: RemovalPreview }) {
+  const name = p.member.displayName;
+  const { moves, stays, copied } = p;
+  if (!p.member.hasLogin) return <RemoveProfile householdId={householdId} p={p} />;
+  return (
+    <>
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold">Remove {name}</h2>
+        <p className="text-sm text-muted">
+          {name} gets a household of their own, with what’s theirs and a read-only copy of what they
+          could see here, as if they’d moved out. They don’t need to do anything. Nothing changes
+          until you remove them.
+        </p>
+      </div>
+      {p.moving ? (
+        <Alert tone="info">{name} is already on their way to a household of their own.</Alert>
+      ) : null}
+
+      <Section
+        title={`Goes with ${name}`}
+        icon={<Truck aria-hidden className="size-4 text-accent" />}
+      >
+        <List
+          empty={`${name} doesn’t own any accounts on their own that you can see.`}
+          items={moves.accounts.map((a) => (
+            <Item
+              key={a.id}
+              aside={
+                a.connection === 'relink' ? (
+                  <Badge tone="warning">They re-link the bank</Badge>
+                ) : a.connection === 'moves' ? (
+                  <Badge>Bank connection too</Badge>
+                ) : null
+              }
+            >
+              <span className="font-medium">{a.name}</span>
+              <span className="block text-muted">
+                {plural(a.transactionCount, 'transaction')}, with their notes, tags and balances
+              </span>
+            </Item>
+          ))}
+        />
+        <ul className="list-disc space-y-1 pl-5 text-muted">
+          <li>
+            Anything private to {name} goes too: their own budget, goals and accounts you don’t see
+          </li>
+          {moves.goals.map((g) => (
+            <li key={g.id}>Goal: {g.name}</li>
+          ))}
+          {moves.rules.map((r) => (
+            <li key={r.id}>Rule: {r.name ?? 'Unnamed rule'}</li>
+          ))}
+          {moves.connections
+            .filter((c) => c.outcome === 'relink')
+            .map((c) => (
+              <li key={c.id}>
+                Their {c.institutionName ?? 'bank'} connection uses this household’s own Plaid keys,
+                so it ends here and they link the bank again there.
+              </li>
+            ))}
+        </ul>
+      </Section>
+
+      <Section title="Stays here" icon={<House aria-hidden className="size-4 text-muted" />}>
+        <List
+          empty={`${name} doesn’t share any accounts.`}
+          items={stays.jointAccounts.map((a) => (
+            <Item
+              key={a.id}
+              aside={a.relink ? <Badge tone="warning">Re-link the bank</Badge> : null}
+            >
+              <span className="font-medium">{a.name}</span>
+              <span className="block text-muted">
+                Joint: {name} stops being an owner, and their share goes to{' '}
+                {a.owners.map((o) => `${o.displayName} (${percent(o.shareBps)})`).join(', ')}.
+                {a.relink
+                  ? ` Its bank connection was ${name}’s login, so it goes with them; link it with yours to keep it syncing.`
+                  : ''}
+              </span>
+            </Item>
+          ))}
+        />
+        <ul className="list-disc space-y-1 pl-5 text-muted">
+          <li>Shared budgets and goals, and everything in the household’s activity</li>
+          {stays.attributedElsewhere > 0 ? (
+            <li>
+              {plural(stays.attributedElsewhere, 'purchase')} on other people’s accounts that were
+              for {name}: they stay the payer’s.
+            </li>
+          ) : null}
+        </ul>
+      </Section>
+
+      <Section title="Copied" icon={<Tag aria-hidden className="size-4 text-muted" />}>
+        <p className="text-muted">
+          The categories and tags their data uses
+          {copied.categories.length + copied.tags.length > 0
+            ? ` (${[...copied.categories, ...copied.tags].map((c) => c.name).join(', ')})`
+            : ''}
+          , and a read-only copy of what {name} can see here today. Nobody here sees it.
+        </p>
+      </Section>
+
+      <Section title="Settle-up" icon={<Link2 aria-hidden className="size-4 text-muted" />}>
+        {p.settleUp.length === 0 ? (
+          <p className="text-muted">You and {name} are square.</p>
+        ) : (
+          <List
+            empty=""
+            items={p.settleUp.map((b) => (
+              <Item key={b.memberId}>
+                {b.amountMinor > 0
+                  ? `You owe ${name} ${formatMoney(b.amountMinor, b.currency)}`
+                  : `${name} owes you ${formatMoney(-b.amountMinor, b.currency)}`}
+              </Item>
+            ))}
+          />
+        )}
+        <p className="text-muted">
+          Their settle-up with everyone is recorded in both households when they go.
+        </p>
+      </Section>
+
+      {p.moving ? null : <StartRemoval householdId={householdId} p={p} />}
+    </>
+  );
+}
+
+function StartRemoval({ householdId, p }: { householdId: string; p: RemovalPreview }) {
+  const name = p.member.displayName;
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const { withRecentAuth, dialog } = useRecentAuth();
+  const remove = useMutation({
+    mutationFn: () =>
+      withRecentAuth(() =>
+        api('POST', `/api/v1/households/${householdId}/members/${p.member.id}/removal`),
+      ),
+    onSuccess: async () => {
+      toast(`${name}’s things are on their way to a household of their own.`);
+      await queryClient.invalidateQueries({ queryKey: ['households', householdId] });
+      await navigate({ to: '/h/$householdId/settings/members', params: { householdId } });
+    },
+    onError: (e) => {
+      if (e instanceof ReauthCancelled) return;
+      const err = e as ApiError;
+      toast(err.title, { tone: 'error', ...(err.detail ? { description: err.detail } : {}) });
+    },
+  });
+  return (
+    <Card>
+      <p className="mb-3 text-sm text-muted">
+        You’ll be asked for your password. {name} is told, and it’s in the household’s activity.
+      </p>
+      <DialogTrigger>
+        <Button variant="danger">
+          <UserMinus aria-hidden className="size-4" /> Remove {name}
+        </Button>
+        <ConfirmDialog
+          title={`Remove ${name}?`}
+          confirmLabel={`Remove ${name}`}
+          onConfirm={() => remove.mutateAsync()}
+        >
+          What’s listed under Goes with {name} moves to a household of their own, and they leave
+          this one. You can’t undo it, but you can invite them again.
+        </ConfirmDialog>
+      </DialogTrigger>
+      {dialog}
+    </Card>
+  );
+}
+
+/** A profile without a login (a dependent's) has nowhere to move to: it's removed as it is. */
+function RemoveProfile({ householdId, p }: { householdId: string; p: RemovalPreview }) {
+  const name = p.member.displayName;
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const remove = useMutation({
+    mutationFn: () => api('DELETE', `/api/v1/households/${householdId}/members/${p.member.id}`),
+    onSuccess: async () => {
+      toast(`Removed ${name}.`);
+      await queryClient.invalidateQueries({ queryKey: ['households', householdId] });
+      await navigate({ to: '/h/$householdId/settings/members', params: { householdId } });
+    },
+    onError: (e) => {
+      const err = e as ApiError;
+      toast(err.title, { tone: 'error', ...(err.detail ? { description: err.detail } : {}) });
+    },
+  });
+  return (
+    <Card>
+      <h2 className="mb-2 font-semibold">Remove {name}</h2>
+      <p className="mb-3 text-sm text-muted">
+        {name} doesn’t have a login, so there’s no household of their own to move things to. A
+        profile that owns accounts can’t be removed: give the accounts to someone else first.
+      </p>
+      <DialogTrigger>
+        <Button variant="danger">Remove {name}</Button>
+        <ConfirmDialog
+          title={`Remove ${name}?`}
+          confirmLabel="Remove"
+          onConfirm={() => remove.mutateAsync()}
+        >
+          {name} leaves the household. It’s in the household’s activity.
+        </ConfirmDialog>
+      </DialogTrigger>
     </Card>
   );
 }

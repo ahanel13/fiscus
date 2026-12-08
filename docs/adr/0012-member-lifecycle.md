@@ -171,6 +171,12 @@ members are never held hostage by someone who is gone or unresponsive.
      owners', which bank connections need re-linking, and the final settle-up;
    - the absent member finds their own household with their data if they ever log in again, and
      is notified by email once email exists (M4).
+
+   *As built (#266, budgeting walkthrough D39):* Members → Remove shows the preview from the same
+   plan as moving out, read as the owner (what's private to the member moves too, unnamed). After a
+   recent sign-in it makes them a household of their own, as moving out does, with the read-only
+   copy and settle-up built as them; the move job's last step records the removal as the owner's
+   and tells them in their new household. A profile without a login is removed as it is.
 7. **No household is left without a reachable owner:**
    - **Prevention:** in the couple-oriented finance styles (Combined, Hybrid), inviting someone
      suggests **co-owner** as the role. Separate and Roommates suggest member;
