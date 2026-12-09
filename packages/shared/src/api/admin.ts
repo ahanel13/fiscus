@@ -222,3 +222,22 @@ export const setPricesSchema = z.strictObject({
   apiKey: z.string().trim().min(8).max(200),
 });
 export type SetPrices = z.infer<typeof setPricesSchema>;
+
+// ── Home values (#152, investments walkthrough I15, ADR 0004) ───────────────────────────────────
+
+export const VALUATION_PROVIDER_NAMES = ['rentcast'] as const;
+
+/** GET /admin/valuations: the server's home value provider, never its key. */
+export const valuationsStatusSchema = z.strictObject({
+  provider: z.enum(VALUATION_PROVIDER_NAMES).nullable(),
+  /** A key is saved but couldn't be decrypted: set it again. */
+  keyUnreadable: z.boolean(),
+});
+export type ValuationsStatus = z.infer<typeof valuationsStatusSchema>;
+
+/** PUT /admin/valuations: the provider and its key. */
+export const setValuationsSchema = z.strictObject({
+  provider: z.enum(VALUATION_PROVIDER_NAMES),
+  apiKey: z.string().trim().min(8).max(200),
+});
+export type SetValuations = z.infer<typeof setValuationsSchema>;

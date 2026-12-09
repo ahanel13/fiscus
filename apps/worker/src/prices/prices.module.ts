@@ -9,23 +9,28 @@ import {
   Module,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
+import { HomeValues } from '../valuations/home-values.js';
 import { PriceRefresh } from './price-refresh.js';
 
-/** Starts the daily price refresh with the app, and stops it before it shuts down. */
+/** Starts the price refresh and home values with the app, and stops them before it shuts down. */
 @Injectable()
 export class PriceRefreshLifecycle implements OnApplicationBootstrap, BeforeApplicationShutdown {
-  constructor(@Inject(PriceRefresh) private readonly refresh: PriceRefresh) {}
+  constructor(
+    @Inject(PriceRefresh) private readonly refresh: PriceRefresh,
+    @Inject(HomeValues) private readonly homes: HomeValues,
+  ) {}
 
   onApplicationBootstrap(): void {
     this.refresh.start();
+    this.homes.start();
   }
 
-  beforeApplicationShutdown(): Promise<void> {
-    return this.refresh.stop();
+  async beforeApplicationShutdown(): Promise<void> {
+    await Promise.all([this.refresh.stop(), this.homes.stop()]);
   }
 }
 
-/** Daily prices (#143): the worker's side. */
+/** Daily prices (#143) and values set by hand (#152): the worker's side. */
 @Module({})
 export class PricesModule {
   static forRoot(config: { db: Database; crypto: FieldCrypto }): DynamicModule {
@@ -33,6 +38,7 @@ export class PricesModule {
       module: PricesModule,
       providers: [
         { provide: PriceRefresh, useFactory: () => new PriceRefresh(config.db, config.crypto) },
+        { provide: HomeValues, useFactory: () => new HomeValues(config.db, config.crypto) },
         PriceRefreshLifecycle,
       ],
       exports: [PriceRefresh],

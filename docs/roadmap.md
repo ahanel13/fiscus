@@ -192,7 +192,7 @@ belongs to, or to the backlog.
 - [P1] Equity compensation: RSUs, ISOs, NSOs, RSAs with grants, vesting schedules, vested/unvested value, and upcoming vests
 - [P2] Fund details from free sources (expense ratio, holdings overlap); no licensed Morningstar data
 - [P2] Crypto exchange/wallet balances (read-only API keys or public addresses)
-- [P2] Property and vehicle valuation: manual value plus appreciation/depreciation curve, with an optional pluggable valuation provider
+- [P2] Property and vehicle valuation: manual value plus appreciation/depreciation curve, with an optional pluggable valuation provider. Built (#152): a yearly change carried forward daily (a new car -15%), a home's encrypted address, and Server → Home values with RentCast first (none by default), whose estimate is a suggestion you can use. Next: follow the local market with Zillow's ZIP-level home value index, and a See it on Zillow link (investments walkthrough, open questions)
 
 ## M7 · Reporting & dashboards
 **Epic: Reports & graphs** (`area:reports`)

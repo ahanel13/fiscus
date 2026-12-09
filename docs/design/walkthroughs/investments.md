@@ -189,6 +189,18 @@ allocation and performance as any holding, not a single opaque number.
 vehicle value from a provider the server's admin sets up, shown as a suggestion you accept, never
 applied silently.
 
+*As built (#152):* a home, car or other asset valued by hand has a **yearly change** on its page
+(**Value**): a percentage it grows or shrinks by between the values you set, compounded daily and
+written as `computed` balances, so net worth moves with it. A new car starts at -15%; a home at
+none. Each value you set is the new starting point. **Server → Home values** sets the provider:
+**RentCast** first (a free key covers 50 estimates a month), its key encrypted with the instance
+key and never shown; none by default. A home's **address** is encrypted with the household key and
+seen by its owners only. With a provider, the worker asks for an estimate soon after an address is
+set, then about once a month, sending the address and nothing else; a provider that's down or over
+its limit is asked the next day. The estimate shows with its range and date, with **Use this
+value** (today's value, set by hand like any other) and **Check again** (at most once a day). Only
+US-dollar homes are estimated. Vehicle valuation from a provider isn't built.
+
 ---
 
 ## 6. Prices
@@ -310,6 +322,16 @@ manual assets, a benchmark.
 | I16 | Daily prices from the server's provider, for what's held; a manual price wins | #143 |
 
 ## Open questions
+
+- **Zillow for home values (#152, follow-up).** The Zestimate itself can't be read by the server:
+  Zillow's public API closed in 2021, Bridge is for MLS members and brokers, and its terms forbid
+  scraping (the paid "Zillow API" services are scrapers). Zillow's ZIP-level home value index
+  (ZHVI) is free for public use with attribution. Proposal: **Follow the local market**, a home's
+  value moved monthly by its ZIP's ZHVI from the last value set (the server downloads the whole
+  file, so it reveals no one's ZIP; only a ZIP needed, not the address); and **See it on Zillow**,
+  a link that opens Zillow's page for the address in the person's own browser, to check the
+  Zestimate and set it by hand. RentCast stays optional. Check Zillow's and FHFA's terms first;
+  FHFA's ZIP index is yearly and experimental, so Zillow's monthly one fits better.
 
 - **Plaid investments billing.** Investments is consented at Link already (PLAID_PLAN), billed on
   first `/investments/holdings/get`. Read it for every investment account, or only once someone

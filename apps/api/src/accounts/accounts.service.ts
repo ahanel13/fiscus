@@ -265,6 +265,15 @@ export class AccountsService {
   async create(ctx: HouseholdContext, input: CreateInput): Promise<Account> {
     return this.scope.run(ctx, async (tx, activity) => {
       const id = await this.createWithin(tx, activity, ctx, input);
+      // A car added by hand loses value between the ones you set: 15% a year unless you change it
+      // (#152, I13). Not one imported or linked: its history is what it was.
+      if (
+        input.type === 'vehicle' &&
+        (input.balanceMode ?? DEFAULT_BALANCE_MODE.vehicle) === 'value'
+      ) {
+        await tx.update(accounts).set({ valueTrendBps: -1500 }).where(eq(accounts.id, id));
+        await recomputeBalances(tx, id);
+      }
       const levels = await accessLevels(tx);
       const rows = await tx.select().from(accounts).where(eq(accounts.id, id));
       return (await this.#present(tx, ctx, rows, levels))[0]!;
