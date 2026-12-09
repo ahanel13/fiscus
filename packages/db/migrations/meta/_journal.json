@@ -988,6 +988,13 @@
       "when": 1796839692446,
       "tag": "0140_finnhub_usd",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796839788311,
+      "tag": "0141_holdings_bank_linked",
+      "breakpoints": true
     }
   ]
 }

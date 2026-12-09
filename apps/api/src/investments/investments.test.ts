@@ -530,6 +530,42 @@ describe('investments', () => {
       ).toBe(200);
     });
 
+    it('keeps the bank’s balances once an account that synced is disconnected (#587)', async () => {
+      const id = await account('Ann’s linked brokerage', [ids.ann!], 'full');
+      expect(
+        (
+          await trade(ann, id, {
+            date: '2026-11-03',
+            type: 'buy',
+            security: { ticker: 'ABCD', name: 'Abcd Inc' },
+            quantity: 2,
+            price: 100,
+          })
+        ).status,
+      ).toBe(201);
+      // As linking leaves it (its days from holdings kept as entered ones), with a balance the bank
+      // reported; then disconnected.
+      await owner.query(
+        `UPDATE balance_snapshots SET source = 'manual' WHERE account_id = $1 AND source = 'holdings'`,
+        [id],
+      );
+      await owner.query(
+        `INSERT INTO balance_snapshots (account_id, household_id, as_of, balance_minor, source)
+         VALUES ($1, $2, '2026-11-20', 777000, 'provider')
+         ON CONFLICT (account_id, as_of) DO UPDATE SET balance_minor = 777000, source = 'provider'`,
+        [id, hid],
+      );
+      const before = await snapshots(id);
+      await revalue();
+      expect(await snapshots(id)).toEqual(before);
+      expect(before.find((r) => r.asOf === '2026-11-20')).toEqual({
+        asOf: '2026-11-20',
+        minor: 777_000,
+        source: 'provider',
+      });
+      expect((await ann.get(`${base()}/accounts/${id}`)).body.data.holdingsValuedFrom).toBe(null);
+    });
+
     it('drops its balances from holdings when the last trade of a closed account goes (#585)', async () => {
       const id = await account('Ann’s old brokerage', [ids.ann!], 'full');
       expect(
