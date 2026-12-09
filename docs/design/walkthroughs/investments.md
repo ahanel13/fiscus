@@ -313,6 +313,16 @@ manual assets, a benchmark.
 
 ## Open questions
 
+- **Zillow for home values (#152, follow-up).** The Zestimate itself can't be read by the server:
+  Zillow's public API closed in 2021, Bridge is for MLS members and brokers, and its terms forbid
+  scraping (the paid "Zillow API" services are scrapers). Zillow's ZIP-level home value index
+  (ZHVI) is free for public use with attribution. Proposal: **Follow the local market**, a home's
+  value moved monthly by its ZIP's ZHVI from the last value set (the server downloads the whole
+  file, so it reveals no one's ZIP; only a ZIP needed, not the address); and **See it on Zillow**,
+  a link that opens Zillow's page for the address in the person's own browser, to check the
+  Zestimate and set it by hand. RentCast stays optional. Check Zillow's and FHFA's terms first;
+  FHFA's ZIP index is yearly and experimental, so Zillow's monthly one fits better.
+
 - **Plaid investments billing.** Investments is consented at Link already (PLAID_PLAN), billed on
   first `/investments/holdings/get`. Read it for every investment account, or only once someone
   opens Investments? Proposal: on first visit, then with each sync.
