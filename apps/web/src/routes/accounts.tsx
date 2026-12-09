@@ -1174,6 +1174,11 @@ export function AccountDetailPage() {
             <BalanceHistory
               account={a}
               points={balances.data?.filter((p) => p.source !== 'computed')}
+              empty={
+                balances.data?.length
+                  ? 'No values set in this range. Between them, it follows its yearly change.'
+                  : undefined
+              }
             />
           </section>
         </>
@@ -1243,13 +1248,15 @@ function rangeName(s: RangeSelection): string {
 function BalanceHistory({
   account,
   points,
+  empty = 'No balances in this range.',
 }: {
   account: Account;
   points: import('@fiscus/shared').BalancePoint[] | undefined;
+  empty?: string;
 }) {
   if (!points) return <Skeleton className="h-40" />;
   if (points.length === 0) {
-    return <p className="text-sm text-muted">No balances in this range.</p>;
+    return <p className="text-sm text-muted">{empty}</p>;
   }
   const rows = [...points].reverse();
   return (
