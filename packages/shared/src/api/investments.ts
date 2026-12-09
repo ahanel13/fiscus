@@ -130,6 +130,49 @@ export const createInvestmentTransactionSchema = z
   );
 export type CreateInvestmentTransaction = z.infer<typeof createInvestmentTransactionSchema>;
 
+/**
+ * PUT …/accounts/:id/holdings: what an account entered by hand holds now (or on `date`), as you'd
+ * copy it from the brokerage. Each difference from what Fiscus has is recorded as a transfer in
+ * or out on that day; securities left out are unchanged, and 0 removes one. Cash is uninvested
+ * money in the account's currency, counted at face value.
+ */
+export const updateHoldingsSchema = z
+  .strictObject({
+    /** Defaults to today. */
+    date: isoDateSchema.optional(),
+    positions: z
+      .array(
+        z
+          .strictObject({
+            securityId: z.uuid().optional(),
+            security: z
+              .strictObject({
+                ticker: z.string().trim().min(1).max(20).optional(),
+                name: z.string().trim().min(1).max(200),
+                type: securityTypeSchema.exclude(['cash']).default('stock'),
+              })
+              .optional(),
+            quantity: decimal.refine((n) => n >= 0, 'Zero or more'),
+            /**
+             * Its price that day, set by hand (as "Set a price"): for a fund no provider prices,
+             * like a 401(k)'s, from the statement.
+             */
+            price: decimal.refine((n) => n >= 0, 'Zero or more').optional(),
+          })
+          .refine((p) => Boolean(p.securityId) !== Boolean(p.security), {
+            message: 'A security already held, or a new one',
+          }),
+      )
+      .max(200)
+      .default([]),
+    /** Uninvested cash, in minor units. Left out: unchanged. */
+    cashMinor: z.number().int().min(0).optional(),
+  })
+  .refine((u) => u.positions.length > 0 || u.cashMinor !== undefined, 'Nothing to update');
+export type UpdateHoldings = z.infer<typeof updateHoldingsSchema>;
+/** What a client sends: quantities and prices may be decimal strings. */
+export type UpdateHoldingsInput = z.input<typeof updateHoldingsSchema>;
+
 export interface InvestmentTransaction {
   id: string;
   accountId: string;

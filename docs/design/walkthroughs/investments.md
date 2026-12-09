@@ -218,6 +218,16 @@ yet, or in another currency than the account's, is left out. A trade or a price 
 revalues it at once; the worker revalues every household's after each price check, writing only
 what changed. Deleting its last trade gives it back the balances entered before.
 
+*As built (#142):* **Update holdings** saves copying every trade: pick an account entered by hand
+and a day (today by default), and type what it holds, as the brokerage's positions page shows it,
+plus its **cash**. Each difference from what Fiscus has is recorded that day as a transfer in or
+out ("Holdings updated"), so the value follows daily prices from then on; history before it is
+what the trades said. A security added this way has no known cost (I4). A fund no provider prices,
+like a 401(k)'s collective trust with no ticker, takes its **unit price** from the statement (a
+price set by hand). Cash is a holding in the account's currency, always worth its face value and
+never sent to a price provider. Next: importing Fidelity's and Vanguard's positions and activity
+files into it.
+
 ---
 
 ## 7. On a phone
