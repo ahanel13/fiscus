@@ -47,7 +47,7 @@ export const investmentsQuery = (householdId: string) =>
         .data,
   });
 
-const TYPE_LABELS: Record<InvestmentTransactionType, string> = {
+export const TYPE_LABELS: Record<InvestmentTransactionType, string> = {
   buy: 'Buy',
   sell: 'Sell',
   dividend: 'Dividend',

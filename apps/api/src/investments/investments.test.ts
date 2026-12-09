@@ -417,6 +417,26 @@ describe('investments', () => {
       expect(listed.filter((t: { type: string }) => t.type === 'transfer_out')).toHaveLength(2);
     });
 
+    it('a day in the past changes that day, not what a later update said', async () => {
+      const id = await account('Ann’s backdated', [ids.ann!], 'full');
+      expect((await update(ann, id, { date: '2026-11-01', cashMinor: 100_000 })).status).toBe(200);
+      expect((await update(ann, id, { date: '2026-10-01', cashMinor: 50_000 })).status).toBe(200);
+      expect((await update(ann, id, { date: '2026-09-01', cashMinor: 20_000 })).status).toBe(200);
+      expect(await positions(id)).toEqual({ Cash: ['1000', 100_000] });
+      const days = (
+        await owner.query(
+          `SELECT as_of::text AS d, balance_minor::int AS v FROM balance_snapshots
+           WHERE account_id = $1 AND source = 'holdings' AND as_of <= '2026-11-01' ORDER BY as_of`,
+          [id],
+        )
+      ).rows;
+      expect(days).toEqual([
+        { d: '2026-09-01', v: 20_000 },
+        { d: '2026-10-01', v: 50_000 },
+        { d: '2026-11-01', v: 100_000 },
+      ]);
+    });
+
     it('is the owners’, on an account with no bank connection, never a future day', async () => {
       expect((await update(ben, ids.k401!, { cashMinor: 1 })).status).toBe(403);
       expect((await update(ann, ids.synced!, { cashMinor: 1 })).body.code).toBe('synced_account');

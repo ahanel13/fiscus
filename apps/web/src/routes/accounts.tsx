@@ -12,6 +12,7 @@ import type {
 import { ownersFromDefault } from '@fiscus/shared';
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -47,9 +48,19 @@ import {
   netWorthRangeQuery,
   plaidAvailabilityQuery,
   simpleFinAvailabilityQuery,
+  transactionsQuery,
 } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
 import { ValuationSection } from './account-valuation.js';
+import {
+  AccountActivity,
+  AccountHoldingsTable,
+  investmentActivityQuery,
+  useAccountHoldings,
+  usePaged,
+} from './account-sections.js';
+import { investmentsQuery } from './investments.js';
+import { UpdateHoldingsDialog } from './update-holdings.js';
 import { BankConnections, TROUBLE, useAccountTrouble } from '../components/BankConnections.js';
 import { SimpleFinDialog } from '../components/SimpleFinDialog.js';
 import { CardDetails } from '../components/CardDetails.js';
@@ -86,9 +97,13 @@ import {
   SelectItem,
   Skeleton,
   Switch,
+  Tab,
   Table,
   TableBody,
   TableHeader,
+  TabList,
+  TabPanel,
+  Tabs,
   TextField,
   toast,
   useToday,
@@ -968,7 +983,9 @@ export function AccountDetailPage() {
   const params = rangeParams(range.selection);
   const balances = useQuery(balancesQuery(householdId, accountId, params));
   const chart = useQuery(balancesQuery(householdId, accountId, params, true));
-  const [dialog, setDialog] = useState<'balance' | 'history' | 'settings' | null>(null);
+  const [dialog, setDialog] = useState<'balance' | 'holdings' | 'history' | 'settings' | null>(
+    null,
+  );
 
   if (account.isPending) {
     return (
@@ -997,6 +1014,9 @@ export function AccountDetailPage() {
   const owner = a.yourAccess === 'owner' && !a.historyCopyId;
   // Entered by hand with trades, its value comes from its holdings (#142): nothing to set here.
   const fromHoldings = balances.data?.some((p) => p.source === 'holdings') ?? false;
+  // An investment account entered by hand: what it holds can be copied in from the brokerage.
+  const holdingsAccount =
+    owner && !a.closedAt && !a.institution && ['investment', 'crypto'].includes(a.type);
   const points = chart.data;
   const opening = points?.[0];
   const latest = points?.at(-1);
@@ -1040,6 +1060,9 @@ export function AccountDetailPage() {
               <MoreHorizontal aria-hidden className="size-5" />
             </Button>
             <Menu placement="bottom end">
+              {holdingsAccount ? (
+                <MenuItem onAction={() => setDialog('holdings')}>Update holdings</MenuItem>
+              ) : null}
               {owner && !a.closedAt && !fromHoldings ? (
                 <MenuItem onAction={() => setDialog('balance')}>Update balance</MenuItem>
               ) : null}
@@ -1150,29 +1173,43 @@ export function AccountDetailPage() {
           <section aria-labelledby="account-balances" className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <h2 id="account-balances" className="font-semibold">
-                Balances
+                {['investment', 'crypto'].includes(a.type) ? 'Holdings and activity' : 'Balances'}
               </h2>
-              {fromHoldings ? (
-                <Link
-                  to={`/h/${householdId}/investments`}
-                  className="text-sm font-medium text-accent-text"
-                >
-                  Trades and prices
-                </Link>
-              ) : owner && !a.closedAt ? (
-                <Button variant="secondary" size="sm" onPress={() => setDialog('balance')}>
-                  Update balance
-                </Button>
-              ) : null}
+              <div className="flex items-center gap-3">
+                {fromHoldings ? (
+                  <Link
+                    to={`/h/${householdId}/investments`}
+                    className="text-sm font-medium text-accent-text"
+                  >
+                    Trades and prices
+                  </Link>
+                ) : null}
+                {holdingsAccount ? (
+                  <Button size="sm" onPress={() => setDialog('holdings')}>
+                    Update holdings
+                  </Button>
+                ) : !fromHoldings && owner && !a.closedAt ? (
+                  <Button variant="secondary" size="sm" onPress={() => setDialog('balance')}>
+                    Update balance
+                  </Button>
+                ) : null}
+              </div>
             </div>
             {fromHoldings ? (
               <p className="text-sm text-muted">
                 Its value is what it holds at each day’s price, from its first trade on.
               </p>
+            ) : holdingsAccount ? (
+              <p className="text-sm text-muted">
+                Enter what it holds, and its value follows the market each day. Or update its
+                balance by hand from the ⋯ menu.
+              </p>
             ) : null}
             {/* The values set; the days a trend carries between them are in the chart (#152). */}
-            <BalanceHistory
+            <ValueAccountBody
+              householdId={householdId}
               account={a}
+              members={members}
               points={balances.data?.filter((p) => p.source !== 'computed')}
               empty={
                 balances.data?.length
@@ -1200,6 +1237,9 @@ export function AccountDetailPage() {
           isOpen={dialog === 'balance'}
           onOpenChange={(open) => setDialog(open ? 'balance' : null)}
         />
+      ) : null}
+      {dialog === 'holdings' ? (
+        <AccountHoldings householdId={householdId} account={a} onClose={() => setDialog(null)} />
       ) : null}
       <Dialog
         title="Balance history"
@@ -1254,11 +1294,11 @@ function BalanceHistory({
   points: import('@fiscus/shared').BalancePoint[] | undefined;
   empty?: string;
 }) {
+  const page = usePaged(points ? [...points].reverse() : []);
   if (!points) return <Skeleton className="h-40" />;
   if (points.length === 0) {
     return <p className="text-sm text-muted">{empty}</p>;
   }
-  const rows = [...points].reverse();
   return (
     <Card>
       <div className="-mx-5 overflow-x-auto">
@@ -1272,7 +1312,7 @@ function BalanceHistory({
               Balance
             </Column>
           </TableHeader>
-          <TableBody items={rows.map((p) => ({ id: p.asOf, ...p }))}>
+          <TableBody items={page.rows.map((p) => ({ id: p.asOf, ...p }))}>
             {(p) => (
               <Row id={p.id}>
                 <Cell>
@@ -1299,6 +1339,7 @@ function BalanceHistory({
           </TableBody>
         </Table>
       </div>
+      {page.more}
     </Card>
   );
 }
@@ -1750,5 +1791,90 @@ function AccountTransactions({
         />
       ) : null}
     </>
+  );
+}
+
+/** Update holdings for one account, from its page (#142). */
+function AccountHoldings({
+  householdId,
+  account,
+  onClose,
+}: {
+  householdId: string;
+  account: Account;
+  onClose: () => void;
+}) {
+  const data = useQuery(investmentsQuery(householdId)).data;
+  const row = data?.accounts.find((x) => x.id === account.id);
+  if (!data || !row) return null;
+  return (
+    <UpdateHoldingsDialog
+      householdId={householdId}
+      data={data}
+      accounts={[row]}
+      onClose={onClose}
+    />
+  );
+}
+
+/**
+ * Under an account valued by hand (#142): what an investment account holds, its activity, its
+ * transactions, and its balances, each a tab when there's more than one. The chart above shows its
+ * balances over time, so their table comes last.
+ */
+function ValueAccountBody({
+  householdId,
+  account,
+  members,
+  points,
+  empty,
+}: {
+  householdId: string;
+  account: Account;
+  members: HouseholdMember[];
+  points: import('@fiscus/shared').BalancePoint[] | undefined;
+  empty?: string;
+}) {
+  const investing =
+    ['investment', 'crypto'].includes(account.type) && account.yourAccess !== 'balance_only';
+  const holdings = useAccountHoldings(householdId, account, investing);
+  const activity = useQuery({
+    ...investmentActivityQuery(householdId, account.id),
+    enabled: investing,
+  }).data;
+  const txns = useInfiniteQuery(
+    transactionsQuery(householdId, { lens: 'all', accounts: [account.id] }),
+  ).data;
+  const tabs: { id: string; label: string }[] = [];
+  if ((holdings?.length ?? 0) > 0) tabs.push({ id: 'holdings', label: 'Holdings' });
+  if ((activity?.length ?? 0) > 0) tabs.push({ id: 'activity', label: 'Activity' });
+  if ((txns?.pages[0]?.data.length ?? 0) > 0) {
+    tabs.push({ id: 'transactions', label: 'Transactions' });
+  }
+  tabs.push({ id: 'balances', label: 'Balances' });
+  const [tab, setTab] = useState<string | null>(null);
+  const selected = tab && tabs.some((t) => t.id === tab) ? tab : tabs[0]!.id;
+  const balancesTable = <BalanceHistory account={account} points={points} empty={empty} />;
+  if (tabs.length === 1) return balancesTable;
+  return (
+    <Tabs selectedKey={selected} onSelectionChange={(k) => setTab(String(k))}>
+      <TabList aria-label={`${account.name}: what to show`}>
+        {tabs.map((t) => (
+          <Tab key={t.id} id={t.id}>
+            {t.label}
+          </Tab>
+        ))}
+      </TabList>
+      <TabPanel id="holdings">
+        <AccountHoldingsTable account={account} rows={holdings} />
+      </TabPanel>
+      <TabPanel id="activity">
+        <AccountActivity account={account} rows={activity} />
+      </TabPanel>
+      <TabPanel id="transactions">
+        <AccountTransactions householdId={householdId} account={account} members={members} />
+      </TabPanel>
+      <TabPanel id="balances">{balancesTable}</TabPanel>
+    </Tabs>
   );
 }
