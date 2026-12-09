@@ -59,6 +59,8 @@ describe('update holdings (#142)', () => {
     rows[0]!.price = '300';
     rows[1]!.price = '61.2';
     rows.push({
+      key: 'f',
+      priceLabel: null,
       securityId: null,
       ticker: 'fxaix',
       name: '',
@@ -66,7 +68,16 @@ describe('update holdings (#142)', () => {
       quantity: '3',
       price: '',
     });
-    rows.push({ securityId: null, ticker: '', name: '', current: '', quantity: '', price: '' });
+    rows.push({
+      key: 'n',
+      priceLabel: null,
+      securityId: null,
+      ticker: '',
+      name: '',
+      current: '',
+      quantity: '',
+      price: '',
+    });
     expect(changesOf(rows, 5_000, cashMinor)).toEqual({
       positions: [
         { securityId: 'vti', quantity: '12' },
