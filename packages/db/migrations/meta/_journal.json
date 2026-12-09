@@ -974,6 +974,13 @@
       "when": 1796769154102,
       "tag": "0138_holdings_value",
       "breakpoints": true
+    },
+    {
+      "idx": 139,
+      "version": "7",
+      "when": 1796839590284,
+      "tag": "0139_holdings_value_closed",
+      "breakpoints": true
     }
   ]
 }

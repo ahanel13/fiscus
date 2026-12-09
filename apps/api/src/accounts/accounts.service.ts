@@ -17,8 +17,10 @@ import {
   accessLevels,
   householdRanges,
   recomputeBalances,
+  holdingsValuedFrom,
+  holdingsValuedFromMany,
   replaceOwners,
-  valuedByHoldings,
+  revalueHoldingAccounts,
 } from '@fiscus/ledger';
 import { planVersionedPatch } from '@fiscus/domain';
 import { buckets, ownersFromDefault } from '@fiscus/shared';
@@ -125,13 +127,19 @@ const reviewerCannotReview = () =>
   );
 
 const futureDate = () => new Problem(422, 'future_date', 'Balances can’t be set for a future date');
-/** An investment account entered by hand with trades is valued from them (#142). */
-const holdingsValued = () =>
+/**
+ * An investment account entered by hand with trades is valued from them (#142), from its first
+ * trade on; balances before that day stay its own (#581).
+ */
+const holdingsValued = (from: string) =>
   new Problem(
     409,
     'valued_by_holdings',
     'This account’s value comes from its holdings',
-    'Its balance is what it holds at each day’s price. Add a trade, or set a price, to change it.',
+    `From ${from}, its first trade, its balance is what it holds at each day’s price. Add a trade, or set a price, to change it; balances before that day can still be entered.`,
+    undefined,
+    {},
+    { holdingsValuedFrom: from },
   );
 
 interface HouseholdInfo {
@@ -577,6 +585,10 @@ export class AccountsService {
         .update(accounts)
         .set({ closedAt: closed ? new Date() : null, version: row.version + 1 })
         .where(eq(accounts.id, accountId));
+      // Valued from its holdings through the day it closed, or on again once reopened (#585).
+      await revalueHoldingAccounts(tx, todayIn((await this.#household(tx, ctx)).timezone), [
+        accountId,
+      ]);
       await activity.record({
         action: closed ? 'account.closed' : 'account.reopened',
         targetType: 'account',
@@ -635,9 +647,11 @@ export class AccountsService {
     return this.scope.run(ctx, async (tx, activity) => {
       const level = (await accessLevels(tx)).get(accountId);
       if (level !== 'owner') throw notVisibleOrForbidden(level);
-      if (await valuedByHoldings(tx, accountId)) throw holdingsValued();
       const hh = await this.#household(tx, ctx);
-      if (asOf > todayIn(hh.timezone)) throw futureDate();
+      const today = todayIn(hh.timezone);
+      if (asOf > today) throw futureDate();
+      const holdingsFrom = await holdingsValuedFrom(tx, today, accountId);
+      if (holdingsFrom !== null && asOf >= holdingsFrom) throw holdingsValued(holdingsFrom);
       const [previous] = await tx
         .select()
         .from(balanceSnapshots)
@@ -712,13 +726,16 @@ export class AccountsService {
           'Only an account with no bank connection takes a balance history.',
         );
       }
-      if (await valuedByHoldings(tx, accountId)) throw holdingsValued();
       const hh = await this.#household(tx, ctx);
       const byDay = new Map(entries.map((e) => [e.asOf, e.amountMinor]));
       const days = [...byDay.keys()].sort();
       const from = days[0]!;
       const to = days.at(-1)!;
-      if (to > todayIn(hh.timezone)) throw futureDate();
+      const today = todayIn(hh.timezone);
+      if (to > today) throw futureDate();
+      // Only days before its first trade, if it's valued from its holdings (#581).
+      const holdingsFrom = await holdingsValuedFrom(tx, today, accountId);
+      if (holdingsFrom !== null && to >= holdingsFrom) throw holdingsValued(holdingsFrom);
       const existing = await tx
         .select({ asOf: balanceSnapshots.asOf, source: balanceSnapshots.source })
         .from(balanceSnapshots)
@@ -1023,6 +1040,18 @@ export class AccountsService {
         latest.set(b.account_id, { amountMinor: Number(b.balance_minor), asOf: b.as_of });
       }
     }
+    // From which day each is valued from its holdings, if it is (#142, #584).
+    // Only investment and crypto accounts entered by hand can be: the rest cost no queries.
+    const valuable = rows
+      .filter((r) => (r.type === 'investment' || r.type === 'crypto') && !r.connectionId)
+      .map((r) => r.id);
+    const holdingsFrom = valuable.length
+      ? await holdingsValuedFromMany(
+          tx,
+          todayIn((await this.#household(tx, ctx)).timezone),
+          valuable,
+        )
+      : new Map<string, string>();
     // The bank each connected account syncs from (#423).
     const banks = new Map<string, InstitutionSummary>();
     if (ids.length) {
@@ -1063,6 +1092,7 @@ export class AccountsService {
           owners: owners.get(r.id) ?? [],
           yourAccess: level,
           balance: latest.get(r.id) ?? null,
+          holdingsValuedFrom: holdingsFrom.get(r.id) ?? null,
           // Account notes need view_only or above (permissions §3).
           ...(level !== 'balance_only'
             ? {

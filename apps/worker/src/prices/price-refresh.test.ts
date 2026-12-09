@@ -112,6 +112,29 @@ describe('price refresh (worker)', () => {
     // Nothing changed: nothing written.
     expect(await refresh.revalue()).toBe(0);
   });
+
+  it('revalues a closed one through the day it closed, its household included (#585)', async () => {
+    const [{ timezone }] = (await q(`SELECT timezone FROM households WHERE id = $1`, [
+      h.householdId,
+    ])) as [{ timezone: string }];
+    await h.owner.query(
+      `UPDATE accounts SET closed_at = ('2026-12-07'::date)::timestamp AT TIME ZONE $2 WHERE id = $1`,
+      [account, timezone],
+    );
+    try {
+      const now = () => new Date('2026-12-09T12:00:00Z');
+      const refresh = new PriceRefresh(h.worker.db, h.crypto, { spacingMs: 0, now }, silent);
+      // The 8th's is gone: it closed on the 7th.
+      expect(await refresh.revalue()).toBe(1);
+      expect(
+        await q(`SELECT as_of::text FROM balance_snapshots WHERE account_id = $1 ORDER BY as_of`, [
+          account,
+        ]),
+      ).toEqual([{ as_of: '2026-12-01' }, { as_of: '2026-12-07' }]);
+    } finally {
+      await h.owner.query(`UPDATE accounts SET closed_at = NULL WHERE id = $1`, [account]);
+    }
+  });
 });
 
 describe('FinnhubProvider', () => {

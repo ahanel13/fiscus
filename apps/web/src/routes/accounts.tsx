@@ -995,7 +995,8 @@ export function AccountDetailPage() {
   // A read-only copy from a household you left (#257, D38): nobody changes it, owners included.
   const owner = a.yourAccess === 'owner' && !a.historyCopyId;
   // Entered by hand with trades, its value comes from its holdings (#142): nothing to set here.
-  const fromHoldings = balances.data?.some((p) => p.source === 'holdings') ?? false;
+  // The server says so, whatever range the chart shows (#584).
+  const fromHoldings = a.holdingsValuedFrom !== null;
   const points = chart.data;
   const opening = points?.[0];
   const latest = points?.at(-1);

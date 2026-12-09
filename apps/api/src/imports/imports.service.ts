@@ -23,7 +23,9 @@ import {
   detectTransfers,
   findTransfers,
   type Leg,
+  holdingsValuedFrom,
   recomputeBalances,
+  revalueHoldingAccounts,
   removeOverlaps,
   runRules,
   transferCategories,
@@ -167,13 +169,16 @@ export class ImportsService {
           mine.filter((r) => r.status === status).length;
         const txnDays = new Set(kept.map((p) => p.row.date));
         if (accountId) for (const d of await this.#transactionDays(tx, accountId)) txnDays.add(d);
+        // As the import will store them: only before its first trade, if it's valued from its
+        // holdings (#583).
+        const holdingsFrom = accountId ? await holdingsValuedFrom(tx, today, accountId) : null;
         const balances = a.skip
           ? []
           : this.#balancesToStore(
               input.balances.filter((b) => b.account === a.key),
               txnDays,
               today,
-            );
+            ).filter((b) => holdingsFrom === null || b.date < holdingsFrom);
         summaries.push({
           key: a.key,
           accountId,
@@ -396,6 +401,8 @@ export class ImportsService {
             accountId,
             metadata: { on: a.closeOn, reason: 'import' },
           });
+          // Valued from its holdings only through the day it closed (#585).
+          await revalueHoldingAccounts(tx, today, [accountId]);
         }
         const batchId = uuidv7();
         await tx.insert(importBatches).values({
@@ -474,7 +481,18 @@ export class ImportsService {
         tagIds.ids,
       );
       const txnDays = new Set(await this.#transactionDays(tx, batch.accountId));
-      const balances = this.#balancesToStore(input.balances, txnDays, today);
+      const stored = this.#balancesToStore(input.balances, txnDays, today);
+      // An investment account valued from its holdings takes balances only before its first
+      // trade, as one entered by hand (#583): the revalue owns the days after.
+      const holdingsFrom = await holdingsValuedFrom(tx, today, batch.accountId);
+      const balances = holdingsFrom === null ? stored : stored.filter((b) => b.date < holdingsFrom);
+      if (balances.length < stored.length) {
+        results.push({
+          line: 1,
+          status: 'skipped',
+          message: `Balances from ${holdingsFrom}, when this account's value comes from its holdings`,
+        });
+      }
       // Recorded before rules and transfers run, so each transaction's history starts with
       // arriving and what rules did comes after (#46).
       await activity.record({

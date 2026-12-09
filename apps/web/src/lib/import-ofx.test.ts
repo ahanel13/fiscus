@@ -43,6 +43,7 @@ const account = (id: string, name: string, extra: Partial<Account> = {}) =>
     yourAccess: 'owner',
     closedAt: null,
     historyCopyId: null,
+    holdingsValuedFrom: null,
     type: 'depository',
     mask: null,
     currency: 'USD',
