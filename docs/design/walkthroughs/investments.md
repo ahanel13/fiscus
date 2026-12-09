@@ -240,6 +240,15 @@ price set by hand). Cash is a holding in the account's currency, always worth it
 never sent to a price provider. Next: importing Fidelity's and Vanguard's positions and activity
 files into it.
 
+*As built (#142):* the **Ticker** box suggests as you type, in Update holdings and Add a trade:
+the household's own securities first, then **US-listed symbols** from Nasdaq's public symbol
+directory (every exchange-listed stock and ETF with its name, downloaded weekly by the worker,
+nothing sent; `SYMBOL_DIRECTORY=off` for a server that mustn't reach out), then, when those are
+thin, **Finnhub's symbol search** with the server's price key, for mutual funds and the rest.
+Finnhub sees only what's typed; what it finds is kept in the directory, so it's local next time.
+Picking a suggestion fills the name. The SEC's ticker files were left out: they need a contact
+email in every request, and their fund tickers come without names.
+
 ---
 
 ## 7. On a phone

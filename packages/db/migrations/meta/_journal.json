@@ -981,6 +981,13 @@
       "when": 1796774303971,
       "tag": "0139_home_values",
       "breakpoints": true
+    },
+    {
+      "idx": 140,
+      "version": "7",
+      "when": 1796855544990,
+      "tag": "0142_symbol_directory",
+      "breakpoints": true
     }
   ]
 }

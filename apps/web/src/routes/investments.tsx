@@ -11,6 +11,7 @@ import { useParams } from '@tanstack/react-router';
 import { PieChart } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
+import { TickerField } from './ticker-field.js';
 import { UpdateHoldingsDialog } from './update-holdings.js';
 import { membersQuery } from '../api/queries.js';
 import { EmptyState } from '../components/EmptyState.js';
@@ -281,7 +282,16 @@ function AddTrade({
           ))}
         </Select>
         <DatePicker label="Date" value={date} onChange={setDate} />
-        <TextField label="Ticker" value={ticker} onChange={setTicker} maxLength={20} />
+        <TickerField
+          householdId={householdId}
+          label="Ticker"
+          value={ticker}
+          onChange={setTicker}
+          onPick={(p) => {
+            setTicker(p.ticker);
+            setName(p.name);
+          }}
+        />
         <TextField
           label="Name (optional with a ticker)"
           value={name}

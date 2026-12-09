@@ -12,6 +12,8 @@ export interface WorkerModuleConfig extends RunnerModuleConfig {
   moveOut?: boolean;
   /** Daily prices (#143); false, the worker doesn't fetch them. */
   prices?: boolean;
+  /** Nasdaq's symbol directory, weekly (#142); false, the worker doesn't download it. */
+  symbols?: boolean;
 }
 
 @Module({})
@@ -26,7 +28,13 @@ export class WorkerModule {
           : [MoveOutModule.forRoot({ db: config.db, crypto: config.crypto })]),
         ...(config.prices === false
           ? []
-          : [PricesModule.forRoot({ db: config.db, crypto: config.crypto })]),
+          : [
+              PricesModule.forRoot({
+                db: config.db,
+                crypto: config.crypto,
+                symbols: config.symbols,
+              }),
+            ]),
         ...(config.notify
           ? [NotifyModule.forRoot({ db: config.db, crypto: config.crypto, ...config.notify })]
           : []),

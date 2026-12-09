@@ -193,3 +193,21 @@ export const setSecurityPriceSchema = z.strictObject({
   asOf: isoDateSchema.optional(),
 });
 export type SetSecurityPrice = z.infer<typeof setSecurityPriceSchema>;
+
+/**
+ * GET …/securities/search?q=: tickers to suggest while one is typed (#142). Your household's own
+ * securities first, then US-listed symbols (Nasdaq's directory), then Finnhub's search when those
+ * are thin and the server has Finnhub set up.
+ */
+export interface SecuritySuggestion {
+  ticker: string;
+  name: string;
+  type: SecurityType;
+  /** One already in the household. */
+  securityId: string | null;
+  source: 'household' | 'directory' | 'finnhub';
+}
+
+export const securitySearchQuerySchema = z.object({
+  q: z.string().trim().min(1).max(40),
+});
