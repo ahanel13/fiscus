@@ -22,7 +22,7 @@ import {
   type UpdateHoldings,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { Problem, problems } from '../common/problem.js';
@@ -36,6 +36,8 @@ import { type HouseholdActivity, HouseholdScope } from '../households/household-
 // connection; their holdings and lots are worked out from them, first in, first out (I5).
 
 const INVESTMENT_TYPES = new Set(['investment', 'crypto']);
+/** What Update holdings' transfers say: each marks what the account held that day. */
+const HOLDINGS_UPDATED = 'Holdings updated';
 const TRADE_TYPES = new Set(['buy', 'sell', 'split', 'transfer_in', 'transfer_out']);
 const OUT_TYPES = new Set(['sell', 'transfer_out']);
 
@@ -339,22 +341,40 @@ export class InvestmentsService {
         const held = await this.#quantityOn(tx, accountId, sec, date);
         const diff = Math.round((quantity - held) * 1e10) / 1e10;
         if (diff === 0) continue;
-        await tx.insert(investmentTransactions).values({
-          id: uuidv7(),
-          householdId: ctx.householdId,
-          accountId,
-          securityId: sec.id,
-          date,
-          type: diff > 0 ? 'transfer_in' : 'transfer_out',
-          quantity: dec(diff),
-          // Cash costs what it's worth; a security's cost isn't known from a count (I4).
-          price: sec.type === 'cash' ? '1' : null,
-          amountMinor: 0,
-          feesMinor: 0,
-          description: 'Holdings updated',
-          source: 'manual',
-          createdByMemberId: ctx.memberId,
-        });
+        const transfer = (day: string, by: number) =>
+          tx.insert(investmentTransactions).values({
+            id: uuidv7(),
+            householdId: ctx.householdId,
+            accountId,
+            securityId: sec.id,
+            date: day,
+            type: by > 0 ? 'transfer_in' : 'transfer_out',
+            quantity: dec(by),
+            // Cash costs what it's worth; a security's cost isn't known from a count (I4).
+            price: sec.type === 'cash' ? '1' : null,
+            amountMinor: 0,
+            feesMinor: 0,
+            description: HOLDINGS_UPDATED,
+            source: 'manual',
+            createdByMemberId: ctx.memberId,
+          });
+        await transfer(date, diff);
+        // A later update said what it held then, and still does: the difference stops there.
+        // Trades in between move it, as they would have.
+        const [later] = await tx
+          .select({ date: investmentTransactions.date })
+          .from(investmentTransactions)
+          .where(
+            and(
+              eq(investmentTransactions.accountId, accountId),
+              eq(investmentTransactions.securityId, sec.id),
+              gt(investmentTransactions.date, date),
+              eq(investmentTransactions.description, HOLDINGS_UPDATED),
+            ),
+          )
+          .orderBy(asc(investmentTransactions.date))
+          .limit(1);
+        if (later) await transfer(later.date, -diff);
         await this.#replay(tx, ctx, accountId, sec);
         transfers++;
       }
