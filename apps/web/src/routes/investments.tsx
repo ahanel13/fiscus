@@ -29,6 +29,7 @@ import {
   Skeleton,
   TextField,
   toast,
+  useToday,
 } from '../components/ui.js';
 
 // Investments, step 1 (#87, #142, investments walkthrough §1): holdings merged by security across
@@ -208,7 +209,9 @@ function AddTrade({
   const queryClient = useQueryClient();
   const [accountId, setAccountId] = useState(accounts[0]!.id);
   const [type, setType] = useState<InvestmentTransactionType>('buy');
-  const [date, setDate] = useState<string | null>(new Date().toISOString().slice(0, 10));
+  // The household's today, not UTC's: in the evening behind UTC that's still today (#580).
+  const today = useToday();
+  const [date, setDate] = useState<string | null>(today);
   const [ticker, setTicker] = useState('');
   const [name, setName] = useState('');
   const [quantity, setQuantity] = useState('');

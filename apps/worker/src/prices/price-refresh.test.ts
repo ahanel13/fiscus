@@ -148,7 +148,7 @@ describe('FinnhubProvider', () => {
       return new Response(JSON.stringify({ c: 0, pc: 101.5, t: 1796688000 }));
     }) as unknown as typeof fetch;
     const q = await new FinnhubProvider('secret-key', fetchImpl).quote('VTI');
-    expect(q).toEqual({ symbol: 'VTI', asOf: '2026-12-08', close: 101.5, currency: null });
+    expect(q).toEqual({ symbol: 'VTI', asOf: '2026-12-08', close: 101.5, currency: 'USD' });
     expect(seen).toEqual({ url: 'https://finnhub.io/api/v1/quote?symbol=VTI', key: 'secret-key' });
   });
 

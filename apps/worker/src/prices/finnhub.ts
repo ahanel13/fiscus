@@ -3,7 +3,9 @@ import { type PriceProvider, ProviderUnavailable, type Quote } from './provider.
 
 // Finnhub (finnhub.io), one of ADR 0004's providers: a free key covers daily closes for US
 // tickers, 60 calls a minute. `/quote` gives the previous close (`pc`) and the time of the last
-// trade (`t`); an unknown ticker comes back all zeros.
+// trade (`t`); an unknown ticker comes back all zeros. It doesn't say the currency: US tickers are
+// quoted in US dollars, so its closes are recorded as USD, and a security in another currency with
+// the same ticker isn't valued at them (#586).
 
 export class FinnhubProvider implements PriceProvider {
   readonly name = 'finnhub';
@@ -37,7 +39,7 @@ export class FinnhubProvider implements PriceProvider {
       symbol,
       asOf: new Date(body.t * 1000).toISOString().slice(0, 10),
       close,
-      currency: null,
+      currency: 'USD',
     };
   }
 }
