@@ -7,6 +7,8 @@ import {
   lensSchema,
   type SetSecurityPrice,
   setSecurityPriceSchema,
+  type UpdateHoldings,
+  updateHoldingsSchema,
 } from '@fiscus/shared';
 import {
   Body,
@@ -60,6 +62,16 @@ export class InvestmentsController {
     @Body(new ZodPipe(createInvestmentTransactionSchema)) body: CreateInvestmentTransaction,
   ): Promise<{ data: InvestmentTransaction }> {
     return { data: await this.investments.add(ctx, accountId, body) };
+  }
+
+  /** What an account entered by hand holds now, as copied from the brokerage (#142). */
+  @Put('accounts/:accountId/holdings')
+  async updateHoldings(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+    @Body(new ZodPipe(updateHoldingsSchema)) body: UpdateHoldings,
+  ): Promise<{ data: { transfers: number } }> {
+    return { data: await this.investments.updateHoldings(ctx, accountId, body) };
   }
 
   @Delete('accounts/:accountId/investment-transactions/:id')

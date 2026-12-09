@@ -21,6 +21,8 @@ export interface SecurityPricing {
   minorPerUnit: number;
   manualPrice: number | null;
   manualPriceAsOf: string | null;
+  /** Uninvested cash: always worth 1 a unit. */
+  cash?: boolean;
   /** The server's closes for its ticker, oldest first. */
   closes: readonly { asOf: string; close: number }[];
 }
@@ -108,6 +110,7 @@ function priceOn(
   traded: { price: number; asOf: string } | undefined,
   cursor: Map<string, number>,
 ): number | null {
+  if (s.cash) return 1;
   if (s.manualPrice !== null && s.manualPriceAsOf !== null && s.manualPriceAsOf <= day) {
     return s.manualPrice;
   }

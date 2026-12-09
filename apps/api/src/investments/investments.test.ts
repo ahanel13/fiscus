@@ -357,4 +357,71 @@ describe('investments', () => {
       ]);
     });
   });
+  describe('update holdings (#142)', () => {
+    const update = (c: TestClient, accountId: string, body: Record<string, unknown>) =>
+      c.request('PUT', `${base()}/accounts/${accountId}/holdings`, body);
+    const positions = async (accountId: string) =>
+      Object.fromEntries(
+        (await ann.get(`${base()}/investments`)).body.data.holdings.flatMap(
+          (h: {
+            security: { ticker: string | null; name: string };
+            positions: { accountId: string; quantity: string; valueMinor: number | null }[];
+          }) =>
+            h.positions
+              .filter((p) => p.accountId === accountId)
+              .map((p) => [h.security.ticker ?? h.security.name, [p.quantity, p.valueMinor]]),
+        ),
+      );
+    const balance = async (accountId: string) =>
+      (await ann.get(`${base()}/accounts/${accountId}`)).body.data.balance?.amountMinor;
+
+    it('records what an account holds now, cash at face value', async () => {
+      const id = await account('Ann’s 401(k)', [ids.ann!], 'full');
+      ids.k401 = id;
+      const res = await update(ann, id, {
+        positions: [
+          { security: { name: 'Target Retirement 2055 Trust' }, quantity: 812.5, price: 61.2 },
+          { security: { ticker: 'FXAIX', name: 'Fidelity 500 Index' }, quantity: 40 },
+        ],
+        cashMinor: 123_456,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data).toEqual({ transfers: 3 });
+      // The trust at the statement's unit price; FXAIX has no price yet, so it isn't counted.
+      expect(await positions(id)).toEqual({
+        'Target Retirement 2055 Trust': ['812.5', 4_972_500],
+        FXAIX: ['40', null],
+        Cash: ['1234.56', 123_456],
+      });
+      expect(await balance(id)).toBe(4_972_500 + 123_456);
+    });
+
+    it('records only the differences; 0 removes one, and what’s left out is unchanged', async () => {
+      const id = ids.k401!;
+      const o = (await ann.get(`${base()}/investments`)).body.data;
+      const fxaix = o.holdings.find(
+        (h: { security: { ticker: string } }) => h.security.ticker === 'FXAIX',
+      ).security.id;
+      const res = await update(ann, id, {
+        positions: [{ securityId: fxaix, quantity: 0 }],
+        cashMinor: 100_000,
+      });
+      expect(res.body.data).toEqual({ transfers: 2 });
+      expect(await positions(id)).toEqual({
+        'Target Retirement 2055 Trust': ['812.5', 4_972_500],
+        Cash: ['1000', 100_000],
+      });
+      // The same again changes nothing.
+      expect((await update(ann, id, { cashMinor: 100_000 })).body.data).toEqual({ transfers: 0 });
+      const listed = (await ann.get(`${base()}/accounts/${id}/investment-transactions`)).body.data;
+      expect(listed.filter((t: { type: string }) => t.type === 'transfer_out')).toHaveLength(2);
+    });
+
+    it('is the owners’, on an account with no bank connection, never a future day', async () => {
+      expect((await update(ben, ids.k401!, { cashMinor: 1 })).status).toBe(403);
+      expect((await update(ann, ids.synced!, { cashMinor: 1 })).body.code).toBe('synced_account');
+      expect((await update(ann, ids.k401!, { date: '2999-01-01', cashMinor: 1 })).status).toBe(422);
+      expect((await update(ann, ids.k401!, { positions: [] })).status).toBe(422);
+    });
+  });
 });
