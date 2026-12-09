@@ -14,6 +14,10 @@ import {
   PRICE_SETTING_KEY,
   readStoredPrices,
   readStoredPricesValue,
+  encryptValuationKey,
+  readStoredValuations,
+  readStoredValuationsValue,
+  VALUATION_SETTING_KEY,
   userContext,
   withContext,
 } from '@fiscus/db';
@@ -25,6 +29,8 @@ import {
   type PricesStatus,
   type SetMailSettings,
   type SetPrices,
+  type SetValuations,
+  type ValuationsStatus,
   INSTANCE_SETTING_KEYS,
   type InstanceSettingKey,
   type InstanceSettings,
@@ -274,6 +280,66 @@ export class InstanceSettingsService {
       });
       return true;
     });
+  }
+
+  /** Server → Home values (#152): the provider, never its key. */
+  async valuationsStatus(adminUserId: string): Promise<ValuationsStatus> {
+    return withContext(this.db.db, userContext(adminUserId), async (tx) => {
+      const stored = await readStoredValuations(tx, this.crypto);
+      return {
+        provider: stored?.provider ?? null,
+        keyUnreadable: stored?.keyUnreadable ?? false,
+      };
+    });
+  }
+
+  /** Saves the home value provider; its key is encrypted with the instance key, never logged. */
+  async setValuations(adminUserId: string, input: SetValuations, ip: string | null): Promise<void> {
+    await withContext(this.db.db, userContext(adminUserId), async (tx) => {
+      const before = await readStoredValuationsValue(tx);
+      const value = {
+        provider: input.provider,
+        apiKeyEnc: encryptValuationKey(this.crypto, input.apiKey),
+      };
+      await tx.execute(
+        sql`SELECT fiscus_set_instance_setting(${VALUATION_SETTING_KEY}, ${JSON.stringify(value)}::jsonb)`,
+      );
+      await appendActivity(tx, {
+        actorKind: 'instance_admin',
+        actorUserId: adminUserId,
+        householdId: null,
+        action: before ? 'admin.valuation_provider_changed' : 'admin.valuation_provider_set',
+        targetType: 'instance_setting',
+        targetId: VALUATION_SETTING_KEY,
+        metadata: { provider: input.provider },
+        ip,
+      });
+    });
+  }
+
+  async removeValuations(adminUserId: string, ip: string | null): Promise<boolean> {
+    return withContext(this.db.db, userContext(adminUserId), async (tx) => {
+      if (!(await readStoredValuationsValue(tx))) return false;
+      await tx.execute(
+        sql`SELECT fiscus_set_instance_setting(${VALUATION_SETTING_KEY}, '{}'::jsonb)`,
+      );
+      await appendActivity(tx, {
+        actorKind: 'instance_admin',
+        actorUserId: adminUserId,
+        householdId: null,
+        action: 'admin.valuation_provider_removed',
+        targetType: 'instance_setting',
+        targetId: VALUATION_SETTING_KEY,
+        metadata: {},
+        ip,
+      });
+      return true;
+    });
+  }
+
+  /** Whether a home value provider is set up (for households: "Check its value"). */
+  async valuationsOn(): Promise<boolean> {
+    return this.db.db.transaction(async (tx) => Boolean(await readStoredValuationsValue(tx)));
   }
 
   async removeMail(adminUserId: string, ip: string | null): Promise<boolean> {

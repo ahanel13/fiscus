@@ -49,6 +49,7 @@ import {
   simpleFinAvailabilityQuery,
 } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
+import { ValuationSection } from './account-valuation.js';
 import { BankConnections, TROUBLE, useAccountTrouble } from '../components/BankConnections.js';
 import { SimpleFinDialog } from '../components/SimpleFinDialog.js';
 import { CardDetails } from '../components/CardDetails.js';
@@ -1168,6 +1169,12 @@ export function AccountDetailPage() {
           <BalanceHistory account={a} points={balances.data} />
         </section>
       )}
+
+      {a.balanceMode === 'value' &&
+      !a.institution &&
+      ['property', 'vehicle', 'other'].includes(a.type) ? (
+        <ValuationSection householdId={householdId} account={a} owner={owner && !a.closedAt} />
+      ) : null}
 
       <CardDetails account={a} />
 

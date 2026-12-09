@@ -120,7 +120,7 @@ const noteContext = (
 const accountContext = (
   householdId: string,
   accountId: string,
-  column: 'notes_enc' | 'account_number_enc',
+  column: 'notes_enc' | 'account_number_enc' | 'address_enc',
 ): HouseholdFieldContext => ({ householdId, table: 'accounts', column, rowId: accountId });
 const secretContext = (householdId: string, connectionId: string): HouseholdFieldContext => ({
   householdId,
@@ -802,12 +802,16 @@ export class MemberMoves {
       id: string;
       notes_enc: Buffer | null;
       account_number_enc: Buffer | null;
+      address_enc: Buffer | null;
     }>(
       tx,
-      sql`SELECT id, notes_enc, account_number_enc FROM accounts
+      sql`SELECT id, notes_enc, account_number_enc, address_enc FROM accounts
           WHERE household_id = ${H} AND id = ANY (${A})`,
     )) {
-      const again = async (column: 'notes_enc' | 'account_number_enc', value: Buffer | null) =>
+      const again = async (
+        column: 'notes_enc' | 'account_number_enc' | 'address_enc',
+        value: Buffer | null,
+      ) =>
         value
           ? this.#crypto.encrypt(
               accountContext(N, a.id, column),
@@ -819,6 +823,7 @@ export class MemberMoves {
         sql`UPDATE accounts SET household_id = ${N}, reviewer_member_id = NULL,
               notes_enc = ${await again('notes_enc', a.notes_enc)},
               account_number_enc = ${await again('account_number_enc', a.account_number_enc)},
+              address_enc = ${await again('address_enc', a.address_enc)},
               updated_at = now()
             WHERE id = ${a.id}`,
       );

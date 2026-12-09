@@ -189,6 +189,18 @@ allocation and performance as any holding, not a single opaque number.
 vehicle value from a provider the server's admin sets up, shown as a suggestion you accept, never
 applied silently.
 
+*As built (#152):* a home, car or other asset valued by hand has a **yearly change** on its page
+(**Value**): a percentage it grows or shrinks by between the values you set, compounded daily and
+written as `computed` balances, so net worth moves with it. A new car starts at -15%; a home at
+none. Each value you set is the new starting point. **Server → Home values** sets the provider:
+**RentCast** first (a free key covers 50 estimates a month), its key encrypted with the instance
+key and never shown; none by default. A home's **address** is encrypted with the household key and
+seen by its owners only. With a provider, the worker asks for an estimate soon after an address is
+set, then about once a month, sending the address and nothing else; a provider that's down or over
+its limit is asked the next day. The estimate shows with its range and date, with **Use this
+value** (today's value, set by hand like any other) and **Check again** (at most once a day). Only
+US-dollar homes are estimated. Vehicle valuation from a provider isn't built.
+
 ---
 
 ## 6. Prices

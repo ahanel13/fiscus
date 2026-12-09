@@ -74,6 +74,17 @@ export {
   type StoredPricesValue,
 } from './price-settings.js';
 export {
+  encryptValuationKey,
+  readStoredValuations,
+  readStoredValuationsValue,
+  type StoredValuations,
+  type StoredValuationsValue,
+  VALUATION_PROVIDERS,
+  VALUATION_SETTING_KEY,
+  type ValuationProviderName,
+} from './valuation-settings.js';
+export { type StoredProvider } from './provider-settings.js';
+export {
   MAINTENANCE_JOBS,
   runMaintenanceJob,
   startMaintenance,

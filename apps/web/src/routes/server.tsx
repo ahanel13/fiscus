@@ -19,6 +19,7 @@ import {
 } from '../components/ui.js';
 import { InviteLink } from './invites.js';
 import { HouseholdsSection } from './server-households.js';
+import { HomeValuesSection } from './server-home-values.js';
 import { PricesSection } from './server-prices.js';
 import { BankConnectionsSection } from './server-banks.js';
 import { MailSection } from './server-mail.js';
@@ -227,6 +228,7 @@ export function ServerPage() {
       <BankConnectionsSection />
       <MailSection email={me.email} />
       <PricesSection />
+      <HomeValuesSection />
       <HouseholdsSection />
     </div>
   );

@@ -315,6 +315,11 @@ export class AccountsService {
       balanceMode: input.balanceMode ?? DEFAULT_BALANCE_MODE[input.type],
       includeInNetWorth: input.includeInNetWorth ?? true,
       isBusiness: input.isBusiness ?? false,
+      // A car loses value between the ones you set: 15% a year unless you change it (I13).
+      valueTrendBps:
+        input.type === 'vehicle' && (input.balanceMode ?? DEFAULT_BALANCE_MODE.vehicle) === 'value'
+          ? -1500
+          : null,
       notesEnc: input.notes ? await this.#encryptNotes(ctx, id, input.notes) : null,
     });
     await tx
@@ -328,6 +333,7 @@ export class AccountsService {
         balanceMinor: input.openingBalance.amountMinor,
         source: 'manual',
       });
+      if (input.type === 'vehicle') await recomputeBalances(tx, id);
     }
     await activity.record({
       action: 'account.created',

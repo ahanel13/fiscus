@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { accounts, balanceSnapshots, type Executor } from '@fiscus/db';
+import { accounts, balanceSnapshots, type Executor, households } from '@fiscus/db';
+import { trendDays } from '@fiscus/domain';
+import { todayIn } from '@fiscus/shared';
 import { and, asc, eq, ne, sql } from 'drizzle-orm';
 
 interface Anchor {
@@ -38,12 +40,16 @@ export async function recomputeBalances(tx: Executor, accountId: string): Promis
       householdId: accounts.householdId,
       mode: accounts.balanceMode,
       connectionId: accounts.connectionId,
+      trendBps: accounts.valueTrendBps,
     })
     .from(accounts)
     .where(eq(accounts.id, accountId));
   await tx
     .delete(balanceSnapshots)
     .where(and(eq(balanceSnapshots.accountId, accountId), eq(balanceSnapshots.source, 'computed')));
+  if (account?.mode === 'value' && account.trendBps !== null && account.connectionId === null) {
+    await writeTrend(tx, accountId, account.householdId, account.trendBps);
+  }
   if (!account || account.mode !== 'transactions') return;
 
   const { rows: days } = await tx.execute<{ day: string; total: string; own: string | null }>(sql`
@@ -133,4 +139,33 @@ function computeDays(
     out.push({ asOf: day, balanceMinor: Number(balance) });
   }
   return out;
+}
+
+/**
+ * A value set by hand, moved by its trend each day until the next one or today (#152, I13): the
+ * days after each balance entered are computed from it.
+ */
+async function writeTrend(tx: Executor, accountId: string, householdId: string, bps: number) {
+  const [h] = await tx
+    .select({ timezone: households.timezone })
+    .from(households)
+    .where(eq(households.id, householdId));
+  if (!h) return;
+  const anchors = await tx
+    .select({ asOf: balanceSnapshots.asOf, amountMinor: balanceSnapshots.balanceMinor })
+    .from(balanceSnapshots)
+    .where(and(eq(balanceSnapshots.accountId, accountId), ne(balanceSnapshots.source, 'computed')))
+    .orderBy(asc(balanceSnapshots.asOf));
+  const days = trendDays(anchors, bps, todayIn(h.timezone));
+  for (let i = 0; i < days.length; i += 5000) {
+    await tx.insert(balanceSnapshots).values(
+      days.slice(i, i + 5000).map((d) => ({
+        accountId,
+        householdId,
+        asOf: d.asOf,
+        balanceMinor: d.balanceMinor,
+        source: 'computed' as const,
+      })),
+    );
+  }
 }

@@ -258,6 +258,10 @@ The provider interface these tables serve, and the conformance suite every adapt
 | sort_order | int | The household's default order. Each member's own order is in `account_placements` (#48) |
 | reviewer_member_id | uuid null → household_members | Who reviews its transactions (#45); null = everyone who can categorize them. Not a viewer, and an owner unless it's shared in full (trigger, migration 0083); cleared when that stops being true or they leave |
 | notes_enc | bytea null | |
+| address_enc | bytea null | A home's address (#152), owners only: what the server's home value provider is asked about, and nothing else |
+| value_trend_bps | int null | How a value set by hand moves between updates, a year: +300 appreciates 3%, -1500 depreciates 15% (a new car's default). Carried forward daily as `computed` snapshots (#152, I13) |
+| estimate_minor, estimate_low_minor, estimate_high_minor | bigint null | The home value provider's last estimate and range: a suggestion, never applied on its own (I15) |
+| estimate_provider, estimate_at, estimate_status, estimate_due_at | text, timestamptz, text, timestamptz null | Who estimated it and when; `ok` or `not_found`; when the worker asks next (about monthly; a day later when the provider is down) |
 | closed_at | timestamptz null | |
 | version | int | |
 
@@ -607,8 +611,8 @@ otherwise, the function can be backed by a table without changing any policy.
 ## 8. Encrypted columns summary
 
 `users.totp_secret_enc` (instance KEK) · `aggregation_credentials.secret_enc` ·
-`connection_secrets.secret_enc` · `accounts.account_number_enc` · `accounts.notes_enc` ·
-`transaction_notes.body_enc` · `notification_channels.secret_enc` · the mail server's password in `instance_settings` (`mail.smtp`, instance key). Receipt files and conversation history are encrypted the same way when
+`connection_secrets.secret_enc` · `accounts.account_number_enc` · `accounts.notes_enc` · `accounts.address_enc` ·
+`transaction_notes.body_enc` · `notification_channels.secret_enc` · the mail server's password in `instance_settings` (`mail.smtp`, instance key), and the price and home value providers' keys (`prices.provider`, `valuations.provider`, instance key). Receipt files and conversation history are encrypted the same way when
 they arrive in M9/M10.
 
 **Consequence:** notes are **not searchable in SQL**. Search covers names and descriptions. Note
