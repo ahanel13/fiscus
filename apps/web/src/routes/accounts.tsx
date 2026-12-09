@@ -1143,38 +1143,41 @@ export function AccountDetailPage() {
           <AccountTransactions householdId={householdId} account={a} members={members} />
         </section>
       ) : (
-        <section aria-labelledby="account-balances" className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 id="account-balances" className="font-semibold">
-              Balances
-            </h2>
-            {fromHoldings ? (
-              <Link
-                to={`/h/${householdId}/investments`}
-                className="text-sm font-medium text-accent-text"
-              >
-                Trades and prices
-              </Link>
-            ) : owner && !a.closedAt ? (
-              <Button variant="secondary" size="sm" onPress={() => setDialog('balance')}>
-                Update balance
-              </Button>
-            ) : null}
-          </div>
-          {fromHoldings ? (
-            <p className="text-sm text-muted">
-              Its value is what it holds at each day’s price, from its first trade on.
-            </p>
+        <>
+          {!a.institution && ['property', 'vehicle', 'other'].includes(a.type) ? (
+            <ValuationSection householdId={householdId} account={a} owner={owner && !a.closedAt} />
           ) : null}
-          <BalanceHistory account={a} points={balances.data} />
-        </section>
+          <section aria-labelledby="account-balances" className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="account-balances" className="font-semibold">
+                Balances
+              </h2>
+              {fromHoldings ? (
+                <Link
+                  to={`/h/${householdId}/investments`}
+                  className="text-sm font-medium text-accent-text"
+                >
+                  Trades and prices
+                </Link>
+              ) : owner && !a.closedAt ? (
+                <Button variant="secondary" size="sm" onPress={() => setDialog('balance')}>
+                  Update balance
+                </Button>
+              ) : null}
+            </div>
+            {fromHoldings ? (
+              <p className="text-sm text-muted">
+                Its value is what it holds at each day’s price, from its first trade on.
+              </p>
+            ) : null}
+            {/* The values set; the days a trend carries between them are in the chart (#152). */}
+            <BalanceHistory
+              account={a}
+              points={balances.data?.filter((p) => p.source !== 'computed')}
+            />
+          </section>
+        </>
       )}
-
-      {a.balanceMode === 'value' &&
-      !a.institution &&
-      ['property', 'vehicle', 'other'].includes(a.type) ? (
-        <ValuationSection householdId={householdId} account={a} owner={owner && !a.closedAt} />
-      ) : null}
 
       <CardDetails account={a} />
 
