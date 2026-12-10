@@ -68,6 +68,24 @@ describe('price refresh (worker)', () => {
     ]);
     expect(await refresh.pass()).toBe(0);
     expect(asked).toHaveLength(2);
+
+    // Held from later in the day: priced at the next look, not tomorrow. AAPL, which the
+    // provider didn't know, isn't asked again today.
+    const id = randomUUID();
+    await h.owner.query(
+      `INSERT INTO securities (id, household_id, ticker, name, type, currency)
+         VALUES ($1, $2, 'NEWT', 'New Today', 'etf', 'USD')`,
+      [id, h.householdId],
+    );
+    await h.owner.query(
+      `INSERT INTO holdings (id, household_id, account_id, security_id, quantity, source)
+         VALUES (gen_random_uuid(), $1, $2, $3, 5, 'manual')`,
+      [h.householdId, account, id],
+    );
+    expect(await refresh.pass()).toBe(1);
+    expect(asked.slice(2)).toEqual(['NEWT']);
+    await h.owner.query(`DELETE FROM prices WHERE symbol = 'NEWT'`);
+    await h.owner.query(`DELETE FROM securities WHERE id = $1`, [id]);
   });
 
   it('keeps the last prices when the provider is down', async () => {
