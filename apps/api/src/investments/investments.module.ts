@@ -11,6 +11,6 @@ import { SymbolSearchService } from './symbol-search.service.js';
   imports: [HouseholdsModule, AccountsModule],
   controllers: [InvestmentsController],
   providers: [InvestmentsService, SymbolSearchService],
-  exports: [InvestmentsService],
+  exports: [InvestmentsService, SymbolSearchService],
 })
 export class InvestmentsModule {}

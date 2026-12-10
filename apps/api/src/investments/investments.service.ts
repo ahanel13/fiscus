@@ -36,6 +36,28 @@ import { type HouseholdActivity, HouseholdScope } from '../households/household-
 // connection; their holdings and lots are worked out from them, first in, first out (I5).
 
 const INVESTMENT_TYPES = new Set(['investment', 'crypto']);
+/** What Update holdings did, or with a dry run, would do. */
+export interface HoldingsUpdate {
+  dryRun: boolean;
+  date: string;
+  transfers: number;
+  /** Each security whose shares changed, from what it held that day to what it holds now. */
+  changes: {
+    securityId: string;
+    ticker: string | null;
+    name: string;
+    from: string;
+    to: string;
+  }[];
+}
+
+/** Carries a dry run's result out of the transaction that's then rolled back. */
+class DryRun extends Error {
+  constructor(readonly result: HoldingsUpdate) {
+    super('dry run');
+  }
+}
+
 /** What Update holdings' transfers say: each marks what the account held that day. */
 const HOLDINGS_UPDATED = 'Holdings updated';
 const TRADE_TYPES = new Set(['buy', 'sell', 'split', 'transfer_in', 'transfer_out']);
@@ -299,8 +321,29 @@ export class InvestmentsService {
     ctx: HouseholdContext,
     accountId: string,
     input: UpdateHoldings,
-  ): Promise<{ transfers: number }> {
-    return this.scope.run(ctx, async (tx, activity) => {
+    dryRun = false,
+  ): Promise<HoldingsUpdate> {
+    try {
+      return await this.scope.run(ctx, async (tx, activity) => {
+        const result = await this.#updateHoldings(tx, activity, ctx, accountId, input);
+        // A dry run does it all, then takes it back: what it says is what it would do.
+        if (dryRun) throw new DryRun(result);
+        return result;
+      });
+    } catch (e) {
+      if (e instanceof DryRun) return { ...e.result, dryRun: true };
+      throw e;
+    }
+  }
+
+  async #updateHoldings(
+    tx: Executor,
+    activity: HouseholdActivity,
+    ctx: HouseholdContext,
+    accountId: string,
+    input: UpdateHoldings,
+  ): Promise<HoldingsUpdate> {
+    {
       const account = await this.#ownManual(tx, accountId);
       const [h] = await tx
         .select({ timezone: households.timezone })
@@ -343,10 +386,18 @@ export class InvestmentsService {
         throw new Problem(422, 'duplicate_security', 'A security is listed twice');
       }
       let transfers = 0;
+      const changes: HoldingsUpdate['changes'] = [];
       for (const { sec, quantity } of targets) {
         const held = await this.#quantityOn(tx, accountId, sec, date);
         const diff = Math.round((quantity - held) * 1e10) / 1e10;
         if (diff === 0) continue;
+        changes.push({
+          securityId: sec.id,
+          ticker: sec.ticker,
+          name: sec.name,
+          from: dec(held),
+          to: dec(quantity),
+        });
         const transfer = (day: string, by: number) =>
           tx.insert(investmentTransactions).values({
             id: uuidv7(),
@@ -392,8 +443,8 @@ export class InvestmentsService {
         accountId,
         metadata: { date, transfers },
       });
-      return { transfers };
-    });
+      return { dryRun: false, date, transfers, changes };
+    }
   }
 
   /** What an account held of a security at the end of a day, from its trades. */
@@ -550,6 +601,22 @@ export class InvestmentsService {
             sql`${securities.providerSecurityId} IS NULL`,
           ),
         );
+      if (found) return found;
+    } else {
+      // A fund with no ticker (a 401(k)'s trust) is known by its name, in its currency.
+      const [found] = await tx
+        .select()
+        .from(securities)
+        .where(
+          and(
+            isNull(securities.ticker),
+            isNull(securities.providerSecurityId),
+            sql`${securities.type} <> 'cash'`,
+            eq(securities.currency, currency),
+            sql`lower(btrim(${securities.name})) = lower(btrim(${s.name}))`,
+          ),
+        )
+        .limit(1);
       if (found) return found;
     }
     const [made] = await tx

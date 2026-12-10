@@ -720,6 +720,93 @@ describe('MCP', () => {
     });
   });
 
+  describe('holdings (#142)', () => {
+    let brokerage = '';
+
+    it('finds a ticker, then sets what an account holds: a dry run first', async () => {
+      await owner.query(
+        `INSERT INTO symbol_directory (symbol, name, kind, source)
+         VALUES ('VTI', 'Vanguard Total Stock Market ETF', 'etf', 'nasdaq') ON CONFLICT DO NOTHING`,
+      );
+      const found = await call(ids.vicToken!, 'SearchSecurities', { query: 'vti' });
+      expect(found.data).toEqual([
+        expect.objectContaining({ ticker: 'VTI', name: 'Vanguard Total Stock Market ETF' }),
+      ]);
+      const made = await call(ids.benToken!, 'CreateManualAccount', {
+        name: 'Ben’s 401(k)',
+        accountType: 'investment',
+      });
+      expect(made.isError, String(made.data)).toBe(false);
+      brokerage = (made.data as { id: string }).id;
+      const args = {
+        accountId: brokerage,
+        holdings: [
+          { ticker: 'vti', shares: 10 },
+          { name: 'Target Retirement 2055 Trust', shares: 5, unitPrice: 60 },
+        ],
+        cash: 100.5,
+      };
+      const dry = await call(ids.benToken!, 'UpdateHoldings', { ...args, dryRun: true });
+      expect(dry.isError, String(dry.data)).toBe(false);
+      expect(dry.data).toMatchObject({ dryRun: true, transfers: 3 });
+      expect(
+        (dry.data as { changes: { name: string; from: string; to: string }[] }).changes,
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: 'Vanguard Total Stock Market ETF', from: '0', to: '10' }),
+          expect.objectContaining({ name: 'Cash', to: '100.5' }),
+        ]),
+      );
+      // Nothing changed.
+      const none = await owner.query(
+        `SELECT count(*)::int AS n FROM securities WHERE name = 'Target Retirement 2055 Trust'`,
+      );
+      expect(none.rows[0].n).toBe(0);
+
+      const done = await call(ids.benToken!, 'UpdateHoldings', args);
+      expect(done.data).toMatchObject({ dryRun: false, transfers: 3 });
+      const inv = (await call(ids.benToken!, 'GetInvestments')).data as {
+        holdings: {
+          security: { ticker: string | null; name: string };
+          quantity: string;
+          value: number | null;
+        }[];
+      };
+      const trust = inv.holdings.find((h) => h.security.name === 'Target Retirement 2055 Trust');
+      expect(trust).toMatchObject({ quantity: '5', value: 300 });
+      expect(inv.holdings.find((h) => h.security.ticker === 'VTI')).toMatchObject({
+        quantity: '10',
+        security: { name: 'Vanguard Total Stock Market ETF' },
+      });
+      // The same again changes nothing.
+      expect((await call(ids.benToken!, 'UpdateHoldings', args)).data).toMatchObject({
+        transfers: 0,
+      });
+    });
+
+    it('is a change token’s, for an account its member owns', async () => {
+      const tools = (
+        (await mcp(ids.vicToken!, 'tools/list')).body.result.tools as {
+          name: string;
+        }[]
+      ).map((t) => t.name);
+      expect(tools).toContain('SearchSecurities');
+      expect(tools).not.toContain('UpdateHoldings');
+      expect(
+        (await call(ids.benToken!, 'UpdateHoldings', { accountId: ids.annPrivate, cash: 1 }))
+          .isError,
+      ).toBe(true);
+      expect(
+        (
+          await call(ids.benToken!, 'UpdateHoldings', {
+            accountId: brokerage,
+            holdings: [{ shares: 1 }],
+          })
+        ).isError,
+      ).toBe(true);
+    });
+  });
+
   it('[TOK-01/MEM] notes when a token was used, and stops it the moment it’s revoked', async () => {
     const used = (await ben.get(tokens())).body.data[0];
     expect(used.lastUsedAt).not.toBeNull();
