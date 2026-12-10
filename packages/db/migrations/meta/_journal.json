@@ -988,6 +988,13 @@
       "when": 1796855544990,
       "tag": "0142_symbol_directory",
       "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796879596280,
+      "tag": "0143_holdings_value_closed",
+      "breakpoints": true
     }
   ]
 }

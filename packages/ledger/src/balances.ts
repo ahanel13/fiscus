@@ -2,7 +2,8 @@
 import { accounts, balanceSnapshots, type Executor, households } from '@fiscus/db';
 import { trendDays } from '@fiscus/domain';
 import { todayIn } from '@fiscus/shared';
-import { and, asc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, notInArray, sql } from 'drizzle-orm';
+import { holdingsValuedFrom } from './holdings-value.js';
 
 interface Anchor {
   asOf: string;
@@ -31,6 +32,9 @@ interface Flow {
  * - **from then on**, reported balances win and carry forward between syncs: nothing is computed;
  * - **once disconnected** (D14), its balance follows its transactions again, from the last
  *   reported one.
+ * An investment account entered by hand is valued from its holdings from its first trade on
+ * (#142): those days are the revalue's, so nothing is computed from that day on, and the two never
+ * write over each other (#582). Its `holdings` balances aren't anchors for the days before.
  * One computed snapshot per day with transactions; days in between carry forward (ADR 0011).
  * Runs in the caller's transaction, as an owner of the account (they see all its transactions).
  */
@@ -40,6 +44,7 @@ export async function recomputeBalances(tx: Executor, accountId: string): Promis
       householdId: accounts.householdId,
       mode: accounts.balanceMode,
       connectionId: accounts.connectionId,
+      type: accounts.type,
       trendBps: accounts.valueTrendBps,
     })
     .from(accounts)
@@ -69,10 +74,18 @@ export async function recomputeBalances(tx: Executor, accountId: string): Promis
       })
       .from(balanceSnapshots)
       .where(
-        and(eq(balanceSnapshots.accountId, accountId), ne(balanceSnapshots.source, 'computed')),
+        and(
+          eq(balanceSnapshots.accountId, accountId),
+          notInArray(balanceSnapshots.source, ['computed', 'holdings']),
+        ),
       )
       .orderBy(asc(balanceSnapshots.asOf))
   ).map((a) => ({ asOf: a.asOf, amount: BigInt(a.amount), source: a.source }));
+  // Its first trade's day, whenever that is: a day still to come is the revalue's when it comes.
+  const holdingsFrom =
+    account.connectionId === null && (account.type === 'investment' || account.type === 'crypto')
+      ? ((await holdingsValuedFrom(tx, '9999-12-31', accountId)) ?? undefined)
+      : undefined;
   const reported = anchors.filter((a) => a.source === 'provider');
   const firstReported = reported[0]?.asOf;
   const lastReported = reported.at(-1)?.asOf;
@@ -97,9 +110,11 @@ export async function recomputeBalances(tx: Executor, accountId: string): Promis
       ),
     );
   }
-  if (computed.length) {
+  const kept =
+    holdingsFrom === undefined ? computed : computed.filter((c) => c.asOf < holdingsFrom);
+  if (kept.length) {
     await tx.insert(balanceSnapshots).values(
-      computed.map((c) => ({
+      kept.map((c) => ({
         accountId,
         householdId: account.householdId,
         asOf: c.asOf,
@@ -154,7 +169,12 @@ async function writeTrend(tx: Executor, accountId: string, householdId: string, 
   const anchors = await tx
     .select({ asOf: balanceSnapshots.asOf, amountMinor: balanceSnapshots.balanceMinor })
     .from(balanceSnapshots)
-    .where(and(eq(balanceSnapshots.accountId, accountId), ne(balanceSnapshots.source, 'computed')))
+    .where(
+      and(
+        eq(balanceSnapshots.accountId, accountId),
+        notInArray(balanceSnapshots.source, ['computed', 'holdings']),
+      ),
+    )
     .orderBy(asc(balanceSnapshots.asOf));
   const days = trendDays(anchors, bps, todayIn(h.timezone));
   for (let i = 0; i < days.length; i += 5000) {

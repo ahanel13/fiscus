@@ -3,18 +3,23 @@ import {
   accounts,
   balanceSnapshots,
   type Executor,
+  households,
   investmentTransactions,
   securities,
 } from '@fiscus/db';
 import { holdingsValueHistory, type SecurityPricing, type ValuedTrade } from '@fiscus/domain';
 import { minorUnitExponent } from '@fiscus/shared';
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, min, or, sql } from 'drizzle-orm';
 
 // An investment account entered by hand is valued from its holdings (#142, investments walkthrough
 // I16), so net worth follows the market: from its first trade on, its balance each day is what it
 // held at that day's price, written as balance_snapshots(source = holdings). Those replace the
 // balances entered by hand from that day on. Writes only what changed, so running it again is
 // cheap. The api runs it after a trade or a price set by hand; the worker daily, after prices.
+//
+// Which accounts: investment or crypto, with no bank connection, not a read-only history copy
+// (#585). A closed one is valued through the day it closed, when it stops counting. One rule for
+// the revalue and for what refuses balances entered by hand (`holdingsValuedFrom`).
 
 const TRADE_TYPES = ['buy', 'sell', 'split', 'transfer_in', 'transfer_out'] as const;
 const VALUED_TYPES = ['investment', 'crypto'] as const;
@@ -37,18 +42,7 @@ export async function revalueHoldingAccounts(
   accountIds?: readonly string[],
 ): Promise<RevalueResult> {
   if (accountIds?.length === 0) return { accounts: 0, changed: 0 };
-  const targets = await tx
-    .select({ id: accounts.id, householdId: accounts.householdId, currency: accounts.currency })
-    .from(accounts)
-    .where(
-      and(
-        inArray(accounts.type, [...VALUED_TYPES]),
-        isNull(accounts.connectionId),
-        isNull(accounts.historyCopyId),
-        isNull(accounts.closedAt),
-        accountIds ? inArray(accounts.id, [...accountIds]) : undefined,
-      ),
-    );
+  const targets = await valuedAccounts(tx, today, accountIds);
   if (targets.length === 0) return { accounts: 0, changed: 0 };
   const ids = targets.map((a) => a.id);
   const trades = await tx
@@ -121,7 +115,7 @@ export async function revalueHoldingAccounts(
         quantity: t.quantity === null ? null : Number(t.quantity),
         price: t.price === null ? null : Number(t.price),
       }));
-    const points = holdingsValueHistory(own, pricing, account.currency, today);
+    const points = holdingsValueHistory(own, pricing, account.currency, account.through);
     const first = points[0]?.asOf;
     if (first !== undefined) valued++;
     const existing = await tx
@@ -187,14 +181,89 @@ export async function revalueHoldingAccounts(
   return { accounts: valued, changed };
 }
 
-/** Whether an account's balance comes from its holdings: entered by hand, with trades. */
-export async function valuedByHoldings(tx: Executor, accountId: string): Promise<boolean> {
-  const { rows } = await tx.execute<{ yes: boolean }>(sql`
-    SELECT EXISTS (
-      SELECT 1 FROM accounts a JOIN investment_transactions t ON t.account_id = a.id
-      WHERE a.id = ${accountId} AND a.connection_id IS NULL AND a.type IN ('investment', 'crypto')
-        AND t.security_id IS NOT NULL
-        AND t.type IN ('buy', 'sell', 'split', 'transfer_in', 'transfer_out')
-    ) AS yes`);
-  return rows[0]?.yes ?? false;
+interface ValuedAccount {
+  id: string;
+  householdId: string;
+  currency: string;
+  /** The last day it's valued: `today`, or the day it closed if that's earlier. */
+  through: string;
+}
+
+/** The accounts valued from their holdings (only `accountIds`, when given): see the top. */
+async function valuedAccounts(
+  tx: Executor,
+  today: string,
+  accountIds?: readonly string[],
+): Promise<ValuedAccount[]> {
+  const closedOn = sql<
+    string | null
+  >`((${accounts.closedAt} AT TIME ZONE ${households.timezone})::date)::text`;
+  const rows = await tx
+    .select({
+      id: accounts.id,
+      householdId: accounts.householdId,
+      currency: accounts.currency,
+      closedOn,
+    })
+    .from(accounts)
+    .innerJoin(households, eq(households.id, accounts.householdId))
+    .where(
+      and(
+        inArray(accounts.type, [...VALUED_TYPES]),
+        isNull(accounts.connectionId),
+        isNull(accounts.historyCopyId),
+        accountIds ? inArray(accounts.id, [...accountIds]) : undefined,
+      ),
+    );
+  return rows.map(({ closedOn: closed, ...a }) => ({
+    ...a,
+    through: closed !== null && closed < today ? closed : today,
+  }));
+}
+
+/**
+ * The first day each account's balance comes from its holdings: the day of its first trade, if
+ * it's valued from them (see the top) and that day has come. Accounts not valued aren't in it.
+ * Balances entered by hand are refused from that day on, and kept before it.
+ */
+export async function holdingsValuedFromMany(
+  tx: Executor,
+  today: string,
+  accountIds: readonly string[],
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (accountIds.length === 0) return out;
+  const targets = await valuedAccounts(tx, today, accountIds);
+  if (targets.length === 0) return out;
+  const firsts = await tx
+    .select({
+      accountId: investmentTransactions.accountId,
+      first: min(investmentTransactions.date),
+    })
+    .from(investmentTransactions)
+    .where(
+      and(
+        inArray(
+          investmentTransactions.accountId,
+          targets.map((t) => t.id),
+        ),
+        isNotNull(investmentTransactions.securityId),
+        inArray(investmentTransactions.type, [...TRADE_TYPES]),
+      ),
+    )
+    .groupBy(investmentTransactions.accountId);
+  const through = new Map(targets.map((t) => [t.id, t.through]));
+  for (const f of firsts) {
+    if (f.first !== null && f.first <= through.get(f.accountId)!) out.set(f.accountId, f.first);
+  }
+  return out;
+}
+
+/** The first day an account's balance comes from its holdings, or null if it doesn't. */
+export async function holdingsValuedFrom(
+  tx: Executor,
+  today: string,
+  accountId: string,
+): Promise<string | null> {
+  return (await holdingsValuedFromMany(tx, today, [accountId])).get(accountId) ?? null;
 }

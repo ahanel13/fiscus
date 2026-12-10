@@ -228,7 +228,10 @@ before the first trade stay; those after it are replaced, and **Update balance**
 link to its trades. Only securities are counted, not uninvested cash, and a security with no price
 yet, or in another currency than the account's, is left out. A trade or a price set by hand
 revalues it at once; the worker revalues every household's after each price check, writing only
-what changed. Deleting its last trade gives it back the balances entered before.
+what changed. Deleting its last trade gives it back the balances entered before. Balances can still
+be entered or imported for days before its first trade, never on or after it; in `transactions`
+mode its cash transactions compute nothing from that day on (#581–#583). A closed one is valued
+through the day it closed.
 
 *As built (#142):* **Update holdings** saves copying every trade: pick an account entered by hand
 and a day (today by default), and type what it holds, as the brokerage's positions page shows it,
