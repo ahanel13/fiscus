@@ -7,7 +7,7 @@ import {
   type InvestmentTransactionType,
 } from '@fiscus/shared';
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams } from '@tanstack/react-router';
+import { Link, useParams } from '@tanstack/react-router';
 import { PieChart } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
@@ -112,11 +112,17 @@ export function InvestmentsPage() {
             </p>
             <ul className="mt-3 divide-y divide-border text-sm">
               {data.accounts.map((a) => (
-                <li key={a.id} className="flex items-center gap-3 py-2">
-                  <span className="min-w-0 flex-1 truncate">{a.name}</span>
-                  {a.detail ? null : <Badge>Balance only</Badge>}
-                  {a.manual ? <Badge>By hand</Badge> : null}
-                  <span className="tabular-nums">{money(a.balanceMinor, data.currency)}</span>
+                <li key={a.id}>
+                  {/* Each opens the account's own page: its holdings, activity and balances. */}
+                  <Link
+                    to={`/h/${householdId}/accounts/${a.id}`}
+                    className="-mx-2 flex items-center gap-3 rounded-md px-2 py-2 hover:bg-surface-2"
+                  >
+                    <span className="min-w-0 flex-1 truncate">{a.name}</span>
+                    {a.detail ? null : <Badge>Balance only</Badge>}
+                    {a.manual ? <Badge>By hand</Badge> : null}
+                    <span className="tabular-nums">{money(a.balanceMinor, data.currency)}</span>
+                  </Link>
                 </li>
               ))}
             </ul>

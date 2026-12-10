@@ -2,7 +2,7 @@
 import type { InvestmentsOverview } from '@fiscus/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InvestmentsPage } from './investments.js';
 
@@ -16,6 +16,11 @@ vi.mock(import('@tanstack/react-router'), async (original) => ({
     ({ to, params: _p, search: _s, ...rest }: Record<string, unknown>) => (
       <Link {...rest} href={to} />
     )) as never,
+  Link: (({ to, children, ...rest }: Record<string, unknown> & { children?: ReactNode }) => (
+    <a {...rest} href={to as string}>
+      {children}
+    </a>
+  )) as never,
   useNavigate: (() => vi.fn()) as never,
   useSearch: (() => ({})) as never,
 }));
@@ -94,5 +99,10 @@ describe('InvestmentsPage', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Balance only')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add a trade' })).toBeInTheDocument();
+    // Each account opens its own page.
+    expect(screen.getByRole('link', { name: /Sam’s crypto/ })).toHaveAttribute(
+      'href',
+      '/h/hh/accounts/b',
+    );
   });
 });
