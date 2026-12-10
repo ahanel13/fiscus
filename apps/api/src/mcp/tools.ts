@@ -243,6 +243,42 @@ export class McpTools {
           units(ctx, await this.history.list(ctx.household, a.transactionId as string)),
       },
       {
+        name: 'GetTransferSuggestions',
+        title: 'Transfers to link',
+        description:
+          'The transfer review: money out of one of your accounts with money coming into another ' +
+          'that may be its other side (each with its candidates, and why it wasn’t linked ' +
+          'automatically: unique pairs are what the app’s Link all would link), and transfers ' +
+          'over a week old with no other side. Only accounts you own. Link them with LinkTransfers.',
+        scope: 'read',
+        input: {
+          limit: z.number().int().min(1).max(200).optional().describe('Per list; 50 by default'),
+        },
+        run: async (ctx, a) => {
+          const review = await this.transactions.transferReview(ctx.household);
+          const limit = (a.limit as number | undefined) ?? 50;
+          return units(ctx, {
+            suggested: review.suggested.slice(0, limit),
+            unmatched: review.unmatched.slice(0, limit),
+            counts: review.counts,
+          });
+        },
+      },
+      {
+        name: 'GetTransferCandidates',
+        title: 'Other sides of a transfer',
+        description:
+          'Transactions that could be the other side of this one as a transfer: in another account ' +
+          'you own, for the opposite amount in the same currency, closest date first.',
+        scope: 'read',
+        input: { transactionId: id },
+        run: async (ctx, a) =>
+          units(
+            ctx,
+            await this.transactions.transferCandidates(ctx.household, a.transactionId as string),
+          ),
+      },
+      {
         name: 'GetCategories',
         title: 'Categories',
         description:
@@ -887,6 +923,43 @@ export class McpTools {
             () => this.rules.apply(ctx.household, ruleId),
           );
           return done(changeBatchId, result);
+        },
+      },
+      {
+        name: 'LinkTransfers',
+        title: 'Link transfers',
+        description:
+          'Link transactions as transfers between your accounts: each pair is money out of one ' +
+          'account (`out`) and money into another (`into`), for opposite amounts in the same ' +
+          'currency, both in accounts you own. Linked, both are categorized as a transfer and left ' +
+          'out of spending and income. Pairs that can’t be linked are reported (already linked, ' +
+          'same account, not yours) without stopping the rest; other suggestions the links leave ' +
+          'with one match are linked too (`settled`). Not a change batch: UnlinkTransfer undoes one.',
+        scope: 'write',
+        input: {
+          pairs: z
+            .array(z.object({ out: id, into: id }))
+            .min(1)
+            .max(500)
+            .describe('[{ "out": transactionId, "into": transactionId }]'),
+        },
+        run: async (ctx, a) =>
+          this.transactions.linkTransferPairs(ctx.household, {
+            pairs: a.pairs as { out: string; into: string }[],
+          }),
+      },
+      {
+        name: 'UnlinkTransfer',
+        title: 'Unlink a transfer',
+        description:
+          'Unlink a transfer, from either of its transactions: both go back to being ordinary ' +
+          'transactions (their categories as they were before linking). Needs ownership of both ' +
+          'accounts. Nothing happens if it isn’t linked.',
+        scope: 'write',
+        input: { transactionId: id },
+        run: async (ctx, a) => {
+          await this.transactions.unlinkTransfer(ctx.household, a.transactionId as string);
+          return { unlinked: a.transactionId };
         },
       },
       {

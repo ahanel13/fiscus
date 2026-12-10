@@ -807,6 +807,70 @@ describe('MCP', () => {
     });
   });
 
+  describe('transfers', () => {
+    it('suggests, links and unlinks a transfer between accounts a member owns', async () => {
+      const savings = await account('Ben’s savings', [ids.ben!]);
+      const make = async (accountId: string, amount: number) => {
+        const res = await call(ids.benToken!, 'CreateTransaction', {
+          accountId,
+          date: '2026-11-20',
+          amount,
+          merchantName: 'Transfer',
+        });
+        expect(res.isError, String(res.data)).toBe(false);
+        return (res.data as { transaction: { id: string } }).transaction.id;
+      };
+      const out = await make(ids.joint!, -250);
+      const into = await make(savings, 250);
+      // A unique pair is linked as it comes in; unlinking puts it back to two transactions.
+      expect((await call(ids.benToken!, 'UnlinkTransfer', { transactionId: out })).isError).toBe(
+        false,
+      );
+      const candidates = (
+        await call(ids.benToken!, 'GetTransferCandidates', { transactionId: out })
+      ).data as { id: string; amount: number }[];
+      expect(candidates.map((c) => c.id)).toContain(into);
+      const suggestions = (await call(ids.vicToken!, 'GetTransferSuggestions', { limit: 5 }))
+        .data as { counts: { suggested: number } };
+      expect(suggestions.counts).toBeDefined();
+
+      const linked = await call(ids.benToken!, 'LinkTransfers', { pairs: [{ out, into }] });
+      expect(linked.isError, String(linked.data)).toBe(false);
+      expect(linked.data).toMatchObject({ linked: 1, refused: [] });
+      const group = async (txId: string) =>
+        (await owner.query(`SELECT transfer_group_id AS g FROM transactions WHERE id = $1`, [txId]))
+          .rows[0].g as string | null;
+      expect(await group(out)).not.toBeNull();
+      expect(await group(out)).toBe(await group(into));
+      // Linking again is refused, not an error for the call.
+      expect(
+        (await call(ids.benToken!, 'LinkTransfers', { pairs: [{ out, into }] })).data,
+      ).toMatchObject({
+        linked: 0,
+        refused: [expect.objectContaining({ id: out, code: 'already_linked' })],
+      });
+
+      expect((await call(ids.benToken!, 'UnlinkTransfer', { transactionId: into })).isError).toBe(
+        false,
+      );
+      expect(await group(out)).toBeNull();
+      expect(await group(into)).toBeNull();
+    });
+
+    it('is a change token’s, for accounts its member owns', async () => {
+      const tools = (
+        (await mcp(ids.vicToken!, 'tools/list')).body.result.tools as {
+          name: string;
+        }[]
+      ).map((t) => t.name);
+      expect(tools).toEqual(
+        expect.arrayContaining(['GetTransferSuggestions', 'GetTransferCandidates']),
+      );
+      expect(tools).not.toContain('LinkTransfers');
+      expect(tools).not.toContain('UnlinkTransfer');
+    });
+  });
+
   it('[TOK-01/MEM] notes when a token was used, and stops it the moment it’s revoked', async () => {
     const used = (await ben.get(tokens())).body.data[0];
     expect(used.lastUsedAt).not.toBeNull();
