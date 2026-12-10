@@ -147,6 +147,13 @@ becomes a transfer that day, and 0 removes one. With `dryRun` it reports each se
 from and to, and changes nothing. Like the account tools, it isn't a change batch: calling it again
 with the old numbers puts it back.
 
+**Transfers:** `GetTransferSuggestions` is the transfer review (suggested pairs with why each
+wasn't linked automatically, and transfers with no other side); `GetTransferCandidates` lists
+another transaction's possible other sides. `LinkTransfers` links pairs (`out`, `into`) between
+accounts you own, as the review's Link does: refused pairs are reported without stopping the rest,
+and what the links settle is linked too. `UnlinkTransfer` undoes one from either side, putting back
+the categories they had. Neither is a change batch.
+
 **A5. Every tool works as you, and only as far as you can.** The token's member and household are
 the request's, so row-level security, account visibility and attribution (ADR 0006) apply exactly
 as in the app. A private account of Sam's is a balance to Alex's tools, as it is on Alex's screen.
