@@ -5,6 +5,8 @@ import {
   type InvestmentsOverview,
   type InvestmentTransaction,
   lensSchema,
+  type SecuritySuggestion,
+  securitySearchQuerySchema,
   type SetSecurityPrice,
   setSecurityPriceSchema,
   type UpdateHoldings,
@@ -31,12 +33,25 @@ import {
   HouseholdGuard,
 } from '../households/household-context.js';
 import { InvestmentsService } from './investments.service.js';
+import { SymbolSearchService } from './symbol-search.service.js';
 
 /** Investments, step 1 (#87, #142): what you can see, and trades entered by hand. */
 @Controller('api/v1/households/:householdId')
 @UseGuards(HouseholdGuard)
 export class InvestmentsController {
-  constructor(private readonly investments: InvestmentsService) {}
+  constructor(
+    private readonly investments: InvestmentsService,
+    private readonly symbols: SymbolSearchService,
+  ) {}
+
+  /** Tickers to suggest while one is typed (#142). */
+  @Get('securities/search')
+  async searchSecurities(
+    @Household() ctx: HouseholdContext,
+    @Query(new ZodPipe(securitySearchQuerySchema)) query: { q: string },
+  ): Promise<{ data: SecuritySuggestion[] }> {
+    return { data: await this.symbols.search(ctx, query.q) };
+  }
 
   @Get('investments')
   async overview(

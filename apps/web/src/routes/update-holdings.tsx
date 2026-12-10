@@ -15,6 +15,7 @@ import {
   TextField,
   toast,
 } from '../components/ui.js';
+import { TickerField } from './ticker-field.js';
 
 // Update holdings (#142): what an account entered by hand holds now, copied from the brokerage's
 // positions page instead of entering each trade. Edited as the holdings table itself: a row per
@@ -181,13 +182,12 @@ export function HoldingsEditor({
                   </p>
                 ) : (
                   <div className="flex gap-2">
-                    <TextField
-                      aria-label="Ticker"
-                      placeholder="Ticker"
-                      className="w-24 shrink-0"
+                    <TickerField
+                      householdId={householdId}
+                      className="w-32 shrink-0"
                       value={r.ticker}
                       onChange={(v) => edit(r.key, { ticker: v })}
-                      maxLength={20}
+                      onPick={(p) => edit(r.key, { ticker: p.ticker, name: p.name })}
                     />
                     <TextField
                       aria-label="Name"

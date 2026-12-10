@@ -32,6 +32,13 @@ export default defineEnv('worker', {
       'Base URL people use to reach Fiscus. Used in links (invites, password resets, notifications).',
     example: 'http://localhost:8080',
   },
+  SYMBOL_DIRECTORY: {
+    schema: z.enum(['nasdaq', 'off']).default('nasdaq'),
+    description:
+      "Where ticker suggestions come from: 'nasdaq' downloads Nasdaq's public list of US-listed " +
+      "stocks and ETFs once a week (no key; nothing about anyone is sent). 'off' for a server " +
+      'that must not reach out; suggestions then come from Finnhub, if set up, and your own.',
+  },
   SYNC_INTERVAL_HOURS: {
     schema: z.coerce.number().int().min(1).max(24).optional(),
     description:

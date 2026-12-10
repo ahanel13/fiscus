@@ -5,6 +5,9 @@ import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, TestClient } from '../testing/test-app.js';
+import { SymbolSearchService } from './symbol-search.service.js';
+import { FieldCrypto } from '@fiscus/crypto';
+import { encryptPriceKey } from '@fiscus/db';
 
 /**
  * Investments, step 1 (#87, #142, investments walkthrough I1, I4, I5, I9): trades entered by hand
@@ -442,6 +445,113 @@ describe('investments', () => {
       expect((await update(ann, ids.synced!, { cashMinor: 1 })).body.code).toBe('synced_account');
       expect((await update(ann, ids.k401!, { date: '2999-01-01', cashMinor: 1 })).status).toBe(422);
       expect((await update(ann, ids.k401!, { positions: [] })).status).toBe(422);
+    });
+  });
+  describe('ticker search (#142)', () => {
+    const search = async (q: string) =>
+      (await ann.get(`${base()}/securities/search?q=${encodeURIComponent(q)}`)).body.data as {
+        ticker: string;
+        name: string;
+        type: string;
+        source: string;
+        securityId: string | null;
+      }[];
+
+    beforeAll(async () => {
+      await owner.query(
+        `INSERT INTO symbol_directory (symbol, name, kind, source) VALUES
+           ('VOO', 'Vanguard S&P 500 ETF', 'etf', 'nasdaq'),
+           ('VTV', 'Vanguard Value ETF', 'etf', 'nasdaq'),
+           ('VTI', 'Vanguard Total Stock Market ETF', 'etf', 'nasdaq'),
+           ('AAPL', 'Apple Inc. - Common Stock', 'stock', 'nasdaq')`,
+      );
+    });
+
+    it('suggests your own securities first, then the directory, by ticker or name', async () => {
+      const vt = await search('vt');
+      expect(vt[0]).toMatchObject({ ticker: 'VTI', source: 'household' });
+      expect(vt[0]!.securityId).not.toBeNull();
+      expect(vt.map((s) => s.ticker)).toContain('VTV');
+      expect(vt.filter((s) => s.ticker === 'VTI')).toHaveLength(1);
+      expect(await search('apple')).toEqual([
+        {
+          ticker: 'AAPL',
+          name: 'Apple Inc. - Common Stock',
+          type: 'stock',
+          securityId: null,
+          source: 'directory',
+        },
+      ]);
+      // LIKE's wildcards are only text.
+      expect(await search('%')).toEqual([]);
+    });
+
+    it('asks Finnhub when the rest is thin, and keeps what it found', async () => {
+      const symbols = app.get(SymbolSearchService);
+      const asked: string[] = [];
+      symbols.fetchImpl = (async (url: string, init?: RequestInit) => {
+        asked.push(String(url));
+        expect(new Headers(init?.headers).get('X-Finnhub-Token')).toBe('finnhub-test-key-1');
+        return new Response(
+          JSON.stringify({
+            count: 2,
+            result: [
+              {
+                symbol: 'FSKAX',
+                description: 'Fidelity Total Market Index Fund',
+                type: 'Mutual Fund',
+              },
+              { symbol: 'FSKAX.MX', description: 'elsewhere', type: 'Common Stock' },
+            ],
+          }),
+        );
+      }) as typeof fetch;
+      // No key yet: nothing asked.
+      expect(await search('fska')).toEqual([]);
+      expect(asked).toHaveLength(0);
+      const value = {
+        provider: 'finnhub',
+        apiKeyEnc: encryptPriceKey(app.get(FieldCrypto), 'finnhub-test-key-1'),
+      };
+      await owner.query(
+        `INSERT INTO instance_settings (key, value) VALUES ('prices.provider', $1::jsonb)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [JSON.stringify(value)],
+      );
+      expect(await search('fska')).toEqual([
+        {
+          ticker: 'FSKAX',
+          name: 'Fidelity Total Market Index Fund',
+          type: 'mutual_fund',
+          securityId: null,
+          source: 'finnhub',
+        },
+      ]);
+      expect(asked[0]).toContain('/search?q=fska&exchange=US');
+      const kept = await owner.query(
+        `SELECT kind, source FROM symbol_directory WHERE symbol = 'FSKAX'`,
+      );
+      expect(kept.rows).toEqual([{ kind: 'fund', source: 'finnhub' }]);
+      // Plenty locally: Finnhub isn't asked.
+      await search('v');
+      expect(asked).toHaveLength(1);
+    });
+
+    it('the directory is the worker’s and Finnhub’s through their functions only', async () => {
+      const app2 = new pg.Client({ connectionString: tdb.appUrl });
+      await app2.connect();
+      try {
+        await expect(
+          app2.query(
+            `INSERT INTO symbol_directory (symbol, name, kind, source) VALUES ('X', 'X', 'stock', 'nasdaq')`,
+          ),
+        ).rejects.toThrow(/permission denied/);
+        await expect(app2.query(`SELECT fiscus_record_symbols('[]'::jsonb)`)).rejects.toThrow(
+          /worker/,
+        );
+      } finally {
+        await app2.end();
+      }
     });
   });
 });
