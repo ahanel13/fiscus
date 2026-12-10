@@ -214,8 +214,10 @@ until replaced. Synced accounts' prices come with their holdings and are used wh
 *As built (#143):* Server → Prices sets the provider: **Finnhub** first (a free key covers daily US
 closes), its key encrypted with the instance key and never shown. None is set by default, so
 households set prices by hand until an admin chooses one (the open question, settled as proposed).
-The worker asks once a day for each ticker held (`fiscus_held_tickers`: tickers only) and records
-the closes in `prices`, which belongs to no household; a provider that's down leaves the last
+The worker asks once a day for each ticker held (`fiscus_held_tickers`: tickers only), checking
+hourly, so a ticker first held later in the day is priced within the hour, and one the provider
+doesn't know is asked again the next day. It records the closes in `prices`, which belongs to no
+household; a provider that's down leaves the last
 prices, each with its date. A holding is valued at the price set by hand, else the newest of the
 server's close and the bank's or the last trade's, and says which (**Set a price** on each
 holding).

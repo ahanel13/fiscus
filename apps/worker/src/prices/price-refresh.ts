@@ -41,6 +41,9 @@ export class PriceRefresh {
   #lastCheck = 0;
   #timer: ReturnType<typeof setInterval> | null = null;
   #running: Promise<void> | null = null;
+  /** Tickers the provider didn't know today: not asked again until tomorrow. */
+  #unknown = new Set<string>();
+  #unknownOn = '';
 
   constructor(
     db: Database,
@@ -107,19 +110,25 @@ export class PriceRefresh {
     return changed;
   }
 
-  /** Fetches today's closes once a day. Returns how many prices it recorded. */
+  /**
+   * Fetches today's close for each ticker held that doesn't have one yet: once a day each, and a
+   * ticker someone starts holding later in the day is priced at the next look, not tomorrow. One
+   * the provider didn't know is asked again tomorrow. Returns how many prices it recorded.
+   */
   async pass(): Promise<number> {
     const provider = await this.#provider();
     if (!provider) return 0;
     const today = (this.#options.now?.() ?? new Date()).toISOString().slice(0, 10);
-    const { rows: done } = await this.#db.execute<{ n: number }>(
-      sql`SELECT count(*)::int AS n FROM prices WHERE provider = ${provider.name}
-            AND fetched_at::date = ${today}::date`,
+    const { rows: held } = await this.#db.execute<{ symbol: string }>(
+      sql`SELECT h.symbol FROM fiscus_held_tickers() h
+          WHERE NOT EXISTS (SELECT 1 FROM prices p WHERE p.symbol = h.symbol
+            AND p.provider = ${provider.name} AND p.fetched_at::date = ${today}::date)`,
     );
-    if ((done[0]?.n ?? 0) > 0) return 0;
-    const { rows } = await this.#db.execute<{ symbol: string }>(
-      sql`SELECT symbol FROM fiscus_held_tickers()`,
-    );
+    if (this.#unknownOn !== today) {
+      this.#unknownOn = today;
+      this.#unknown.clear();
+    }
+    const rows = held.filter((r) => !this.#unknown.has(r.symbol));
     const quotes: Quote[] = [];
     for (const [i, { symbol }] of rows.entries()) {
       if (i > 0 && this.#options.spacingMs > 0) {
@@ -128,6 +137,7 @@ export class PriceRefresh {
       try {
         const q = await provider.quote(symbol);
         if (q) quotes.push(q);
+        else this.#unknown.add(symbol);
       } catch (error) {
         if (error instanceof ProviderUnavailable) {
           this.#logger.warn(`Price provider ${provider.name} unavailable; keeping the last prices`);
