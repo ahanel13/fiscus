@@ -995,6 +995,13 @@
       "when": 1796879596280,
       "tag": "0143_holdings_value_closed",
       "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796879906821,
+      "tag": "0144_finnhub_usd",
+      "breakpoints": true
     }
   ]
 }

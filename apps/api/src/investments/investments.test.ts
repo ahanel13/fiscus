@@ -466,6 +466,53 @@ describe('investments', () => {
       }
     });
 
+    it('ignores a close quoted in another currency (#586)', async () => {
+      const id = ids.taxable!;
+      await owner.query(
+        `INSERT INTO prices (symbol, as_of, close, currency, provider)
+         VALUES ('ABCD', '2026-11-25', 999, 'CAD', 'fake')`,
+      );
+      try {
+        await revalue();
+        expect((await snapshots(id)).at(-1)?.minor).toBe(110_000);
+        expect(await abcd()).toMatchObject({ price: '110', priceAsOf: '2026-11-05' });
+      } finally {
+        await owner.query(`DELETE FROM prices WHERE symbol = 'ABCD' AND currency = 'CAD'`);
+      }
+    });
+
+    it('dates a price set by hand with the household’s today, not UTC’s (#580)', async () => {
+      const id = ids.taxable!;
+      const security = (await abcd()).security.id;
+      // A zone whose today isn't UTC's right now: 14 hours ahead from 10:00 UTC, else 11 behind,
+      // where the old UTC date was tomorrow's and the balance didn't move until then.
+      const zone = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+      await owner.query(`UPDATE households SET timezone = $2 WHERE id = $1`, [hid, zone]);
+      try {
+        expect(
+          (await ann.request('PUT', `${base()}/securities/${security}/price`, { price: '150' }))
+            .status,
+        ).toBe(204);
+        const { rows } = await owner.query(
+          `SELECT manual_price_as_of::text AS "asOf", (now() AT TIME ZONE $2)::date::text AS today,
+                  (now() AT TIME ZONE 'UTC')::date::text AS utc
+           FROM securities WHERE id = $1`,
+          [security, zone],
+        );
+        expect(rows[0].today).not.toBe(rows[0].utc);
+        expect(rows[0].asOf).toBe(rows[0].today);
+        expect((await snapshots(id)).at(-1)).toEqual({
+          asOf: rows[0].today,
+          minor: 150_000,
+          source: 'holdings',
+        });
+      } finally {
+        await owner.query(`UPDATE households SET timezone = 'UTC' WHERE id = $1`, [hid]);
+        await revalue();
+      }
+      expect((await snapshots(id)).at(-1)?.minor).toBe(110_000);
+    });
+
     it('isn’t valued from a trade still to come (#585)', async () => {
       const id = await account('Ann’s new brokerage', [ids.ann!], 'full');
       const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);

@@ -68,24 +68,32 @@ export async function revalueHoldingAccounts(
     ? await tx.select().from(securities).where(inArray(securities.id, securityIds))
     : [];
   const symbols = [...new Set(secs.flatMap((s) => (s.ticker ? [s.ticker.toUpperCase()] : [])))];
-  const closes = new Map<string, { asOf: string; close: number }[]>();
+  const closes = new Map<string, { asOf: string; close: number; currency: string | null }[]>();
   if (symbols.length) {
     const first = trades[0]!.date;
-    // From the last close before the first trade on, so its first day has a price too.
-    const { rows } = await tx.execute<{ symbol: string; as_of: string; close: string }>(sql`
-      SELECT symbol, as_of::text, close::text FROM prices
+    // From the last close before the first trade on, in each currency it's quoted in, so its
+    // first day has a price too.
+    const { rows } = await tx.execute<{
+      symbol: string;
+      as_of: string;
+      close: string;
+      currency: string | null;
+    }>(sql`
+      SELECT symbol, as_of::text, close::text, currency FROM prices
       WHERE symbol = ANY (${sql`ARRAY[${sql.join(
         symbols.map((s) => sql`${s}`),
         sql`, `,
       )}]::text[]`})
         AND as_of >= coalesce(
-          (SELECT max(p.as_of) FROM prices p WHERE p.symbol = prices.symbol AND p.as_of <= ${first}::date),
+          (SELECT max(p.as_of) FROM prices p
+           WHERE p.symbol = prices.symbol AND p.as_of <= ${first}::date
+             AND p.currency IS NOT DISTINCT FROM prices.currency),
           ${first}::date)
         AND as_of <= ${today}::date
       ORDER BY symbol, as_of`);
     for (const r of rows) {
       const list = closes.get(r.symbol) ?? [];
-      list.push({ asOf: r.as_of, close: Number(r.close) });
+      list.push({ asOf: r.as_of, close: Number(r.close), currency: r.currency });
       closes.set(r.symbol, list);
     }
   }
@@ -98,7 +106,11 @@ export async function revalueHoldingAccounts(
         manualPrice: s.manualPrice === null ? null : Number(s.manualPrice),
         manualPriceAsOf: s.manualPriceAsOf,
         cash: s.type === 'cash',
-        closes: (s.ticker && closes.get(s.ticker.toUpperCase())) || [],
+        // A close quoted in another currency than the security's isn't its price (#586). One
+        // with no currency recorded is taken as the security's, as the Investments page does.
+        closes: ((s.ticker && closes.get(s.ticker.toUpperCase())) || []).filter(
+          (c) => c.currency === null || c.currency.toUpperCase() === s.currency,
+        ),
       },
     ]),
   );
