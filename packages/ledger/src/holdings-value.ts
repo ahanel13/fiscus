@@ -17,8 +17,8 @@ import { and, asc, eq, inArray, isNotNull, isNull, min, or, sql } from 'drizzle-
 // balances entered by hand from that day on. Writes only what changed, so running it again is
 // cheap. The api runs it after a trade or a price set by hand; the worker daily, after prices.
 //
-// Which accounts: investment or crypto, with no bank connection, not a read-only history copy
-// (#585). A closed one is valued through the day it closed, when it stops counting. One rule for
+// Which accounts: investment or crypto, with no bank connection and no balance from one (#587), not
+// a read-only history copy (#585). A closed one is valued through the day it closed, when it stops counting. One rule for
 // the revalue and for what refuses balances entered by hand (`holdingsValuedFrom`).
 
 const TRADE_TYPES = ['buy', 'sell', 'split', 'transfer_in', 'transfer_out'] as const;
@@ -224,6 +224,10 @@ async function valuedAccounts(
         inArray(accounts.type, [...VALUED_TYPES]),
         isNull(accounts.connectionId),
         isNull(accounts.historyCopyId),
+        // One that has synced from a bank keeps the bank's balances, also once disconnected:
+        // its trades entered by hand don't replace them (#587).
+        sql`NOT EXISTS (SELECT 1 FROM balance_snapshots p
+              WHERE p.account_id = ${accounts.id} AND p.source = 'provider')`,
         accountIds ? inArray(accounts.id, [...accountIds]) : undefined,
       ),
     );
@@ -278,4 +282,18 @@ export async function holdingsValuedFrom(
   accountId: string,
 ): Promise<string | null> {
   return (await holdingsValuedFromMany(tx, today, [accountId])).get(accountId) ?? null;
+}
+
+/**
+ * Turns an account's balances valued from its holdings into entered ones, for an account that
+ * stops being valued from them: linked to a bank (#587). It keeps its history, as linking does
+ * (D5), and those days become anchors like any entered balance.
+ */
+export async function releaseHoldingsValue(tx: Executor, accountId: string): Promise<number> {
+  const rows = await tx
+    .update(balanceSnapshots)
+    .set({ source: 'manual', updatedAt: new Date() })
+    .where(and(eq(balanceSnapshots.accountId, accountId), eq(balanceSnapshots.source, 'holdings')))
+    .returning({ asOf: balanceSnapshots.asOf });
+  return rows.length;
 }

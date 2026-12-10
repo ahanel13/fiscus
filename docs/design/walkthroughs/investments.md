@@ -231,8 +231,10 @@ revalues it at once; the worker revalues every household's after each price chec
 what changed. Deleting its last trade gives it back the balances entered before. Balances can still
 be entered or imported for days before its first trade, never on or after it; in `transactions`
 mode its cash transactions compute nothing from that day on (#581–#583). A closed one is valued
-through the day it closed. A close quoted in another currency than the security's isn't used:
-Finnhub's are recorded as USD (#586).
+through the day it closed. Linking it to a bank keeps the days valued so far as entered balances
+(D5), and one that has synced is never valued from its holdings again, also once disconnected
+(#587). A close quoted in another currency than the security's isn't used: Finnhub's are recorded
+as USD (#586).
 
 *As built (#142):* **Update holdings** saves copying every trade: pick an account entered by hand
 and a day (today by default), and type what it holds, as the brokerage's positions page shows it,
