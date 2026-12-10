@@ -1254,13 +1254,18 @@ export class McpTools {
         name: 'UpdateAccount',
         title: 'Change an account',
         description:
-          'Change an account you own: its name, subtype, whether it counts in net worth, how others see ' +
+          'Change an account you own: its name, type, subtype, whether it counts in net worth, how others see ' +
           'it, notes, or whether it’s a business account. Give only what changes. With dryRun, says ' +
           'what would change.',
         scope: 'write',
         input: {
           accountId: id,
           name: z.string().min(1).max(80).optional(),
+          type: accountTypeSchema
+            .optional()
+            .describe(
+              'An investment account with holdings stays one; a home that stops being one loses its address',
+            ),
           subtype: z.string().min(1).max(60).nullable().optional(),
           includeInNetWorth: z.boolean().optional(),
           visibility: accountVisibilitySchema.optional(),

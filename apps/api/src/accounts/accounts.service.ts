@@ -377,6 +377,7 @@ export class AccountsService {
 
       const current: Record<keyof UpdateInput, unknown> = {
         name: row.name,
+        type: row.type,
         subtype: row.subtype,
         visibility: row.visibility,
         balanceMode: row.balanceMode,
@@ -409,6 +410,8 @@ export class AccountsService {
       const changed = Object.keys(changes);
       if (changed.length === 0) return (await this.#present(tx, ctx, [row], levels))[0]!;
 
+      if (changes.type !== undefined) await this.#checkTypeChange(tx, row, changes.type);
+
       if (changes.visibility === 'private') {
         const hh = await this.#household(tx, ctx);
         const ownerCount = (await this.#owners(tx, [accountId])).get(accountId)?.length ?? 0;
@@ -424,6 +427,19 @@ export class AccountsService {
           ...(notes !== undefined
             ? { notesEnc: notes ? await this.#encryptNotes(ctx, accountId, notes) : null }
             : {}),
+          // Only a home has an address to value, and an estimate of it (#152).
+          ...(changes.type !== undefined && changes.type !== 'property'
+            ? {
+                addressEnc: null,
+                estimateMinor: null,
+                estimateLowMinor: null,
+                estimateHighMinor: null,
+                estimateProvider: null,
+                estimateAt: null,
+                estimateStatus: null,
+                estimateDueAt: null,
+              }
+            : {}),
           version: plan.next.version,
           fieldVersions: plan.next.fieldVersions,
         })
@@ -433,7 +449,10 @@ export class AccountsService {
           if (violatedConstraint(err) === 'accounts_reviewer') throw reviewerCannotReview();
           throw err;
         });
-      if (changes.balanceMode !== undefined) await recomputeBalances(tx, accountId);
+      // Its type decides whether it's valued from holdings, and how its balance is worked out.
+      if (changes.balanceMode !== undefined || changes.type !== undefined) {
+        await recomputeBalances(tx, accountId);
+      }
       await activity.record({
         action: 'account.updated',
         targetType: 'account',
@@ -1113,6 +1132,26 @@ export class AccountsService {
         };
       }),
     );
+  }
+
+  /**
+   * An investment or crypto account with trades or holdings stays one: its holdings, lots and
+   * value from them belong to that kind of account.
+   */
+  async #checkTypeChange(tx: Executor, row: typeof accounts.$inferSelect, type: AccountType) {
+    const investing = (t: string) => t === 'investment' || t === 'crypto';
+    if (!investing(row.type) || investing(type)) return;
+    const { rows } = await tx.execute<{ yes: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM investment_transactions WHERE account_id = ${row.id})
+          OR EXISTS (SELECT 1 FROM holdings WHERE account_id = ${row.id}) AS yes`);
+    if (rows[0]?.yes) {
+      throw new Problem(
+        422,
+        'has_holdings',
+        'An account with holdings stays an investment account',
+        'Its trades and holdings belong to an investment or crypto account. Move them, or delete them, first.',
+      );
+    }
   }
 
   #notesContext(ctx: HouseholdContext, accountId: string) {
