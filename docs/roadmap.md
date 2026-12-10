@@ -182,7 +182,7 @@ belongs to, or to the backlog.
 
 ## M6 · Investments
 **Epic: Investment tracking** (`area:investments`)
-- [P0] Securities, holdings, lots, investment transactions (buy/sell/dividend/split). Step 1 built (#87, #142): the tables, trades entered by hand on accounts with no bank connection (holdings and FIFO lots worked out from them), the Investments page merged by security, and the MCP's `GetInvestments`. A manual account is valued from its holdings at each day's price, so net worth follows the market (`balance_snapshots.source = holdings`). Reading holdings and trades from Plaid is a todo, on hold while Plaid isn't in use
+- [P0] Securities, holdings, lots, investment transactions (buy/sell/dividend/split). Step 1 built (#87, #142): the tables, trades entered by hand on accounts with no bank connection (holdings and FIFO lots worked out from them), the Investments page merged by security, and the MCP's `GetInvestments`. A manual account is valued from its holdings at each day's price, so net worth follows the market (`balance_snapshots.source = holdings`). Update holdings sets what a manual account holds now, cash included, recording the differences as transfers. Tickers are suggested while typed, from the household's securities, Nasdaq's directory of US-listed symbols (weekly) and Finnhub's search. Reading holdings and trades from Plaid is a todo, on hold while Plaid isn't in use. Next: importing Fidelity's and Vanguard's positions and activity files
 - [P0] `PriceProvider` interface and a daily price refresh job. Built (#143): Finnhub first, set under Server → Prices (none by default: prices by hand); the worker fetches closes once a day for held tickers only; a price set by hand wins
 - [P1] Performance: time-weighted return, gains/losses, cost basis, dividends
 - [P1] Allocation breakdown (asset class, sector, account, taxable vs tax-advantaged)
@@ -192,7 +192,7 @@ belongs to, or to the backlog.
 - [P1] Equity compensation: RSUs, ISOs, NSOs, RSAs with grants, vesting schedules, vested/unvested value, and upcoming vests
 - [P2] Fund details from free sources (expense ratio, holdings overlap); no licensed Morningstar data
 - [P2] Crypto exchange/wallet balances (read-only API keys or public addresses)
-- [P2] Property and vehicle valuation: manual value plus appreciation/depreciation curve, with an optional pluggable valuation provider
+- [P2] Property and vehicle valuation: manual value plus appreciation/depreciation curve, with an optional pluggable valuation provider. Built (#152): a yearly change carried forward daily (a new car -15%), a home's encrypted address, and Server → Home values with RentCast first (none by default), whose estimate is a suggestion you can use. Next: follow the local market with Zillow's ZIP-level home value index, and a See it on Zillow link (investments walkthrough, open questions)
 
 ## M7 · Reporting & dashboards
 **Epic: Reports & graphs** (`area:reports`)

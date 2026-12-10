@@ -103,10 +103,38 @@ export const accounts = pgTable(
      * change it or what's on it (migration 0127). Deleting the copy deletes it.
      */
     historyCopyId: uuid(),
+    /**
+     * A home's address, encrypted with the household key (#152, investments walkthrough §5, I15):
+     * what the server's valuation provider is asked about, and nothing else. Owners only.
+     */
+    addressEnc: bytea('address_enc'),
+    /**
+     * How a value set by hand moves between updates, a year, in basis points: +300 appreciates 3%,
+     * -1500 depreciates 15% (I13). Null: it stays as set.
+     */
+    valueTrendBps: integer(),
+    /** The provider's last estimate (I15): a suggestion, never applied on its own. */
+    estimateMinor: money('estimate_minor'),
+    estimateLowMinor: money('estimate_low_minor'),
+    estimateHighMinor: money('estimate_high_minor'),
+    estimateProvider: text(),
+    estimateAt: timestamp({ withTimezone: true }),
+    /** `ok`, or `not_found` when the provider had no estimate for the address. */
+    estimateStatus: text(),
+    /** When the worker asks next; null: never (no address). */
+    estimateDueAt: timestamp({ withTimezone: true }),
     ...versioning(),
     ...timestamps(),
   },
   (t) => [
+    check(
+      'accounts_value_trend',
+      sql`${t.valueTrendBps} IS NULL OR ${t.valueTrendBps} BETWEEN -5000 AND 5000`,
+    ),
+    check(
+      'accounts_estimate_status',
+      sql`${t.estimateStatus} IS NULL OR ${t.estimateStatus} IN ('ok', 'not_found')`,
+    ),
     // Target of the composite foreign keys below: children can't cross households.
     unique('accounts_household_id_id').on(t.householdId, t.id),
     uniqueIndex('accounts_provider_account')

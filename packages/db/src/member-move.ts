@@ -104,6 +104,7 @@ export const MEMBER_MOVE_TABLES: Record<string, MemberMoveRule> = {
 export const MEMBER_MOVE_ENCRYPTED: Record<string, 'reencrypted' | 'stays'> = {
   'accounts.account_number_enc': 'reencrypted',
   'accounts.notes_enc': 'reencrypted',
+  'accounts.address_enc': 'reencrypted',
   'transaction_notes.body_enc': 'reencrypted',
   'connection_secrets.secret_enc': 'reencrypted',
   'aggregation_credentials.secret_enc': 'stays',

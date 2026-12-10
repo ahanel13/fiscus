@@ -271,6 +271,38 @@ export interface AccountLiabilities {
   updatedAt: string;
 }
 
+/**
+ * A home or car valued by hand (#152, investments walkthrough §5, I13, I15): how its value moves
+ * between updates, and for a home, its address and the server's estimate.
+ */
+export interface AccountValuation {
+  /** The yearly change, in basis points: +300 appreciates 3% a year. Null: it stays as set. */
+  trendBps: number | null;
+  /** A home's address; owners only (null for everyone else). */
+  address: string | null;
+  /** The server has a home value provider, and this account can ask it (a home). */
+  canEstimate: boolean;
+  /** The provider's last estimate: a suggestion, never applied on its own. */
+  estimate: {
+    valueMinor: number;
+    lowMinor: number | null;
+    highMinor: number | null;
+    provider: string;
+    at: string;
+  } | null;
+  /** `not_found`: the provider had no estimate for the address. */
+  estimateStatus: 'ok' | 'not_found' | null;
+  /** When it's asked next. */
+  nextCheckAt: string | null;
+}
+
+/** PUT /accounts/:id/valuation: owners set a trend, and a home's address. */
+export const setValuationSchema = z.strictObject({
+  trendBps: z.number().int().min(-5000).max(5000).nullable().optional(),
+  address: z.string().trim().min(5).max(300).nullable().optional(),
+});
+export type SetValuation = z.infer<typeof setValuationSchema>;
+
 export interface BalancePoint {
   asOf: string;
   amountMinor: number;

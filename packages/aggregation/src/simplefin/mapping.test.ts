@@ -27,6 +27,9 @@ describe('SimpleFIN mapping (#91)', () => {
 
   it('keeps ISO currencies and refuses custom ones', () => {
     expect(simpleFinCurrency('usd')).toBe('USD');
+    // Vanguard's brokerage accounts come with no currency: the Bridge's are US accounts.
+    expect(simpleFinCurrency('')).toBe('USD');
+    expect(simpleFinCurrency('  ')).toBe('USD');
     expect(simpleFinCurrency('https://www.example.com/flight-miles.json')).toBeNull();
   });
 
@@ -67,6 +70,14 @@ describe('SimpleFIN mapping (#91)', () => {
     expect(
       simpleFinProviderAccount({ ...base, name: 'Miles', currency: 'https://example.com/miles' }),
     ).toBeNull();
+    // A brokerage account the Bridge sends without a currency is kept, as an investment.
+    expect(
+      simpleFinProviderAccount({
+        ...base,
+        name: 'Alex Doe - Roth IRA Brokerage Account (3257)',
+        currency: '',
+      }),
+    ).toMatchObject({ currency: 'USD', type: 'investment', mask: '3257' });
   });
 
   it('treats a transaction posted at 0 as pending, with no posted date', () => {

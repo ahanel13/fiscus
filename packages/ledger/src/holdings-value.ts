@@ -97,6 +97,7 @@ export async function revalueHoldingAccounts(
         minorPerUnit: 10 ** minorUnitExponent(s.currency),
         manualPrice: s.manualPrice === null ? null : Number(s.manualPrice),
         manualPriceAsOf: s.manualPriceAsOf,
+        cash: s.type === 'cash',
         closes: (s.ticker && closes.get(s.ticker.toUpperCase())) || [],
       },
     ]),

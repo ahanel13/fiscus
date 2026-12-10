@@ -11,6 +11,8 @@ import { useParams } from '@tanstack/react-router';
 import { PieChart } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
+import { TickerField } from './ticker-field.js';
+import { UpdateHoldingsDialog } from './update-holdings.js';
 import { membersQuery } from '../api/queries.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { PageHeader } from '../components/PageHeader.js';
@@ -46,7 +48,7 @@ export const investmentsQuery = (householdId: string) =>
         .data,
   });
 
-const TYPE_LABELS: Record<InvestmentTransactionType, string> = {
+export const TYPE_LABELS: Record<InvestmentTransactionType, string> = {
   buy: 'Buy',
   sell: 'Sell',
   dividend: 'Dividend',
@@ -68,6 +70,7 @@ export function InvestmentsPage() {
   const members = useQuery(membersQuery(householdId)).data ?? [];
   const data = useQuery(investmentsQuery(householdId)).data;
   const [adding, setAdding] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const [pricing, setPricing] = useState<Holding | null>(null);
   if (!data) {
     return (
@@ -85,7 +88,12 @@ export function InvestmentsPage() {
         members={members}
         action={
           manual.length > 0 ? (
-            <Button onPress={() => setAdding(true)}>Add a trade</Button>
+            <div className="flex gap-2">
+              <Button variant="secondary" onPress={() => setAdding(true)}>
+                Add a trade
+              </Button>
+              <Button onPress={() => setUpdating(true)}>Update holdings</Button>
+            </div>
           ) : undefined
         }
       />
@@ -150,23 +158,27 @@ export function InvestmentsPage() {
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">{qty(h.quantity)}</td>
                         <td className="py-2 pr-3 text-right tabular-nums">
-                          {h.price === null
-                            ? '—'
-                            : formatMoney(Math.round(Number(h.price) * 100), h.security.currency)}
+                          {h.security.type === 'cash'
+                            ? ''
+                            : h.price === null
+                              ? '—'
+                              : formatMoney(Math.round(Number(h.price) * 100), h.security.currency)}
                           {h.priceAsOf ? (
                             <span className="block text-xs text-muted">
                               {h.priceSource === 'manual' ? 'Set by hand, ' : ''}
                               <DateText value={h.priceAsOf} />
                             </span>
                           ) : null}
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onPress={() => setPricing(h)}
-                            aria-label={`Set a price for ${h.security.ticker ?? h.security.name}`}
-                          >
-                            Set a price
-                          </Button>
+                          {h.security.type === 'cash' ? null : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onPress={() => setPricing(h)}
+                              aria-label={`Set a price for ${h.security.ticker ?? h.security.name}`}
+                            >
+                              Set a price
+                            </Button>
+                          )}
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">
                           {money(h.valueMinor, h.security.currency)}
@@ -188,6 +200,14 @@ export function InvestmentsPage() {
       )}
       {pricing ? (
         <SetPrice householdId={householdId} holding={pricing} onClose={() => setPricing(null)} />
+      ) : null}
+      {updating ? (
+        <UpdateHoldingsDialog
+          householdId={householdId}
+          data={data}
+          accounts={manual}
+          onClose={() => setUpdating(false)}
+        />
       ) : null}
       {adding ? (
         <AddTrade householdId={householdId} accounts={manual} onClose={() => setAdding(false)} />
@@ -262,7 +282,16 @@ function AddTrade({
           ))}
         </Select>
         <DatePicker label="Date" value={date} onChange={setDate} />
-        <TextField label="Ticker" value={ticker} onChange={setTicker} maxLength={20} />
+        <TickerField
+          householdId={householdId}
+          label="Ticker"
+          value={ticker}
+          onChange={setTicker}
+          onPick={(p) => {
+            setTicker(p.ticker);
+            setName(p.name);
+          }}
+        />
         <TextField
           label="Name (optional with a ticker)"
           value={name}
