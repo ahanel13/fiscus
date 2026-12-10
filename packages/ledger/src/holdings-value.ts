@@ -105,6 +105,7 @@ export async function revalueHoldingAccounts(
         minorPerUnit: 10 ** minorUnitExponent(s.currency),
         manualPrice: s.manualPrice === null ? null : Number(s.manualPrice),
         manualPriceAsOf: s.manualPriceAsOf,
+        cash: s.type === 'cash',
         // A close quoted in another currency than the security's isn't its price (#586). One
         // with no currency recorded is taken as the security's, as the Investments page does.
         closes: ((s.ticker && closes.get(s.ticker.toUpperCase())) || []).filter(

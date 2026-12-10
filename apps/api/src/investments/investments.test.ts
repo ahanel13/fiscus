@@ -7,6 +7,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { runImport } from '../testing/imports.js';
 import { createTestApp, TestClient } from '../testing/test-app.js';
+import { SymbolSearchService } from './symbol-search.service.js';
+import { FieldCrypto } from '@fiscus/crypto';
+import { encryptPriceKey } from '@fiscus/db';
 
 /**
  * Investments, step 1 (#87, #142, investments walkthrough I1, I4, I5, I9): trades entered by hand
@@ -605,6 +608,200 @@ describe('investments', () => {
       expect(await snapshots(id)).toEqual([
         { asOf: '2026-10-01', minor: 500_000, source: 'manual' },
       ]);
+    });
+  });
+  describe('update holdings (#142)', () => {
+    const update = (c: TestClient, accountId: string, body: Record<string, unknown>) =>
+      c.request('PUT', `${base()}/accounts/${accountId}/holdings`, body);
+    const positions = async (accountId: string) =>
+      Object.fromEntries(
+        (await ann.get(`${base()}/investments`)).body.data.holdings.flatMap(
+          (h: {
+            security: { ticker: string | null; name: string };
+            positions: { accountId: string; quantity: string; valueMinor: number | null }[];
+          }) =>
+            h.positions
+              .filter((p) => p.accountId === accountId)
+              .map((p) => [h.security.ticker ?? h.security.name, [p.quantity, p.valueMinor]]),
+        ),
+      );
+    const balance = async (accountId: string) =>
+      (await ann.get(`${base()}/accounts/${accountId}`)).body.data.balance?.amountMinor;
+
+    it('records what an account holds now, cash at face value', async () => {
+      const id = await account('Ann’s 401(k)', [ids.ann!], 'full');
+      ids.k401 = id;
+      const res = await update(ann, id, {
+        positions: [
+          { security: { name: 'Target Retirement 2055 Trust' }, quantity: 812.5, price: 61.2 },
+          { security: { ticker: 'FXAIX', name: 'Fidelity 500 Index' }, quantity: 40 },
+        ],
+        cashMinor: 123_456,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data).toEqual({ transfers: 3 });
+      // The trust at the statement's unit price; FXAIX has no price yet, so it isn't counted.
+      expect(await positions(id)).toEqual({
+        'Target Retirement 2055 Trust': ['812.5', 4_972_500],
+        FXAIX: ['40', null],
+        Cash: ['1234.56', 123_456],
+      });
+      expect(await balance(id)).toBe(4_972_500 + 123_456);
+    });
+
+    it('records only the differences; 0 removes one, and what’s left out is unchanged', async () => {
+      const id = ids.k401!;
+      const o = (await ann.get(`${base()}/investments`)).body.data;
+      const fxaix = o.holdings.find(
+        (h: { security: { ticker: string } }) => h.security.ticker === 'FXAIX',
+      ).security.id;
+      const res = await update(ann, id, {
+        positions: [{ securityId: fxaix, quantity: 0 }],
+        cashMinor: 100_000,
+      });
+      expect(res.body.data).toEqual({ transfers: 2 });
+      expect(await positions(id)).toEqual({
+        'Target Retirement 2055 Trust': ['812.5', 4_972_500],
+        Cash: ['1000', 100_000],
+      });
+      // The same again changes nothing.
+      expect((await update(ann, id, { cashMinor: 100_000 })).body.data).toEqual({ transfers: 0 });
+      const listed = (await ann.get(`${base()}/accounts/${id}/investment-transactions`)).body.data;
+      expect(listed.filter((t: { type: string }) => t.type === 'transfer_out')).toHaveLength(2);
+    });
+
+    it('a day in the past changes that day, not what a later update said', async () => {
+      const id = await account('Ann’s backdated', [ids.ann!], 'full');
+      expect((await update(ann, id, { date: '2026-11-01', cashMinor: 100_000 })).status).toBe(200);
+      expect((await update(ann, id, { date: '2026-10-01', cashMinor: 50_000 })).status).toBe(200);
+      expect((await update(ann, id, { date: '2026-09-01', cashMinor: 20_000 })).status).toBe(200);
+      expect(await positions(id)).toEqual({ Cash: ['1000', 100_000] });
+      const days = (
+        await owner.query(
+          `SELECT as_of::text AS d, balance_minor::int AS v FROM balance_snapshots
+           WHERE account_id = $1 AND source = 'holdings' AND as_of <= '2026-11-01' ORDER BY as_of`,
+          [id],
+        )
+      ).rows;
+      expect(days).toEqual([
+        { d: '2026-09-01', v: 20_000 },
+        { d: '2026-10-01', v: 50_000 },
+        { d: '2026-11-01', v: 100_000 },
+      ]);
+    });
+
+    it('is the owners’, on an account with no bank connection, never a future day', async () => {
+      expect((await update(ben, ids.k401!, { cashMinor: 1 })).status).toBe(403);
+      expect((await update(ann, ids.synced!, { cashMinor: 1 })).body.code).toBe('synced_account');
+      expect((await update(ann, ids.k401!, { date: '2999-01-01', cashMinor: 1 })).status).toBe(422);
+      expect((await update(ann, ids.k401!, { positions: [] })).status).toBe(422);
+    });
+  });
+  describe('ticker search (#142)', () => {
+    const search = async (q: string) =>
+      (await ann.get(`${base()}/securities/search?q=${encodeURIComponent(q)}`)).body.data as {
+        ticker: string;
+        name: string;
+        type: string;
+        source: string;
+        securityId: string | null;
+      }[];
+
+    beforeAll(async () => {
+      await owner.query(
+        `INSERT INTO symbol_directory (symbol, name, kind, source) VALUES
+           ('VOO', 'Vanguard S&P 500 ETF', 'etf', 'nasdaq'),
+           ('VTV', 'Vanguard Value ETF', 'etf', 'nasdaq'),
+           ('VTI', 'Vanguard Total Stock Market ETF', 'etf', 'nasdaq'),
+           ('AAPL', 'Apple Inc. - Common Stock', 'stock', 'nasdaq')`,
+      );
+    });
+
+    it('suggests your own securities first, then the directory, by ticker or name', async () => {
+      const vt = await search('vt');
+      expect(vt[0]).toMatchObject({ ticker: 'VTI', source: 'household' });
+      expect(vt[0]!.securityId).not.toBeNull();
+      expect(vt.map((s) => s.ticker)).toContain('VTV');
+      expect(vt.filter((s) => s.ticker === 'VTI')).toHaveLength(1);
+      expect(await search('apple')).toEqual([
+        {
+          ticker: 'AAPL',
+          name: 'Apple Inc. - Common Stock',
+          type: 'stock',
+          securityId: null,
+          source: 'directory',
+        },
+      ]);
+      // LIKE's wildcards are only text.
+      expect(await search('%')).toEqual([]);
+    });
+
+    it('asks Finnhub when the rest is thin, and keeps what it found', async () => {
+      const symbols = app.get(SymbolSearchService);
+      const asked: string[] = [];
+      symbols.fetchImpl = (async (url: string, init?: RequestInit) => {
+        asked.push(String(url));
+        expect(new Headers(init?.headers).get('X-Finnhub-Token')).toBe('finnhub-test-key-1');
+        return new Response(
+          JSON.stringify({
+            count: 2,
+            result: [
+              {
+                symbol: 'FSKAX',
+                description: 'Fidelity Total Market Index Fund',
+                type: 'Mutual Fund',
+              },
+              { symbol: 'FSKAX.MX', description: 'elsewhere', type: 'Common Stock' },
+            ],
+          }),
+        );
+      }) as typeof fetch;
+      // No key yet: nothing asked.
+      expect(await search('fska')).toEqual([]);
+      expect(asked).toHaveLength(0);
+      const value = {
+        provider: 'finnhub',
+        apiKeyEnc: encryptPriceKey(app.get(FieldCrypto), 'finnhub-test-key-1'),
+      };
+      await owner.query(
+        `INSERT INTO instance_settings (key, value) VALUES ('prices.provider', $1::jsonb)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [JSON.stringify(value)],
+      );
+      expect(await search('fska')).toEqual([
+        {
+          ticker: 'FSKAX',
+          name: 'Fidelity Total Market Index Fund',
+          type: 'mutual_fund',
+          securityId: null,
+          source: 'finnhub',
+        },
+      ]);
+      expect(asked[0]).toContain('/search?q=fska&exchange=US');
+      const kept = await owner.query(
+        `SELECT kind, source FROM symbol_directory WHERE symbol = 'FSKAX'`,
+      );
+      expect(kept.rows).toEqual([{ kind: 'fund', source: 'finnhub' }]);
+      // Plenty locally: Finnhub isn't asked.
+      await search('v');
+      expect(asked).toHaveLength(1);
+    });
+
+    it('the directory is the worker’s and Finnhub’s through their functions only', async () => {
+      const app2 = new pg.Client({ connectionString: tdb.appUrl });
+      await app2.connect();
+      try {
+        await expect(
+          app2.query(
+            `INSERT INTO symbol_directory (symbol, name, kind, source) VALUES ('X', 'X', 'stock', 'nasdaq')`,
+          ),
+        ).rejects.toThrow(/permission denied/);
+        await expect(app2.query(`SELECT fiscus_record_symbols('[]'::jsonb)`)).rejects.toThrow(
+          /worker/,
+        );
+      } finally {
+        await app2.end();
+      }
     });
   });
 });

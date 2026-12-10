@@ -239,3 +239,31 @@ export const prices = pgTable(
     check('prices_close', sql`${t.close} >= 0`),
   ],
 );
+
+/**
+ * US-listed symbols and their names, to suggest while typing a ticker (#142): Nasdaq's symbol
+ * directory (every exchange-listed stock and ETF), downloaded weekly by the worker, and what
+ * Finnhub's symbol search found for what's not in it (mutual funds). Not any household's, like
+ * prices: public names, read by everyone. Written only through fiscus_record_symbols (the worker)
+ * and fiscus_remember_symbols (the api, Finnhub's finds; never over Nasdaq's), migration 0142.
+ */
+export const symbolDirectory = pgTable(
+  'symbol_directory',
+  {
+    /** Upper-case ticker. */
+    symbol: text().primaryKey(),
+    name: text().notNull(),
+    kind: text().notNull(),
+    source: text().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'symbol_directory_symbol',
+      sql`${t.symbol} = upper(${t.symbol}) AND length(${t.symbol}) BETWEEN 1 AND 20`,
+    ),
+    check('symbol_directory_name', sql`length(${t.name}) BETWEEN 1 AND 300`),
+    check('symbol_directory_kind', sql`${t.kind} IN ('stock', 'etf', 'fund', 'other')`),
+    check('symbol_directory_source', sql`${t.source} IN ('nasdaq', 'finnhub')`),
+  ],
+);

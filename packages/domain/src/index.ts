@@ -185,3 +185,4 @@ export {
   type ValuedTrade,
   type ValuePoint,
 } from './holdings-value.js';
+export { type TrendAnchor, trendDays } from './value-trend.js';

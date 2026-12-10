@@ -124,4 +124,15 @@ describe('holdingsValueHistory (#142, I16)', () => {
     expect(nextDay('2028-02-28')).toBe('2028-02-29');
     expect(nextDay('2026-12-31')).toBe('2027-01-01');
   });
+
+  it('counts cash at face value, whatever its trades say', () => {
+    expect(
+      holdingsValueHistory(
+        [trade({ securityId: 'cash', date: '2026-01-01', type: 'transfer_in', quantity: 1234.56 })],
+        new Map([['cash', usd({ cash: true, manualPrice: 9, manualPriceAsOf: '2026-01-01' })]]),
+        'USD',
+        '2026-01-01',
+      ),
+    ).toEqual([{ asOf: '2026-01-01', valueMinor: 123_456 }]);
+  });
 });

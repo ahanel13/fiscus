@@ -19,9 +19,10 @@ import {
   minorUnitExponent,
   type Security,
   todayIn,
+  type UpdateHoldings,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { Problem, problems } from '../common/problem.js';
@@ -35,6 +36,8 @@ import { type HouseholdActivity, HouseholdScope } from '../households/household-
 // connection; their holdings and lots are worked out from them, first in, first out (I5).
 
 const INVESTMENT_TYPES = new Set(['investment', 'crypto']);
+/** What Update holdings' transfers say: each marks what the account held that day. */
+const HOLDINGS_UPDATED = 'Holdings updated';
 const TRADE_TYPES = new Set(['buy', 'sell', 'split', 'transfer_in', 'transfer_out']);
 const OUT_TYPES = new Set(['sell', 'transfer_out']);
 
@@ -287,6 +290,168 @@ export class InvestmentsService {
     });
   }
 
+  /**
+   * What an account entered by hand holds on a day (today by default), as copied from the
+   * brokerage: each difference from what it has is recorded as a transfer in or out that day, and
+   * cash at face value. Securities left out are unchanged. Returns how many transfers it made.
+   */
+  async updateHoldings(
+    ctx: HouseholdContext,
+    accountId: string,
+    input: UpdateHoldings,
+  ): Promise<{ transfers: number }> {
+    return this.scope.run(ctx, async (tx, activity) => {
+      const account = await this.#ownManual(tx, accountId);
+      const [h] = await tx
+        .select({ timezone: households.timezone })
+        .from(households)
+        .where(eq(households.id, ctx.householdId));
+      const today = todayIn(h!.timezone);
+      const date = input.date ?? today;
+      if (date > today) {
+        throw new Problem(422, 'future_date', 'Holdings can’t be set for a future date');
+      }
+      const targets: { sec: SecurityRow; quantity: number }[] = [];
+      let priced = false;
+      for (const p of input.positions) {
+        let sec: SecurityRow;
+        if (p.securityId) {
+          const [found] = await tx.select().from(securities).where(eq(securities.id, p.securityId));
+          if (!found) throw problems.notFound();
+          sec = found;
+        } else {
+          sec = await this.#securityFor(tx, ctx, p.security!, account.currency);
+        }
+        if (p.price !== undefined) {
+          await tx
+            .update(securities)
+            .set({ manualPrice: dec(p.price), manualPriceAsOf: date })
+            .where(eq(securities.id, sec.id));
+          sec = { ...sec, manualPrice: dec(p.price), manualPriceAsOf: date };
+          priced = true;
+        }
+        targets.push({ sec, quantity: p.quantity });
+      }
+      if (input.cashMinor !== undefined) {
+        targets.push({
+          sec: await this.#cashFor(tx, ctx, account.currency),
+          quantity: input.cashMinor / 10 ** minorUnitExponent(account.currency),
+        });
+      }
+      const ids = targets.map((t) => t.sec.id);
+      if (new Set(ids).size !== ids.length) {
+        throw new Problem(422, 'duplicate_security', 'A security is listed twice');
+      }
+      let transfers = 0;
+      for (const { sec, quantity } of targets) {
+        const held = await this.#quantityOn(tx, accountId, sec, date);
+        const diff = Math.round((quantity - held) * 1e10) / 1e10;
+        if (diff === 0) continue;
+        const transfer = (day: string, by: number) =>
+          tx.insert(investmentTransactions).values({
+            id: uuidv7(),
+            householdId: ctx.householdId,
+            accountId,
+            securityId: sec.id,
+            date: day,
+            type: by > 0 ? 'transfer_in' : 'transfer_out',
+            quantity: dec(by),
+            // Cash costs what it's worth; a security's cost isn't known from a count (I4).
+            price: sec.type === 'cash' ? '1' : null,
+            amountMinor: 0,
+            feesMinor: 0,
+            description: HOLDINGS_UPDATED,
+            source: 'manual',
+            createdByMemberId: ctx.memberId,
+          });
+        await transfer(date, diff);
+        // A later update said what it held then, and still does: the difference stops there.
+        // Trades in between move it, as they would have.
+        const [later] = await tx
+          .select({ date: investmentTransactions.date })
+          .from(investmentTransactions)
+          .where(
+            and(
+              eq(investmentTransactions.accountId, accountId),
+              eq(investmentTransactions.securityId, sec.id),
+              gt(investmentTransactions.date, date),
+              eq(investmentTransactions.description, HOLDINGS_UPDATED),
+            ),
+          )
+          .orderBy(asc(investmentTransactions.date))
+          .limit(1);
+        if (later) await transfer(later.date, -diff);
+        await this.#replay(tx, ctx, accountId, sec);
+        transfers++;
+      }
+      if (transfers > 0 || priced) await this.#revalue(tx, ctx, [accountId]);
+      await activity.record({
+        action: 'investment_holdings.updated',
+        targetType: 'account',
+        targetId: accountId,
+        accountId,
+        metadata: { date, transfers },
+      });
+      return { transfers };
+    });
+  }
+
+  /** What an account held of a security at the end of a day, from its trades. */
+  async #quantityOn(tx: Executor, accountId: string, sec: SecurityRow, date: string) {
+    const rows = await tx
+      .select()
+      .from(investmentTransactions)
+      .where(
+        and(
+          eq(investmentTransactions.accountId, accountId),
+          eq(investmentTransactions.securityId, sec.id),
+          lte(investmentTransactions.date, date),
+        ),
+      )
+      .orderBy(asc(investmentTransactions.date), asc(investmentTransactions.createdAt));
+    return replayLots(
+      rows.map((t): LotTransaction => ({
+        id: t.id,
+        date: t.date,
+        type: t.type,
+        quantity: num(t.quantity),
+        price: num(t.price),
+        amountMinor: t.amountMinor,
+        feesMinor: t.feesMinor,
+      })),
+      10 ** minorUnitExponent(sec.currency),
+    ).quantity;
+  }
+
+  /** The household's cash in a currency, or a new one. */
+  async #cashFor(tx: Executor, ctx: HouseholdContext, currency: string): Promise<SecurityRow> {
+    const [found] = await tx
+      .select()
+      .from(securities)
+      .where(
+        and(
+          eq(securities.type, 'cash'),
+          eq(securities.currency, currency),
+          isNull(securities.ticker),
+          isNull(securities.providerSecurityId),
+        ),
+      )
+      .limit(1);
+    if (found) return found;
+    const [made] = await tx
+      .insert(securities)
+      .values({
+        id: uuidv7(),
+        householdId: ctx.householdId,
+        ticker: null,
+        name: 'Cash',
+        type: 'cash',
+        currency,
+      })
+      .returning();
+    return made!;
+  }
+
   /** A price set by hand for a security (I16): it wins until it's replaced or cleared. */
   async setPrice(
     ctx: HouseholdContext,
@@ -480,6 +645,8 @@ function priceFor(
   holding: typeof holdings.$inferSelect,
   latest: Map<string, { price: number; asOf: string }>,
 ): { price: number | null; asOf: string | null; source: Holding['priceSource'] } {
+  // Cash is worth its face value.
+  if (s.type === 'cash') return { price: 1, asOf: null, source: null };
   if (s.manualPrice !== null) {
     return { price: Number(s.manualPrice), asOf: s.manualPriceAsOf, source: 'manual' };
   }
