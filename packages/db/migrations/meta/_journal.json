@@ -978,15 +978,29 @@
     {
       "idx": 139,
       "version": "7",
-      "when": 1796839590284,
-      "tag": "0139_holdings_value_closed",
+      "when": 1796774303971,
+      "tag": "0139_home_values",
       "breakpoints": true
     },
     {
       "idx": 140,
       "version": "7",
-      "when": 1796839692446,
-      "tag": "0140_finnhub_usd",
+      "when": 1796855544990,
+      "tag": "0142_symbol_directory",
+      "breakpoints": true
+    },
+    {
+      "idx": 141,
+      "version": "7",
+      "when": 1796879596280,
+      "tag": "0143_holdings_value_closed",
+      "breakpoints": true
+    },
+    {
+      "idx": 142,
+      "version": "7",
+      "when": 1796879906821,
+      "tag": "0144_finnhub_usd",
       "breakpoints": true
     }
   ]

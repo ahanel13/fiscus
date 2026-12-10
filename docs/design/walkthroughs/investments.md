@@ -189,6 +189,18 @@ allocation and performance as any holding, not a single opaque number.
 vehicle value from a provider the server's admin sets up, shown as a suggestion you accept, never
 applied silently.
 
+*As built (#152):* a home, car or other asset valued by hand has a **yearly change** on its page
+(**Value**): a percentage it grows or shrinks by between the values you set, compounded daily and
+written as `computed` balances, so net worth moves with it. A new car starts at -15%; a home at
+none. Each value you set is the new starting point. **Server → Home values** sets the provider:
+**RentCast** first (a free key covers 50 estimates a month), its key encrypted with the instance
+key and never shown; none by default. A home's **address** is encrypted with the household key and
+seen by its owners only. With a provider, the worker asks for an estimate soon after an address is
+set, then about once a month, sending the address and nothing else; a provider that's down or over
+its limit is asked the next day. The estimate shows with its range and date, with **Use this
+value** (today's value, set by hand like any other) and **Check again** (at most once a day). Only
+US-dollar homes are estimated. Vehicle valuation from a provider isn't built.
+
 ---
 
 ## 6. Prices
@@ -221,6 +233,25 @@ be entered or imported for days before its first trade, never on or after it; in
 mode its cash transactions compute nothing from that day on (#581–#583). A closed one is valued
 through the day it closed. A close quoted in another currency than the security's isn't used:
 Finnhub's are recorded as USD (#586).
+
+*As built (#142):* **Update holdings** saves copying every trade: pick an account entered by hand
+and a day (today by default), and type what it holds, as the brokerage's positions page shows it,
+plus its **cash**. Each difference from what Fiscus has is recorded that day as a transfer in or
+out ("Holdings updated"), so the value follows daily prices from then on; history before it is
+what the trades said. A security added this way has no known cost (I4). A fund no provider prices,
+like a 401(k)'s collective trust with no ticker, takes its **unit price** from the statement (a
+price set by hand). Cash is a holding in the account's currency, always worth its face value and
+never sent to a price provider. Next: importing Fidelity's and Vanguard's positions and activity
+files into it.
+
+*As built (#142):* the **Ticker** box suggests as you type, in Update holdings and Add a trade:
+the household's own securities first, then **US-listed symbols** from Nasdaq's public symbol
+directory (every exchange-listed stock and ETF with its name, downloaded weekly by the worker,
+nothing sent; `SYMBOL_DIRECTORY=off` for a server that mustn't reach out), then, when those are
+thin, **Finnhub's symbol search** with the server's price key, for mutual funds and the rest.
+Finnhub sees only what's typed; what it finds is kept in the directory, so it's local next time.
+Picking a suggestion fills the name. The SEC's ticker files were left out: they need a contact
+email in every request, and their fund tickers come without names.
 
 ---
 
@@ -304,6 +335,16 @@ manual assets, a benchmark.
 | I16 | Daily prices from the server's provider, for what's held; a manual price wins | #143 |
 
 ## Open questions
+
+- **Zillow for home values (#152, follow-up).** The Zestimate itself can't be read by the server:
+  Zillow's public API closed in 2021, Bridge is for MLS members and brokers, and its terms forbid
+  scraping (the paid "Zillow API" services are scrapers). Zillow's ZIP-level home value index
+  (ZHVI) is free for public use with attribution. Proposal: **Follow the local market**, a home's
+  value moved monthly by its ZIP's ZHVI from the last value set (the server downloads the whole
+  file, so it reveals no one's ZIP; only a ZIP needed, not the address); and **See it on Zillow**,
+  a link that opens Zillow's page for the address in the person's own browser, to check the
+  Zestimate and set it by hand. RentCast stays optional. Check Zillow's and FHFA's terms first;
+  FHFA's ZIP index is yearly and experimental, so Zillow's monthly one fits better.
 
 - **Plaid investments billing.** Investments is consented at Link already (PLAID_PLAN), billed on
   first `/investments/holdings/get`. Read it for every investment account, or only once someone

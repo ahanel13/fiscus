@@ -153,6 +153,8 @@ export type ComboBoxProps<T extends object> = Omit<AriaComboBoxProps<T>, 'childr
   FieldProps & {
     placeholder?: string;
     children: ReactNode | ((item: T) => ReactNode);
+    /** Shown in the open list when it has nothing (with `allowsEmptyCollection`). */
+    emptyText?: string;
   };
 
 /** A searchable select, for long lists (time zones, currencies, categories). */
@@ -164,6 +166,7 @@ export function ComboBox<T extends object>({
   items,
   children,
   className,
+  emptyText,
   ...props
 }: ComboBoxProps<T>) {
   const focused = useRef(false);
@@ -196,6 +199,13 @@ export function ComboBox<T extends object>({
         <ListBox
           className={listBoxStyles}
           {...(props['aria-label'] && !label ? { 'aria-label': props['aria-label'] } : {})}
+          {...(emptyText
+            ? {
+                renderEmptyState: () => (
+                  <p className="px-2.5 py-2 text-sm text-muted">{emptyText}</p>
+                ),
+              }
+            : {})}
         >
           {children}
         </ListBox>

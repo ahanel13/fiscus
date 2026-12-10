@@ -60,6 +60,7 @@ const app = await NestFactory.createApplicationContext(
     db: db.db,
     crypto,
     providers,
+    symbols: env.SYMBOL_DIRECTORY !== 'off',
     options: {
       pollMs: env.SYNC_POLL_SECONDS * 1000,
       intervalHours: env.SYNC_INTERVAL_HOURS,

@@ -4,6 +4,7 @@ import {
   type Account,
   type AccountLayout,
   accountLayoutSchema,
+  type AccountValuation,
   accountsQuerySchema,
   type BalancePoint,
   createAccountSchema,
@@ -14,6 +15,8 @@ import {
   netWorthQuerySchema,
   setBalanceSchema,
   setOwnersSchema,
+  type SetValuation,
+  setValuationSchema,
   updateAccountSchema,
 } from '@fiscus/shared';
 import {
@@ -43,6 +46,7 @@ import {
 } from '../households/household-context.js';
 import { AccountLayoutService } from './account-layout.service.js';
 import { AccountsService } from './accounts.service.js';
+import { ValuationService } from './valuation.service.js';
 
 /**
  * Accounts, ownership, visibility, and balances (permissions §4.2). Accounts a member can't see
@@ -54,7 +58,47 @@ export class AccountsController {
   constructor(
     private readonly accounts: AccountsService,
     private readonly layout: AccountLayoutService,
+    private readonly valuations: ValuationService,
   ) {}
+
+  /** A home or car valued by hand (#152): its trend, a home's address and estimate. */
+  @Get('accounts/:accountId/valuation')
+  async valuation(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+  ): Promise<{ data: AccountValuation }> {
+    return { data: await this.valuations.get(ctx, accountId) };
+  }
+
+  @Put('accounts/:accountId/valuation')
+  @HttpCode(204)
+  async setValuation(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+    @Body(new ZodPipe(setValuationSchema)) body: SetValuation,
+  ): Promise<void> {
+    await this.valuations.set(ctx, accountId, body);
+  }
+
+  /** Ask the home value provider again, with the worker's next look. */
+  @Post('accounts/:accountId/valuation/check')
+  @HttpCode(204)
+  async checkValuation(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+  ): Promise<void> {
+    await this.valuations.check(ctx, accountId);
+  }
+
+  /** Take the estimate as today's value. */
+  @Post('accounts/:accountId/valuation/use-estimate')
+  @HttpCode(204)
+  async useEstimate(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+  ): Promise<void> {
+    await this.valuations.useEstimate(ctx, accountId);
+  }
 
   /** ACC-12: your own arrangement of the accounts list: groups and order, for accounts you see. */
   @Get('account-layout')

@@ -669,6 +669,11 @@ describe('system context belongs to the worker', () => {
       'rules.conditions',
       'rules.updated_at',
       'rules.version',
+      // The symbol directory, reloaded weekly and from Finnhub's finds (0142, #142).
+      'symbol_directory.kind',
+      'symbol_directory.name',
+      'symbol_directory.source',
+      'symbol_directory.updated_at',
       'transactions.category_id',
       'transactions.updated_at',
       'transactions.version',

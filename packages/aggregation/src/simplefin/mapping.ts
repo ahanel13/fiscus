@@ -34,9 +34,13 @@ export function simpleFinMinor(amount: string, currency: string): number | null 
   return Number.isSafeInteger(minor) ? minor || 0 : null;
 }
 
-/** An ISO 4217 code Fiscus keeps amounts in, or null (a custom currency's URL isn't supported). */
+/**
+ * An ISO 4217 code Fiscus keeps amounts in, or null (a custom currency's URL isn't supported).
+ * Blank is US dollars: the Bridge connects US institutions only, and sends some (Vanguard's
+ * brokerage accounts) with no currency at all.
+ */
 export function simpleFinCurrency(currency: string): string | null {
-  const code = currency.trim().toUpperCase();
+  const code = currency.trim().toUpperCase() || 'USD';
   try {
     minorUnitExponent(code);
     return code;
