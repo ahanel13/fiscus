@@ -26,7 +26,7 @@ import {
   saveConnectionSecret,
   transactions,
 } from '@fiscus/db';
-import { accessLevels } from '@fiscus/ledger';
+import { accessLevels, releaseHoldingsValue } from '@fiscus/ledger';
 import {
   type AccountType,
   type ConnectionConfirmed,
@@ -858,6 +858,8 @@ export class ConnectService {
             })
             .where(eq(accounts.id, row.id));
           await releaseEarlier(tx, row.id, syncFrom);
+          // Its bank values it now: balances it had from its holdings stay as history (#587).
+          await releaseHoldingsValue(tx, row.id);
         } else {
           accountId = await this.accountsService.createWithin(tx, activity, ctx, {
             name: choice.name ?? bank.name,

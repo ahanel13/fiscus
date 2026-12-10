@@ -102,7 +102,8 @@ export class InvestmentsService {
             .where(inArray(holdings.accountId, ids))
         : [];
       const names = new Map(visible.map((a) => [a.id, a.name]));
-      // The server's latest close for each ticker held here (#143).
+      // The server's latest close for each ticker held here (#143), by the currency it's quoted
+      // in: a close in another currency than the security's isn't its price (#586).
       const symbols = [
         ...new Set(
           rows.flatMap((r) => (r.security.ticker ? [r.security.ticker.toUpperCase()] : [])),
@@ -111,15 +112,20 @@ export class InvestmentsService {
       const latest = new Map(
         symbols.length
           ? (
-              await tx.execute<{ symbol: string; close: string; as_of: string }>(
-                sql`SELECT DISTINCT ON (symbol) symbol, close::text, as_of::text FROM prices
+              await tx.execute<{ symbol: string; currency: string; close: string; as_of: string }>(
+                sql`SELECT DISTINCT ON (symbol, coalesce(upper(currency), ''))
+                      symbol, coalesce(upper(currency), '') AS currency, close::text, as_of::text
+                    FROM prices
                     WHERE symbol = ANY (${sql`ARRAY[${sql.join(
                       symbols.map((x) => sql`${x}`),
                       sql`, `,
                     )}]::text[]`})
-                    ORDER BY symbol, as_of DESC`,
+                    ORDER BY symbol, coalesce(upper(currency), ''), as_of DESC`,
               )
-            ).rows.map((p) => [p.symbol, { price: Number(p.close), asOf: p.as_of }])
+            ).rows.map((p) => [
+              closeKey(p.symbol, p.currency),
+              { price: Number(p.close), asOf: p.as_of },
+            ])
           : [],
       );
       const merged = new Map<string, Holding>();
@@ -505,13 +511,15 @@ export class InvestmentsService {
   ): Promise<void> {
     if (ctx.role === 'viewer') throw problems.forbidden('Viewers don’t set prices.');
     await this.scope.run(ctx, async (tx, activity) => {
+      // Dated the household's today, the day the revalue runs through, not UTC's (#580).
+      const today = await this.#today(tx, ctx);
       const [row] = await tx
         .update(securities)
         .set(
           price
             ? {
                 manualPrice: dec(price.price),
-                manualPriceAsOf: price.asOf ?? new Date().toISOString().slice(0, 10),
+                manualPriceAsOf: price.asOf ?? today,
               }
             : { manualPrice: null, manualPriceAsOf: null },
         )
@@ -524,9 +532,9 @@ export class InvestmentsService {
         .selectDistinct({ accountId: holdings.accountId })
         .from(holdings)
         .where(eq(holdings.securityId, securityId));
-      await this.#revalue(
+      await revalueHoldingAccounts(
         tx,
-        ctx,
+        today,
         holders.map((h) => h.accountId).filter((id) => levels.get(id) === 'owner'),
       );
       await activity.record({
@@ -540,11 +548,16 @@ export class InvestmentsService {
 
   /** The accounts' balances from their holdings, through the household's today (#142). */
   async #revalue(tx: Executor, ctx: HouseholdContext, accountIds: string[]) {
+    await revalueHoldingAccounts(tx, await this.#today(tx, ctx), accountIds);
+  }
+
+  /** The household's today, in its time zone. */
+  async #today(tx: Executor, ctx: HouseholdContext): Promise<string> {
     const [h] = await tx
       .select({ timezone: households.timezone })
       .from(households)
       .where(eq(households.id, ctx.householdId));
-    await revalueHoldingAccounts(tx, todayIn(h!.timezone), accountIds);
+    return todayIn(h!.timezone);
   }
 
   /** Owners only (row-level security says so too); trades come from the bank on a synced one. */
@@ -690,6 +703,10 @@ export class InvestmentsService {
  * The price a holding is valued at (I16): one set by hand wins; otherwise the newest of the
  * server's close for its ticker and the bank's (or the last trade's) price.
  */
+/** A close's key: its ticker and the currency it's quoted in ('' when not recorded). */
+const closeKey = (symbol: string, currency: string) =>
+  `${symbol.toUpperCase()}|${currency.toUpperCase()}`;
+
 function priceFor(
   s: SecurityRow,
   holding: typeof holdings.$inferSelect,
@@ -705,7 +722,11 @@ function priceFor(
     asOf: holding.priceAsOf,
     source: (holding.source === 'provider' ? 'bank' : 'trade') as Holding['priceSource'],
   };
-  const server = s.ticker ? latest.get(s.ticker.toUpperCase()) : undefined;
+  // Quoted in its currency, or with none recorded (taken as its own): the newer of the two.
+  const [quoted, unknown] = s.ticker
+    ? [latest.get(closeKey(s.ticker, s.currency)), latest.get(closeKey(s.ticker, ''))]
+    : [];
+  const server = !quoted ? unknown : !unknown || quoted.asOf >= unknown.asOf ? quoted : unknown;
   if (server && (own.price === null || server.asOf >= (own.asOf ?? ''))) {
     return { price: server.price, asOf: server.asOf, source: 'provider' };
   }

@@ -19,6 +19,7 @@ const card = (fields: Partial<Account> = {}): Account => ({
   reviewerMemberId: null,
   closedAt: null,
   historyCopyId: null,
+  holdingsValuedFrom: null,
   owners: [],
   yourAccess: 'owner',
   balance: { amountMinor: -128_455, asOf: '2026-10-20' },

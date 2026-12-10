@@ -4,6 +4,8 @@ import { startTestDatabase, type TestDatabase } from '@fiscus/db/testing';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AccountsService } from '../accounts/accounts.service.js';
+import { runImport } from '../testing/imports.js';
 import { createTestApp, TestClient } from '../testing/test-app.js';
 import { SymbolSearchService } from './symbol-search.service.js';
 import { FieldCrypto } from '@fiscus/crypto';
@@ -347,6 +349,254 @@ describe('investments', () => {
       );
       expect(res.status).toBe(409);
       expect(res.body.code).toBe('valued_by_holdings');
+    });
+
+    const abcd = async () =>
+      (await ann.get(`${base()}/investments`)).body.data.holdings.find(
+        (h: { security: { ticker: string } }) => h.security.ticker === 'ABCD',
+      );
+    /** Revalues it now: clearing a price nobody set changes nothing else. */
+    const revalue = async () =>
+      expect(
+        (await ann.delete(`${base()}/securities/${(await abcd()).security.id}/price`)).status,
+      ).toBe(204);
+
+    it('takes balances before its first trade, and says which day it’s valued from (#581, #584)', async () => {
+      const id = ids.taxable!;
+      expect((await ann.get(`${base()}/accounts/${id}`)).body.data.holdingsValuedFrom).toBe(
+        '2026-11-01',
+      );
+      expect((await ann.get(`${base()}/accounts/${ids.synced}`)).body.data.holdingsValuedFrom).toBe(
+        null,
+      );
+      try {
+        const before = await ann.request('PUT', `${base()}/accounts/${id}/balances/2026-09-15`, {
+          amountMinor: 400_000,
+        });
+        expect(before.status, JSON.stringify(before.body)).toBe(200);
+        expect((await snapshots(id)).find((r) => r.asOf === '2026-09-15')).toEqual({
+          asOf: '2026-09-15',
+          minor: 400_000,
+          source: 'manual',
+        });
+        const onIt = await ann.request('PUT', `${base()}/accounts/${id}/balances/2026-11-01`, {
+          amountMinor: 1,
+        });
+        expect(onIt.status).toBe(409);
+        expect(onIt.body.code).toBe('valued_by_holdings');
+        // A balance history (the MCP's) too: only days before it.
+        const { rows } = await owner.query(
+          'SELECT user_id AS "userId" FROM household_members WHERE id = $1',
+          [ids.ann],
+        );
+        const ctx = {
+          householdId: hid,
+          memberId: ids.ann!,
+          role: 'owner' as const,
+          userId: rows[0].userId,
+        };
+        const history = app.get(AccountsService);
+        await expect(
+          history.setBalances(ctx, id, [
+            { asOf: '2026-09-10', amountMinor: 1 },
+            { asOf: '2026-11-02', amountMinor: 2 },
+          ]),
+        ).rejects.toMatchObject({ code: 'valued_by_holdings' });
+        expect(
+          await history.setBalances(ctx, id, [{ asOf: '2026-09-10', amountMinor: 1 }], true),
+        ).toMatchObject({ dryRun: true, written: 1 });
+      } finally {
+        await owner.query(
+          `DELETE FROM balance_snapshots WHERE account_id = $1 AND as_of = '2026-09-15'`,
+          [id],
+        );
+      }
+    });
+
+    it('imports balances only before its first trade (#583)', async () => {
+      const id = ids.taxable!;
+      const r = await runImport(ann, base(), {
+        format: 'monarch',
+        filename: 'Balances.csv',
+        accounts: [{ key: 'Taxable', accountId: id }],
+        balances: [
+          { account: 'Taxable', date: '2026-09-20', balanceMinor: 450_000 },
+          { account: 'Taxable', date: '2026-11-15', balanceMinor: 900_000 },
+        ],
+      });
+      expect(r.res.status, JSON.stringify(r.res.body)).toBe(200);
+      // The preview counts what it will store.
+      expect(r.preview.accounts[0]!.balances).toBe(1);
+      const rows = await snapshots(id);
+      expect(rows.find((x) => x.asOf === '2026-09-20')).toEqual({
+        asOf: '2026-09-20',
+        minor: 450_000,
+        source: 'manual',
+      });
+      expect(rows.find((x) => x.asOf === '2026-11-15')).toBeUndefined();
+      expect(rows.filter((x) => x.asOf >= '2026-11-01').every((x) => x.source === 'holdings')).toBe(
+        true,
+      );
+      expect((await ann.post(`${base()}/import-runs/${r.run!.runId}/revert`)).status).toBe(204);
+      expect((await snapshots(id)).find((x) => x.asOf === '2026-09-20')).toBeUndefined();
+    });
+
+    it('leaves the days from its first trade to the revalue in transactions mode (#582)', async () => {
+      const id = ids.taxable!;
+      await owner.query(`UPDATE accounts SET balance_mode = 'transactions' WHERE id = $1`, [id]);
+      try {
+        const res = await ann.post(`${base()}/transactions`, {
+          accountId: id,
+          amountMinor: 25_000,
+          date: '2026-11-15',
+          displayName: 'Deposit',
+        });
+        expect(res.status, JSON.stringify(res.body)).toBe(201);
+        const rows = await snapshots(id);
+        expect(rows.filter((r) => r.asOf >= '2026-11-01' && r.source !== 'holdings')).toEqual([]);
+        await revalue();
+        expect(await snapshots(id)).toEqual(rows);
+      } finally {
+        await owner.query(`DELETE FROM transactions WHERE account_id = $1`, [id]);
+        await owner.query(
+          `DELETE FROM balance_snapshots WHERE account_id = $1 AND source = 'computed'`,
+          [id],
+        );
+        await owner.query(`UPDATE accounts SET balance_mode = 'value' WHERE id = $1`, [id]);
+      }
+    });
+
+    it('ignores a close quoted in another currency (#586)', async () => {
+      const id = ids.taxable!;
+      await owner.query(
+        `INSERT INTO prices (symbol, as_of, close, currency, provider)
+         VALUES ('ABCD', '2026-11-25', 999, 'CAD', 'fake')`,
+      );
+      try {
+        await revalue();
+        expect((await snapshots(id)).at(-1)?.minor).toBe(110_000);
+        expect(await abcd()).toMatchObject({ price: '110', priceAsOf: '2026-11-05' });
+      } finally {
+        await owner.query(`DELETE FROM prices WHERE symbol = 'ABCD' AND currency = 'CAD'`);
+      }
+    });
+
+    it('dates a price set by hand with the household’s today, not UTC’s (#580)', async () => {
+      const id = ids.taxable!;
+      const security = (await abcd()).security.id;
+      // A zone whose today isn't UTC's right now: 14 hours ahead from 10:00 UTC, else 11 behind,
+      // where the old UTC date was tomorrow's and the balance didn't move until then.
+      const zone = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+      await owner.query(`UPDATE households SET timezone = $2 WHERE id = $1`, [hid, zone]);
+      try {
+        expect(
+          (await ann.request('PUT', `${base()}/securities/${security}/price`, { price: '150' }))
+            .status,
+        ).toBe(204);
+        const { rows } = await owner.query(
+          `SELECT manual_price_as_of::text AS "asOf", (now() AT TIME ZONE $2)::date::text AS today,
+                  (now() AT TIME ZONE 'UTC')::date::text AS utc
+           FROM securities WHERE id = $1`,
+          [security, zone],
+        );
+        expect(rows[0].today).not.toBe(rows[0].utc);
+        expect(rows[0].asOf).toBe(rows[0].today);
+        expect((await snapshots(id)).at(-1)).toEqual({
+          asOf: rows[0].today,
+          minor: 150_000,
+          source: 'holdings',
+        });
+      } finally {
+        await owner.query(`UPDATE households SET timezone = 'UTC' WHERE id = $1`, [hid]);
+        await revalue();
+      }
+      expect((await snapshots(id)).at(-1)?.minor).toBe(110_000);
+    });
+
+    it('isn’t valued from a trade still to come (#585)', async () => {
+      const id = await account('Ann’s new brokerage', [ids.ann!], 'full');
+      const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      const res = await trade(ann, id, {
+        date: tomorrow,
+        type: 'buy',
+        security: { ticker: 'ABCD', name: 'Abcd Inc' },
+        quantity: 1,
+        price: 100,
+      });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+      expect((await ann.get(`${base()}/accounts/${id}`)).body.data.holdingsValuedFrom).toBe(null);
+      expect(await snapshots(id)).toEqual([]);
+      const today = new Date().toISOString().slice(0, 10);
+      expect(
+        (await ann.request('PUT', `${base()}/accounts/${id}/balances/${today}`, { amountMinor: 5 }))
+          .status,
+      ).toBe(200);
+    });
+
+    it('keeps the bank’s balances once an account that synced is disconnected (#587)', async () => {
+      const id = await account('Ann’s linked brokerage', [ids.ann!], 'full');
+      expect(
+        (
+          await trade(ann, id, {
+            date: '2026-11-03',
+            type: 'buy',
+            security: { ticker: 'ABCD', name: 'Abcd Inc' },
+            quantity: 2,
+            price: 100,
+          })
+        ).status,
+      ).toBe(201);
+      // As linking leaves it (its days from holdings kept as entered ones), with a balance the bank
+      // reported; then disconnected.
+      await owner.query(
+        `UPDATE balance_snapshots SET source = 'manual' WHERE account_id = $1 AND source = 'holdings'`,
+        [id],
+      );
+      await owner.query(
+        `INSERT INTO balance_snapshots (account_id, household_id, as_of, balance_minor, source)
+         VALUES ($1, $2, '2026-11-20', 777000, 'provider')
+         ON CONFLICT (account_id, as_of) DO UPDATE SET balance_minor = 777000, source = 'provider'`,
+        [id, hid],
+      );
+      const before = await snapshots(id);
+      await revalue();
+      expect(await snapshots(id)).toEqual(before);
+      expect(before.find((r) => r.asOf === '2026-11-20')).toEqual({
+        asOf: '2026-11-20',
+        minor: 777_000,
+        source: 'provider',
+      });
+      expect((await ann.get(`${base()}/accounts/${id}`)).body.data.holdingsValuedFrom).toBe(null);
+    });
+
+    it('drops its balances from holdings when the last trade of a closed account goes (#585)', async () => {
+      const id = await account('Ann’s old brokerage', [ids.ann!], 'full');
+      expect(
+        (
+          await trade(ann, id, {
+            date: '2026-11-02',
+            type: 'buy',
+            security: { ticker: 'ABCD', name: 'Abcd Inc' },
+            quantity: 1,
+            price: 100,
+          })
+        ).status,
+      ).toBe(201);
+      expect((await ann.post(`${base()}/accounts/${id}/close`)).status).toBe(204);
+      // Valued through the day it closed, and balances are still refused from its first trade.
+      expect((await snapshots(id)).some((r) => r.source === 'holdings')).toBe(true);
+      expect(
+        (
+          await ann.request('PUT', `${base()}/accounts/${id}/balances/2026-11-03`, {
+            amountMinor: 1,
+          })
+        ).status,
+      ).toBe(409);
+      const [t] = (await ann.get(`${base()}/accounts/${id}/investment-transactions`)).body.data;
+      expect(
+        (await ann.delete(`${base()}/accounts/${id}/investment-transactions/${t.id}`)).status,
+      ).toBe(204);
+      expect(await snapshots(id)).toEqual([]);
     });
 
     it('goes back to the balances entered when its last trade is deleted', async () => {

@@ -237,6 +237,12 @@ export interface Account {
    */
   balance: { amountMinor: number; asOf: string } | null;
   /**
+   * An investment account entered by hand is valued from its holdings from its first trade on
+   * (#142): that day, or null if it isn't. Balances can be entered only before it. Null to those
+   * who can't see its trades.
+   */
+  holdingsValuedFrom: string | null;
+  /**
    * Asked for with a range (#353): the balance's change from the range's start (or the first
    * balance in it) to its end. Absent without a range; null when there's no balance by its end.
    */
