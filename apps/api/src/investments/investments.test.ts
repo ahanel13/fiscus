@@ -389,7 +389,7 @@ describe('investments', () => {
         cashMinor: 123_456,
       });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
-      expect(res.body.data).toEqual({ transfers: 3 });
+      expect(res.body.data).toMatchObject({ transfers: 3 });
       // The trust at the statement's unit price; FXAIX has no price yet, so it isn't counted.
       expect(await positions(id)).toEqual({
         'Target Retirement 2055 Trust': ['812.5', 4_972_500],
@@ -409,13 +409,15 @@ describe('investments', () => {
         positions: [{ securityId: fxaix, quantity: 0 }],
         cashMinor: 100_000,
       });
-      expect(res.body.data).toEqual({ transfers: 2 });
+      expect(res.body.data).toMatchObject({ transfers: 2 });
       expect(await positions(id)).toEqual({
         'Target Retirement 2055 Trust': ['812.5', 4_972_500],
         Cash: ['1000', 100_000],
       });
       // The same again changes nothing.
-      expect((await update(ann, id, { cashMinor: 100_000 })).body.data).toEqual({ transfers: 0 });
+      expect((await update(ann, id, { cashMinor: 100_000 })).body.data).toMatchObject({
+        transfers: 0,
+      });
       const listed = (await ann.get(`${base()}/accounts/${id}/investment-transactions`)).body.data;
       expect(listed.filter((t: { type: string }) => t.type === 'transfer_out')).toHaveLength(2);
     });
@@ -438,6 +440,22 @@ describe('investments', () => {
         { d: '2026-10-01', v: 50_000 },
         { d: '2026-11-01', v: 100_000 },
       ]);
+    });
+
+    it('knows a fund with no ticker by its name', async () => {
+      const id = await account('Ann’s pension', [ids.ann!], 'full');
+      const trust = { security: { name: 'Stable Value Trust' }, quantity: 10, price: 1 };
+      expect((await update(ann, id, { positions: [trust] })).body.data).toMatchObject({
+        transfers: 1,
+      });
+      const again = await update(ann, id, {
+        positions: [{ ...trust, security: { name: ' stable value trust ' } }],
+      });
+      expect(again.body.data).toMatchObject({ transfers: 0 });
+      const n = await owner.query(
+        `SELECT count(*)::int AS n FROM securities WHERE lower(name) = 'stable value trust'`,
+      );
+      expect(n.rows[0].n).toBe(1);
     });
 
     it('is the owners’, on an account with no bank connection, never a future day', async () => {

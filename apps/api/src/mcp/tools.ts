@@ -16,6 +16,7 @@ import {
   ruleConditionsSchema,
   ruleScopeSchema,
   transactionsQuerySchema,
+  updateHoldingsSchema,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
@@ -24,6 +25,7 @@ import { BudgetsService } from '../budgets/budgets.service.js';
 import { ConnectionsService } from '../connections/connections.service.js';
 import { GoalsService } from '../goals/goals.service.js';
 import { InvestmentsService } from '../investments/investments.service.js';
+import { SymbolSearchService } from '../investments/symbol-search.service.js';
 import type { HouseholdContext } from '../households/household-context.js';
 import { HouseholdScope } from '../households/household-scope.js';
 import { MembersService } from '../households/members.service.js';
@@ -128,6 +130,7 @@ export class McpTools {
     private readonly batches: ChangeBatches,
     private readonly sharedCosts: SharedCostsService,
     private readonly investments: InvestmentsService,
+    private readonly symbols: SymbolSearchService,
   ) {
     this.tools = [...this.#read(), ...this.#write(), ...this.#plans()];
   }
@@ -429,6 +432,18 @@ export class McpTools {
             ctx,
             await this.investments.overview(ctx.household, lensSchema.parse(a.lens ?? 'all')),
           ),
+      },
+      {
+        name: 'SearchSecurities',
+        title: 'Find a ticker',
+        description:
+          'Tickers matching what you type, by ticker or name: the household’s own securities ' +
+          'first, then US-listed stocks and ETFs, then mutual funds from the server’s price ' +
+          'provider when those find little. Each with its name and type, and its id when the ' +
+          'household already holds it. Use it to get a ticker right before UpdateHoldings.',
+        scope: 'read',
+        input: { query: z.string().min(1).max(40).describe('A ticker or part of a name') },
+        run: async (ctx, a) => this.symbols.search(ctx.household, a.query as string),
       },
       {
         name: 'GetConnectionHealth',
@@ -1346,6 +1361,95 @@ export class McpTools {
             ctx.household,
             a.accountId as string,
             entries.map((e) => ({ asOf: e.date, amountMinor: toMinor(e.balance, ctx.currency) })),
+            a.dryRun === true,
+          );
+        },
+      },
+      {
+        name: 'UpdateHoldings',
+        title: 'Set what an investment account holds',
+        description:
+          'What an investment account with no bank connection holds on a day (today by default), ' +
+          'as its brokerage shows it: shares of each security, and its cash. Each difference from ' +
+          'what Fiscus has is recorded that day as a transfer in or out, and the account is then ' +
+          'valued at each day’s price. Securities not listed are unchanged; 0 shares removes one. ' +
+          'A fund with no ticker (a 401(k)’s trust) takes a name and its unitPrice from the ' +
+          'statement. Owners only. With dryRun, says what it would change (each security, its ' +
+          'shares from and to) and changes nothing. Not a change batch: call it again with the ' +
+          'old numbers to put it back.',
+        scope: 'write',
+        input: {
+          accountId: id,
+          date: isoDate.optional().describe('The day it held this; today when left out'),
+          holdings: z
+            .array(
+              z.object({
+                securityId: id.optional().describe('One already held (from GetInvestments)'),
+                ticker: z.string().min(1).max(20).optional(),
+                name: z
+                  .string()
+                  .min(1)
+                  .max(200)
+                  .optional()
+                  .describe('Needed for a fund with no ticker; looked up for a ticker'),
+                shares: z.number().min(0),
+                unitPrice: z
+                  .number()
+                  .min(0)
+                  .optional()
+                  .describe('Its price that day, set by hand: for a fund nothing prices'),
+              }),
+            )
+            .max(200)
+            .optional(),
+          cash: z.number().min(0).optional().describe('Uninvested cash, in currency units'),
+          dryRun,
+        },
+        run: async (ctx, a) => {
+          const holdings = (a.holdings ?? []) as {
+            securityId?: string;
+            ticker?: string;
+            name?: string;
+            shares: number;
+            unitPrice?: number;
+          }[];
+          const positions = [];
+          for (const h of holdings) {
+            const price = h.unitPrice === undefined ? {} : { price: h.unitPrice };
+            if (h.securityId) {
+              positions.push({ securityId: h.securityId, quantity: h.shares, ...price });
+              continue;
+            }
+            const ticker = h.ticker?.trim().toUpperCase();
+            if (!ticker && !h.name) {
+              throw new Problem(422, 'unnamed_security', 'Each holding needs a ticker or a name');
+            }
+            const known = ticker
+              ? (await this.symbols.search(ctx.household, ticker)).find((s) => s.ticker === ticker)
+              : undefined;
+            if (known?.securityId) {
+              positions.push({ securityId: known.securityId, quantity: h.shares, ...price });
+              continue;
+            }
+            positions.push({
+              security: {
+                ...(ticker ? { ticker } : {}),
+                name: h.name ?? known?.name ?? ticker!,
+                type: known?.type === 'cash' ? 'other' : (known?.type ?? 'stock'),
+              },
+              quantity: h.shares,
+              ...price,
+            });
+          }
+          const input = updateHoldingsSchema.parse({
+            ...(a.date ? { date: a.date } : {}),
+            positions,
+            ...(a.cash === undefined ? {} : { cashMinor: toMinor(a.cash as number, ctx.currency) }),
+          });
+          return this.investments.updateHoldings(
+            ctx.household,
+            a.accountId as string,
+            input,
             a.dryRun === true,
           );
         },

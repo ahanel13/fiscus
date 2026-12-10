@@ -138,6 +138,15 @@ the activity history as yours.
 why data was read for Monarch's data providers. Fiscus has no such providers to answer to.
 `GetInvestments` is built with M6 step 1 (#142): holdings merged by security, as the Investments page shows them; real estate comes later in M6.
 
+**Holdings (#142):** `SearchSecurities` finds a ticker by ticker or name, as the Ticker box does
+(the household's securities, then US-listed symbols, then the price provider's search for funds).
+`UpdateHoldings` sets what an investment account with no bank connection holds on a day, as Update
+holdings does in the app: shares per security (by id, by ticker, named from the directory, or by
+name with a `unitPrice` for a fund with no ticker), and its cash in currency units; each difference
+becomes a transfer that day, and 0 removes one. With `dryRun` it reports each security's shares
+from and to, and changes nothing. Like the account tools, it isn't a change batch: calling it again
+with the old numbers puts it back.
+
 **A5. Every tool works as you, and only as far as you can.** The token's member and household are
 the request's, so row-level security, account visibility and attribution (ADR 0006) apply exactly
 as in the app. A private account of Sam's is a balance to Alex's tools, as it is on Alex's screen.
