@@ -96,6 +96,12 @@ export const createAccountSchema = z.object({
 export const updateAccountSchema = z
   .object({
     name: accountName,
+    /**
+     * What kind of account it is: where it's listed, and what it offers (a home's value, a
+     * card's statement). An investment account with holdings stays one; a home that stops being
+     * one loses its address and estimate.
+     */
+    type: accountTypeSchema,
     subtype: z.string().trim().min(1).max(60).nullable(),
     visibility: accountVisibilitySchema,
     balanceMode: balanceModeSchema,

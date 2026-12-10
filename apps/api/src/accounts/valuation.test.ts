@@ -194,4 +194,59 @@ describe('valuations', () => {
     });
     expect(res.body.code).toBe('not_a_home');
   });
+  describe('changing an account’s type', () => {
+    const patch = async (accountId: string, body: Record<string, unknown>) => {
+      const url = `${base()}/accounts/${accountId}`;
+      const { version } = (await admin.get(url)).body.data;
+      return admin.request('PATCH', url, body, { headers: { 'if-match': `"v${version}"` } });
+    };
+
+    it('moves a home to cash, dropping its address and estimate, and says so in its history', async () => {
+      const res = await patch(home, { type: 'depository', subtype: 'savings' });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data).toMatchObject({ type: 'depository', subtype: 'savings' });
+      const [row] = (
+        await owner.query(
+          `SELECT address_enc, estimate_minor, estimate_due_at FROM accounts WHERE id = $1`,
+          [home],
+        )
+      ).rows;
+      expect(row).toEqual({ address_enc: null, estimate_minor: null, estimate_due_at: null });
+      const log = await owner.query(
+        `SELECT metadata::text AS m FROM audit_events
+         WHERE action = 'account.updated' AND target_id = $1 ORDER BY id DESC LIMIT 1`,
+        [home],
+      );
+      expect(log.rows[0].m).toContain('type');
+    });
+
+    it('keeps an investment account with holdings an investment one', async () => {
+      const made = await admin.post(`${base()}/accounts`, {
+        name: 'Brokerage',
+        type: 'investment',
+      });
+      const id = made.body.data.id;
+      const held = await admin.request('PUT', `${base()}/accounts/${id}/holdings`, {
+        positions: [{ security: { ticker: 'ABCD', name: 'Abcd' }, quantity: 1, price: 10 }],
+      });
+      expect(held.status, JSON.stringify(held.body)).toBe(200);
+      const refused = await patch(id, { type: 'depository' });
+      expect(refused.status).toBe(422);
+      expect(refused.body.code).toBe('has_holdings');
+      expect((await patch(id, { type: 'crypto' })).status).toBe(200);
+      expect((await patch(id, { type: 'investment' })).status).toBe(200);
+    });
+
+    it('is for owners only', async () => {
+      const url = `${base()}/accounts/${home}`;
+      const { version } = (await ben.get(url)).body.data;
+      const res = await ben.request(
+        'PATCH',
+        url,
+        { type: 'property' },
+        { headers: { 'if-match': `"v${version}"` } },
+      );
+      expect(res.status).toBe(403);
+    });
+  });
 });

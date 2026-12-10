@@ -1481,6 +1481,7 @@ function AccountSettings({
   const navigate = useNavigate();
   const [form, setForm] = useState({
     name: account.name,
+    type: account.type,
     notes: account.notes ?? '',
     visibility: account.visibility,
     includeInNetWorth: account.includeInNetWorth,
@@ -1579,6 +1580,22 @@ function AccountSettings({
             isRequired
             maxLength={120}
           />
+          <Select
+            label="Type"
+            value={form.type}
+            onChange={(type) => set({ type: type as AccountType })}
+            description={
+              account.type === 'property' && form.type !== 'property'
+                ? 'Only a home has an address to estimate: its address and estimate will be removed.'
+                : 'Where it’s listed, and what it offers: a home’s value, a card’s statement.'
+            }
+          >
+            {(Object.keys(TYPE_LABELS) as AccountType[]).map((t) => (
+              <SelectItem key={t} id={t}>
+                {TYPE_LABELS[t]}
+              </SelectItem>
+            ))}
+          </Select>
           {members.length > 1 ? (
             <VisibilityPicker
               value={form.visibility}
