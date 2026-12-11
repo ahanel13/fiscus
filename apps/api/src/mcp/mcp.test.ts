@@ -900,6 +900,21 @@ describe('MCP', () => {
       expect(
         (one.data as { transaction: { transferExternal: boolean } }).transaction,
       ).toMatchObject({ transferExternal: true });
+
+      const off = await call(ids.benToken!, 'MarkExternalTransfer', {
+        transactionIds: [lonely],
+        external: false,
+      });
+      expect(off.isError, String(off.data)).toBe(false);
+      expect(await external()).toBe(false);
+      const dryOn = await call(ids.benToken!, 'MarkExternalTransfer', {
+        transactionIds: [lonely],
+        dryRun: true,
+      });
+      expect(dryOn.data).toMatchObject({ wouldChange: [lonely] });
+      const on = await call(ids.benToken!, 'MarkExternalTransfer', { transactionIds: [lonely] });
+      expect(on.data).toMatchObject({ updated: [lonely], changeBatchId: expect.any(String) });
+      expect(await external()).toBe(true);
     });
 
     it('is a change token’s, for accounts its member owns', async () => {
@@ -913,6 +928,7 @@ describe('MCP', () => {
       );
       expect(tools).not.toContain('LinkTransfers');
       expect(tools).not.toContain('UnlinkTransfer');
+      expect(tools).not.toContain('MarkExternalTransfer');
     });
   });
 

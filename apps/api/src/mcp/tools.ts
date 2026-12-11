@@ -250,8 +250,7 @@ export class McpTools {
           'that may be its other side (each with its candidates, and why it wasn’t linked ' +
           'automatically: unique pairs are what the app’s Link all would link), and transfers ' +
           'over a week old with no other side. Only accounts you own. Link them with LinkTransfers; ' +
-          'mark one whose other side is outside Fiscus with externalTransfer (UpdateTransaction, ' +
-          'BulkUpdateTransactions).',
+          'mark one whose other side is outside Fiscus with MarkExternalTransfer.',
         scope: 'read',
         input: {
           limit: z.number().int().min(1).max(200).optional().describe('Per list; 50 by default'),
@@ -962,6 +961,27 @@ export class McpTools {
         run: async (ctx, a) =>
           this.transactions.linkTransferPairs(ctx.household, {
             pairs: a.pairs as { out: string; into: string }[],
+          }),
+      },
+      {
+        name: 'MarkExternalTransfer',
+        title: 'Mark external transfers',
+        description:
+          'Mark up to 500 transactions as transfers whose other side is in an account outside ' +
+          'Fiscus (the transfer review’s “The other account isn’t in Fiscus”), so the review stops ' +
+          'listing them as transfers with no other side; external: false unmarks them. With ' +
+          'dryRun, says which would change. One change batch.',
+        scope: 'write',
+        input: {
+          transactionIds: ids,
+          external: z.boolean().optional().describe('True by default; false unmarks'),
+          dryRun,
+        },
+        run: (ctx, a) =>
+          bulk(ctx, 'MarkExternalTransfer', {
+            transactionIds: a.transactionIds,
+            externalTransfer: a.external ?? true,
+            dryRun: a.dryRun,
           }),
       },
       {
