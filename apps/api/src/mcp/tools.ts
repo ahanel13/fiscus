@@ -249,7 +249,9 @@ export class McpTools {
           'The transfer review: money out of one of your accounts with money coming into another ' +
           'that may be its other side (each with its candidates, and why it wasn’t linked ' +
           'automatically: unique pairs are what the app’s Link all would link), and transfers ' +
-          'over a week old with no other side. Only accounts you own. Link them with LinkTransfers.',
+          'over a week old with no other side. Only accounts you own. Link them with LinkTransfers; ' +
+          'mark one whose other side is outside Fiscus with externalTransfer (UpdateTransaction, ' +
+          'BulkUpdateTransactions).',
         scope: 'read',
         input: {
           limit: z.number().int().min(1).max(200).optional().describe('Per list; 50 by default'),
@@ -527,6 +529,13 @@ export class McpTools {
     const units = (ctx: ToolContext, v: unknown) => inUnits(v, ctx.currency);
     const ids = z.array(id).min(1).max(500);
     const dryRun = z.boolean().optional().describe('Say what would change, and change nothing');
+    const externalTransfer = z
+      .boolean()
+      .optional()
+      .describe(
+        'A transfer whose other side is in an account outside Fiscus: it leaves the transfer ' +
+          'review’s list of transfers with no other side',
+      );
     /** Which of these a change would touch, and which are already that way. */
     const wouldChange = async (
       ctx: ToolContext,
@@ -547,6 +556,7 @@ export class McpTools {
       if (a.needsReview !== undefined)
         changes.reviewStatus = a.needsReview ? 'needs_review' : 'reviewed';
       if (a.hideFromReports !== undefined) changes.excluded = a.hideFromReports;
+      if (a.externalTransfer !== undefined) changes.transferExternal = a.externalTransfer;
       if (a.addTagIds !== undefined) changes.addTagIds = a.addTagIds;
       if (a.removeTagIds !== undefined) changes.removeTagIds = a.removeTagIds;
       const transactionIds = a.transactionIds as string[];
@@ -558,6 +568,8 @@ export class McpTools {
             (changes.categoryId !== undefined && s.categoryId !== changes.categoryId) ||
             (changes.reviewStatus !== undefined && s.reviewStatus !== changes.reviewStatus) ||
             (changes.excluded !== undefined && s.excluded !== changes.excluded) ||
+            (changes.transferExternal !== undefined &&
+              s.transferExternal !== changes.transferExternal) ||
             ((changes.addTagIds as string[] | undefined) ?? []).some(
               (t) => !s.tagIds.includes(t),
             ) ||
@@ -578,7 +590,8 @@ export class McpTools {
         title: 'Change a transaction',
         description:
           'Change one transaction, by id: its category, merchant name, date, amount (manual ones), tags ' +
-          '(the full set), whether it needs review, whether it counts in reports and budgets. Applies ' +
+          '(the full set), whether it needs review, whether it counts in reports and budgets, whether ' +
+          'it’s an external transfer (its other side in an account outside Fiscus). Applies ' +
           'straight away; the result names the change batch to revert it by.',
         scope: 'write',
         input: {
@@ -594,6 +607,7 @@ export class McpTools {
           needsReview: z.boolean().optional(),
           hideFromReports: z.boolean().optional(),
           isBusiness: z.boolean().nullable().optional(),
+          externalTransfer,
         },
         run: async (ctx, a) => {
           const transactionId = a.transactionId as string;
@@ -607,6 +621,7 @@ export class McpTools {
             patch.reviewStatus = a.needsReview ? 'needs_review' : 'reviewed';
           if (a.hideFromReports !== undefined) patch.excluded = a.hideFromReports;
           if (a.isBusiness !== undefined) patch.isBusiness = a.isBusiness;
+          if (a.externalTransfer !== undefined) patch.transferExternal = a.externalTransfer;
           const { result, changeBatchId } = await this.#batched(
             ctx,
             'UpdateTransaction',
@@ -628,14 +643,15 @@ export class McpTools {
         name: 'BulkUpdateTransactions',
         title: 'Change many transactions',
         description:
-          'Change up to 500 transactions at once: category, needs review, counts in reports, tags to add ' +
-          'or remove. With dryRun, says which would change and changes nothing. One change batch.',
+          'Change up to 500 transactions at once: category, needs review, counts in reports, external ' +
+          'transfer, tags to add or remove. With dryRun, says which would change and changes nothing. One change batch.',
         scope: 'write',
         input: {
           transactionIds: ids,
           categoryId: id.nullable().optional(),
           needsReview: z.boolean().optional(),
           hideFromReports: z.boolean().optional(),
+          externalTransfer,
           addTagIds: z.array(id).max(20).optional(),
           removeTagIds: z.array(id).max(20).optional(),
           dryRun,

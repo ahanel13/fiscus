@@ -857,6 +857,51 @@ describe('MCP', () => {
       expect(await group(into)).toBeNull();
     });
 
+    it('marks a transfer with no other side as external, and reverts it', async () => {
+      const res = await call(ids.benToken!, 'CreateTransaction', {
+        accountId: ids.joint,
+        date: '2026-11-01',
+        amount: -75,
+        merchantName: 'Transfer to Ally',
+      });
+      const lonely = (res.data as { transaction: { id: string } }).transaction.id;
+      const external = async () =>
+        (
+          await owner.query(`SELECT transfer_external AS x FROM transactions WHERE id = $1`, [
+            lonely,
+          ])
+        ).rows[0].x as boolean;
+
+      const dry = await call(ids.benToken!, 'BulkUpdateTransactions', {
+        transactionIds: [lonely],
+        externalTransfer: true,
+        dryRun: true,
+      });
+      expect(dry.data).toMatchObject({ wouldChange: [lonely], alreadyThat: [] });
+      expect(await external()).toBe(false);
+
+      const bulk = await call(ids.benToken!, 'BulkUpdateTransactions', {
+        transactionIds: [lonely],
+        externalTransfer: true,
+      });
+      expect(bulk.isError, String(bulk.data)).toBe(false);
+      expect(await external()).toBe(true);
+      const back = await call(ids.benToken!, 'RevertTransactionChangeBatch', {
+        changeBatchId: (bulk.data as { changeBatchId: string }).changeBatchId,
+      });
+      expect(back.data).toMatchObject({ reverted: [lonely] });
+      expect(await external()).toBe(false);
+
+      const one = await call(ids.benToken!, 'UpdateTransaction', {
+        transactionId: lonely,
+        externalTransfer: true,
+      });
+      expect(one.isError, String(one.data)).toBe(false);
+      expect(
+        (one.data as { transaction: { transferExternal: boolean } }).transaction,
+      ).toMatchObject({ transferExternal: true });
+    });
+
     it('is a change token’s, for accounts its member owns', async () => {
       const tools = (
         (await mcp(ids.vicToken!, 'tools/list')).body.result.tools as {
