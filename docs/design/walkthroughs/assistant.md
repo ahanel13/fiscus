@@ -153,8 +153,9 @@ another transaction's possible other sides. `LinkTransfers` links pairs (`out`, 
 accounts you own, as the review's Link does: refused pairs are reported without stopping the rest,
 and what the links settle is linked too. `UnlinkTransfer` undoes one from either side, putting back
 the categories they had. Neither is a change batch. A transfer whose other side is in an account outside Fiscus
-is marked with `externalTransfer` on `UpdateTransaction` or `BulkUpdateTransactions` (the review's
-"The other account isn't in Fiscus"), which are change batches as usual.
+is marked with `MarkExternalTransfer` (the review's "The other account isn't in Fiscus"; `external:
+false` unmarks), or `externalTransfer` on `UpdateTransaction` / `BulkUpdateTransactions`. These are
+change batches as usual.
 
 **A5. Every tool works as you, and only as far as you can.** The token's member and household are
 the request's, so row-level security, account visibility and attribution (ADR 0006) apply exactly
