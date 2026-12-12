@@ -94,6 +94,18 @@ const percent = (r: number) =>
     signDisplay: 'exceptZero',
   });
 
+/** How long from one day through another, as a person says it: "9 months", "2.3 years". */
+export function heldFor(from: string, to: string): string {
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+  if (days < 45) return days === 1 ? '1 day' : `${days} days`;
+  if (days < 365) {
+    const months = Math.round(days / 30.44);
+    return months === 1 ? '1 month' : `${months} months`;
+  }
+  const years = Math.round((days / 365.25) * 10) / 10;
+  return years === 1 ? '1 year' : `${years} years`;
+}
+
 const money = (minor: number | null, currency: string) =>
   minor === null ? '—' : formatMoney(minor, currency);
 const qty = (q: string) => Number(q).toLocaleString(undefined, { maximumFractionDigits: 6 });
@@ -291,6 +303,10 @@ function Performance({ householdId, range }: { householdId: string; range: Range
     );
   }
   const change = p.endValueMinor - p.startValueMinor;
+  // The returns are over the time measured: from the first day held, when the range starts
+  // before it.
+  const clipped = p.measuredFrom > p.range.from;
+  const span = heldFor(p.measuredFrom, p.range.to);
   const yearly = p.annualized;
   const left = p.leftOut.balanceOnly + p.leftOut.otherCurrency + p.leftOut.noHoldings;
   const why = [
@@ -319,7 +335,16 @@ function Performance({ householdId, range }: { householdId: string; range: Range
     <Card>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-semibold">Performance</h2>
-        <span className="text-sm text-muted">{selectionLabel(range.selection)}</span>
+        <span className="text-sm text-muted">
+          {clipped ? (
+            <>
+              Since you first held, <DateText value={p.measuredFrom} format="date" />
+            </>
+          ) : (
+            selectionLabel(range.selection)
+          )}
+          {` · ${span}`}
+        </span>
       </div>
       <dl className="mt-3 grid gap-4 sm:grid-cols-3">
         <div>
@@ -381,7 +406,7 @@ function Performance({ householdId, range }: { householdId: string; range: Range
       <div className="mt-4">
         <PerformanceChart
           series={p.series}
-          from={p.range.from}
+          from={p.measuredFrom}
           to={p.range.to}
           currency={p.currency}
         />

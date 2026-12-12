@@ -30,6 +30,8 @@ export interface PerformanceInputs {
   incomeMinor: number;
   /** The accounts counted: those valued from their holdings. */
   counted: string[];
+  /** The first day any of them held something: their first trade. */
+  firstHeld: string | null;
 }
 
 const weigh = (minor: number, bps: number) => Math.round((minor * bps) / 10000);
@@ -48,7 +50,7 @@ export async function performanceInputs(
   to: string,
   today: string,
 ): Promise<PerformanceInputs> {
-  const empty = { values: [], flows: [], incomeMinor: 0, counted: [] };
+  const empty = { values: [], flows: [], incomeMinor: 0, counted: [], firstHeld: null };
   if (list.length === 0) return empty;
   // Only accounts valued from their holdings, each from its first trade.
   const valuedFrom = await holdingsValuedFromMany(
@@ -136,5 +138,6 @@ export async function performanceInputs(
     if (day < opening && values.length) values[0] = { asOf: day, valueMinor: total };
     else values.push({ asOf: day, valueMinor: total });
   }
-  return { values, flows, incomeMinor, counted: ids };
+  const firstHeld = [...valuedFrom.values()].sort()[0] ?? null;
+  return { values, flows, incomeMinor, counted: ids, firstHeld };
 }

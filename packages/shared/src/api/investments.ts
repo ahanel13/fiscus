@@ -228,7 +228,7 @@ export type InvestmentPerformanceQuery = z.infer<typeof investmentPerformanceQue
 
 export interface InvestmentPerformance {
   currency: string;
-  /** The value at the end of the day before the range. */
+  /** The value at the end of the day before `measuredFrom`. */
   startValueMinor: number;
   endValueMinor: number;
   /** What was put in, less what was taken out (I3): never a gain or a loss. */
@@ -241,8 +241,13 @@ export interface InvestmentPerformance {
   timeWeighted: number | null;
   /** What the money in them earned, timing included. */
   moneyWeighted: number | null;
-  /** The same a year at a time, for a range of a year or more. */
+  /** The same a year at a time, when what's measured is a year or more. */
   annualized: { timeWeighted: number | null; moneyWeighted: number | null } | null;
+  /**
+   * The first day measured: the range's, or the first day anything was held when that's later.
+   * The returns are over the time from it; a yearly one only when that's a year or more.
+   */
+  measuredFrom: string;
   /** The value, and the start value plus what was put in since: the chart's two lines. */
   series: { asOf: string; valueMinor: number; contributedMinor: number }[];
   range: RangeMeta;

@@ -180,9 +180,15 @@ describe('investment performance', () => {
       range: { from: '2026-03-01', to: '2026-03-31' },
       leftOut: { balanceOnly: 0, otherCurrency: 0, noHoldings: 0 },
     });
-    // 100 on 1,000 put in on the 5th, there for 27 of 31 days.
-    expect(p.timeWeighted).toBeCloseTo(10_000 / ((100_000 * 27) / 31), 10);
-    expect(p.series[0]).toEqual({ asOf: '2026-03-01', valueMinor: 0, contributedMinor: 0 });
+    // Measured from the first trade, not the range's start: 100 on the 1,000 held since.
+    expect(p.measuredFrom).toBe('2026-03-05');
+    expect(p.timeWeighted).toBeCloseTo(0.1, 10);
+    expect(p.moneyWeighted).toBeCloseTo(0.1, 8);
+    expect(p.series[0]).toEqual({
+      asOf: '2026-03-05',
+      valueMinor: 100_000,
+      contributedMinor: 100_000,
+    });
     expect(p.series.at(-1)).toEqual({
       asOf: '2026-03-31',
       valueMinor: 110_000,
@@ -199,6 +205,12 @@ describe('investment performance', () => {
       marketMinor: 10_000,
       leftOut: { balanceOnly: 1, otherCurrency: 0, noHoldings: 1 },
     });
+    // A range starting after the first trade is measured as asked.
+    const april = (
+      await ann.get(`${base()}/investments/performance?range=custom&from=2026-04-01&to=2026-04-30`)
+    ).body.data;
+    expect(april.measuredFrom).toBe('2026-04-01');
+    expect(april.startValueMinor).toBe(110_000);
   });
 
   it('refuses an account you can’t see', async () => {

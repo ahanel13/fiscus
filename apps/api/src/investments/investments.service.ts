@@ -272,11 +272,18 @@ export class InvestmentsService {
       }
       const inputs = await performanceInputs(tx, counted, from, to, ranges.today);
       leftOut.noHoldings = counted.length - inputs.counted.length;
-      const result = performance(inputs.values, inputs.flows, from, to);
+      // Measured from the first day anything was held, when the range starts before it: there's
+      // nothing to measure before, and a return is over the time it was held.
+      const measuredFrom =
+        inputs.firstHeld !== null && inputs.firstHeld > from && inputs.firstHeld <= to
+          ? inputs.firstHeld
+          : from;
+      const result = performance(inputs.values, inputs.flows, measuredFrom, to);
       return {
         currency,
         ...result,
         incomeMinor: inputs.incomeMinor,
+        measuredFrom,
         range: resolved?.meta ?? { from, to, periodEnd: to, partial: false },
         leftOut,
       };
