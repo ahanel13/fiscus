@@ -168,6 +168,38 @@ describe('investments', () => {
     expect(vti).toMatchObject({ costBasisMinor: null, gainMinor: null });
   });
 
+  it('classifies a holding: Fiscus’s list, then the household’s own (#145, I7)', async () => {
+    const find = async () =>
+      (await ann.get(`${base()}/investments`)).body.data.holdings.find(
+        (h: { security: { ticker: string } }) => h.security.ticker === 'VTI',
+      );
+    const vti = await find();
+    expect(vti.classification).toEqual({
+      classes: { us_stocks: 1 },
+      source: 'fiscus',
+      sector: 'Diversified',
+    });
+    const url = `${base()}/securities/${vti.security.id}/classification`;
+    expect(
+      (await ann.request('PUT', url, { assetClass: 'intl_stocks', sector: 'Broad' })).status,
+    ).toBe(204);
+    expect((await find()).classification).toEqual({
+      classes: { intl_stocks: 1 },
+      source: 'household',
+      sector: 'Broad',
+    });
+    // Ben sees the same (I7), and null goes back to Fiscus's.
+    const benVti = (await ben.get(`${base()}/investments`)).body.data.holdings.find(
+      (h: { security: { ticker: string } }) => h.security.ticker === 'VTI',
+    );
+    expect(benVti.classification.source).toBe('household');
+    expect((await ann.request('PUT', url, { assetClass: null, sector: null })).status).toBe(204);
+    expect((await find()).classification.source).toBe('fiscus');
+    expect((await ann.request('PUT', url, { assetClass: 'gold', sector: null })).status).toBe(422);
+    const accounts = (await ann.get(`${base()}/investments`)).body.data.accounts;
+    expect(accounts.find((a: { id: string }) => a.id === ids.annIra).ownerIds).toEqual([ids.ann]);
+  });
+
   it('shows a balance-only account’s balance, never what’s in it (I9)', async () => {
     await trade(ann, ids.annSecret!, {
       date: '2026-04-01',

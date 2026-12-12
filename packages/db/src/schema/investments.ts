@@ -34,6 +34,20 @@ export const securityType = pgEnum('security_type', [
   'other',
 ]);
 
+/**
+ * What a security is for allocation (#145, investments walkthrough §2): its asset class. Set on
+ * a security by the household (I7) when Fiscus's own guess isn't right, or there isn't one.
+ */
+export const assetClass = pgEnum('asset_class', [
+  'us_stocks',
+  'intl_stocks',
+  'bonds',
+  'cash',
+  'real_estate',
+  'crypto',
+  'other',
+]);
+
 /** Where a row came from: the bank (Plaid), or entered by hand. */
 export const investmentSource = pgEnum('investment_source', ['provider', 'manual']);
 
@@ -57,6 +71,9 @@ export const securities = pgTable(
     /** A price someone in the household set (#143, I16): it wins until it's replaced or cleared. */
     manualPrice: numeric({ precision: 28, scale: 10 }),
     manualPriceAsOf: date({ mode: 'string' }),
+    /** The household's asset class and sector for it (#145, I7), over Fiscus's own. */
+    assetClass: assetClass(),
+    sector: text(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -73,6 +90,10 @@ export const securities = pgTable(
       sql`${t.ticker} IS NULL OR length(btrim(${t.ticker})) BETWEEN 1 AND 20`,
     ),
     check('securities_currency', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      'securities_sector',
+      sql`${t.sector} IS NULL OR length(btrim(${t.sector})) BETWEEN 1 AND 60`,
+    ),
   ],
 );
 

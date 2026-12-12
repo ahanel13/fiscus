@@ -6,6 +6,8 @@ import {
   type InvestmentTransaction,
   lensSchema,
   type SecuritySuggestion,
+  type SetClassification,
+  setClassificationSchema,
   securitySearchQuerySchema,
   type SetSecurityPrice,
   setSecurityPriceSchema,
@@ -97,6 +99,17 @@ export class InvestmentsController {
     @Param('id', UuidPipe) id: string,
   ): Promise<void> {
     await this.investments.remove(ctx, accountId, id);
+  }
+
+  /** The household's asset class and sector for a security (#145, I7). */
+  @Put('securities/:securityId/classification')
+  @HttpCode(204)
+  async setClassification(
+    @Household() ctx: HouseholdContext,
+    @Param('securityId', UuidPipe) securityId: string,
+    @Body(new ZodPipe(setClassificationSchema)) body: SetClassification,
+  ): Promise<void> {
+    await this.investments.setClassification(ctx, securityId, body);
   }
 
   /** A price set by hand (#143, I16); it wins until it's replaced or cleared. */

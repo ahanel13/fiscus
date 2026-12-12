@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { z } from 'zod';
+import { assetClassSchema, type Classification } from '../asset-classes.js';
 import { isoDateSchema } from './accounts.js';
 
 // Investments, step 1 (#87, #142, investments walkthrough §1): securities, holdings merged by
@@ -70,6 +71,8 @@ export interface Holding {
   costBasisMinor: number | null;
   gainMinor: number | null;
   positions: HoldingPosition[];
+  /** Its asset class and sector, for allocation (#145, I6, I7). */
+  classification: Classification;
 }
 
 /** GET …/investments: what you can see of every investment account (I9). */
@@ -86,6 +89,8 @@ export interface InvestmentsOverview {
     /** No bank connection: its trades are entered by hand. */
     manual: boolean;
     yours: boolean;
+    /** Its owners, for allocation by owner (#145, I9). */
+    ownerIds: string[];
   }[];
   holdings: Holding[];
 }
@@ -211,3 +216,14 @@ export interface SecuritySuggestion {
 export const securitySearchQuerySchema = z.object({
   q: z.string().trim().min(1).max(40),
 });
+
+/**
+ * PUT …/securities/:id/classification (#145, I7): the household's asset class and sector for a
+ * security, over Fiscus's own; null goes back to Fiscus's. It applies to every security in the
+ * household with its ticker.
+ */
+export const setClassificationSchema = z.strictObject({
+  assetClass: assetClassSchema.nullable(),
+  sector: z.string().trim().min(1).max(60).nullable(),
+});
+export type SetClassification = z.infer<typeof setClassificationSchema>;

@@ -36,6 +36,7 @@ const overview: InvestmentsOverview = {
       detail: true,
       manual: true,
       yours: true,
+      ownerIds: ['me'],
     },
     {
       id: 'b',
@@ -44,6 +45,7 @@ const overview: InvestmentsOverview = {
       detail: false,
       manual: true,
       yours: false,
+      ownerIds: ['sam'],
     },
   ],
   holdings: [
@@ -56,6 +58,7 @@ const overview: InvestmentsOverview = {
       valueMinor: 175_000,
       costBasisMinor: null,
       gainMinor: null,
+      classification: { classes: { us_stocks: 1 }, source: 'fiscus', sector: 'Diversified' },
       positions: [
         {
           accountId: 'a',
@@ -82,6 +85,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     const path = new URL(url, 'http://x').pathname;
     if (path.endsWith('/investments')) return new Response(JSON.stringify({ data: overview }));
+    if (path.endsWith('/households/hh')) {
+      return new Response(JSON.stringify({ data: { you: { memberId: 'me', role: 'owner' } } }));
+    }
     return new Response(JSON.stringify({ data: [] }));
   });
 });
@@ -99,6 +105,14 @@ describe('InvestmentsPage', () => {
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('Balance only')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add a trade' })).toBeInTheDocument();
+    // Allocation (#145): VTI is US stocks; Sam's balance-only account isn't broken down.
+    expect(screen.getByRole('heading', { name: 'Allocation' })).toBeInTheDocument();
+    const bars = screen.getByRole('list', { name: 'Allocation by class' });
+    expect(bars).toHaveTextContent('US stocks');
+    expect(bars).toHaveTextContent('Not broken down');
+    expect(
+      screen.getByRole('button', { name: /US stocks: change what VTI is/ }),
+    ).toBeInTheDocument();
     // Each account opens its own page.
     expect(screen.getByRole('link', { name: /Sam’s crypto/ })).toHaveAttribute(
       'href',
