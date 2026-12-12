@@ -294,7 +294,7 @@ email in every request, and their fund tickers come without names.
 | 1 | Securities, holdings, lots and investment transactions, from Plaid and by hand (by hand built, valued daily into net worth; Plaid later) | #87, #142 |
 | 2 | Daily prices and the price provider (built) | #143 |
 | 3 | Performance: value split, TWR and money-weighted, gains | #144 |
-| 4 | Allocation, overrides, diversification insights | #145, #148 |
+| 4 | Allocation, overrides, diversification insights (allocation and overrides built; tax treatment, target mix and insights next) | #145, #148 |
 | 5 | Manual assets and crypto | #146, #151, #152 |
 | 6 | Equity compensation | #149 |
 | 7 | Benchmarks, fund look-through | #147, #150 |

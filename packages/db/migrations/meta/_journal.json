@@ -1009,6 +1009,13 @@
       "when": 1796880099516,
       "tag": "0145_holdings_bank_linked",
       "breakpoints": true
+    },
+    {
+      "idx": 144,
+      "version": "7",
+      "when": 1797035240025,
+      "tag": "0146_security_classification",
+      "breakpoints": true
     }
   ]
 }

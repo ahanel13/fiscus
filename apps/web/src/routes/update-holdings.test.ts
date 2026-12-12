@@ -19,6 +19,7 @@ const holding = (s: ReturnType<typeof security>, quantity: string, valueMinor: n
   valueMinor,
   costBasisMinor: null,
   gainMinor: null,
+  classification: { classes: { other: 1 }, source: 'unknown' as const, sector: null },
   positions: [
     {
       accountId: 'a',
