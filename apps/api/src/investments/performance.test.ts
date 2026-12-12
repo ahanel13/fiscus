@@ -8,8 +8,8 @@ import { createTestApp, TestClient } from '../testing/test-app.js';
 
 /**
  * Investment performance (#144, investments walkthrough §1, I2, I3, I9): the change in value split
- * into what was put in and what the market did, for a synced account (its transfers) and one
- * valued from its holdings (its trades), and a balance-only account left out.
+ * into what was put in and what the market did, only for accounts with holdings entered. One
+ * with only a balance (synced, or shared as a balance only) is left out, never guessed at.
  */
 describe('investment performance', () => {
   let tdb: TestDatabase;
@@ -127,37 +127,26 @@ describe('investment performance', () => {
     await tdb?.stop();
   });
 
-  it('splits a synced account’s change by its transfers (I3)', async () => {
+  it('counts only accounts with holdings entered: a synced one is left out', async () => {
     const res = await ann.get(`${base()}/investments/performance?${march}&accountId=${ids.synced}`);
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    const p = res.body.data;
-    expect(p).toMatchObject({
-      currency: 'USD',
-      startValueMinor: 100_000,
-      endValueMinor: 165_000,
-      contributedMinor: 50_000,
-      marketMinor: 15_000,
-      incomeMinor: 2_000,
-      annualized: null,
-      range: { from: '2026-03-01', to: '2026-03-31' },
-    });
-    // 150 on 1,000 plus the 500 for 22 of 31 days.
-    expect(p.timeWeighted).toBeCloseTo(15_000 / (100_000 + (50_000 * 22) / 31), 10);
-    expect(p.moneyWeighted).toBeGreaterThan(0.1);
-    expect(p.series[0]).toEqual({
-      asOf: '2026-03-01',
-      valueMinor: 100_000,
-      contributedMinor: 100_000,
-    });
-    expect(p.series.at(-1)).toEqual({
-      asOf: '2026-03-31',
-      valueMinor: 165_000,
-      contributedMinor: 150_000,
+    expect(res.body.data).toMatchObject({
+      startValueMinor: 0,
+      endValueMinor: 0,
+      contributedMinor: 0,
+      marketMinor: 0,
+      timeWeighted: null,
+      leftOut: { balanceOnly: 0, otherCurrency: 0, noHoldings: 1 },
     });
   });
 
-  it('splits an account entered by hand by its trades', async () => {
+  it('splits an account’s change by its trades, from its first trade (I3)', async () => {
     ids.manual = await account('Ann’s IRA', ids.ann!, 'full', false);
+    // A balance typed in before any holdings: not counted, so it can't read as a gain.
+    const typed = await ann.request('PUT', `${base()}/accounts/${ids.manual}/balances/2026-02-20`, {
+      amountMinor: 500_000,
+    });
+    expect(typed.status, JSON.stringify(typed.body)).toBe(200);
     const buy = await ann.post(`${base()}/accounts/${ids.manual}/investment-transactions`, {
       date: '2026-03-05',
       type: 'buy',
@@ -169,30 +158,46 @@ describe('investment performance', () => {
     const priced = await ann.request(
       'PUT',
       `${base()}/securities/${buy.body.data.security.id}/price`,
-      {
-        price: '110',
-        asOf: '2026-03-20',
-      },
+      { price: '110', asOf: '2026-03-20' },
     );
     expect(priced.status).toBe(204);
+    const dividend = await ann.post(`${base()}/accounts/${ids.manual}/investment-transactions`, {
+      date: '2026-03-25',
+      type: 'dividend',
+      securityId: buy.body.data.security.id,
+      amountMinor: 1_500,
+    });
+    expect(dividend.status).toBe(201);
     const p = (await ann.get(`${base()}/investments/performance?${march}&accountId=${ids.manual}`))
       .body.data;
     expect(p).toMatchObject({
       startValueMinor: 0,
+      endValueMinor: 110_000,
       contributedMinor: 100_000,
       marketMinor: 10_000,
+      incomeMinor: 1_500,
+      annualized: null,
+      range: { from: '2026-03-01', to: '2026-03-31' },
+      leftOut: { balanceOnly: 0, otherCurrency: 0, noHoldings: 0 },
     });
-    expect(p.endValueMinor).toBe(110_000);
+    // 100 on 1,000 put in on the 5th, there for 27 of 31 days.
+    expect(p.timeWeighted).toBeCloseTo(10_000 / ((100_000 * 27) / 31), 10);
+    expect(p.series[0]).toEqual({ asOf: '2026-03-01', valueMinor: 0, contributedMinor: 0 });
+    expect(p.series.at(-1)).toEqual({
+      asOf: '2026-03-31',
+      valueMinor: 110_000,
+      contributedMinor: 100_000,
+    });
   });
 
-  it('adds up the accounts you see in full, and leaves a balance-only one out (I9)', async () => {
+  it('adds up the accounts with holdings, and says which are left out (I9)', async () => {
     const p = (await ann.get(`${base()}/investments/performance?${march}`)).body.data;
     expect(p).toMatchObject({
-      startValueMinor: 100_000,
-      endValueMinor: 275_000,
-      contributedMinor: 150_000,
-      marketMinor: 25_000,
-      leftOut: { balanceOnly: 1, otherCurrency: 0 },
+      startValueMinor: 0,
+      endValueMinor: 110_000,
+      contributedMinor: 100_000,
+      marketMinor: 10_000,
+      leftOut: { balanceOnly: 1, otherCurrency: 0, noHoldings: 1 },
     });
   });
 

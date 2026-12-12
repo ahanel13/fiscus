@@ -226,8 +226,9 @@ export class InvestmentsService {
   /**
    * How the investment accounts in view did over a range (#144, walkthrough §1, I2, I3), or one
    * of them: the change split into what was put in and what the market did, and the time- and
-   * money-weighted returns. An account shared as a balance only is left out (I9): what moved in
-   * or out of it isn't yours to see, so its value can't be split.
+   * money-weighted returns. Only accounts valued from the holdings entered in them count: with
+   * just a balance, what was put in isn't known, so it's left out rather than guessed. So is an
+   * account shared as a balance only (I9).
    */
   async performance(
     ctx: HouseholdContext,
@@ -244,7 +245,7 @@ export class InvestmentsService {
         .where(eq(households.id, ctx.householdId));
       const currency = h!.currency;
       const scoped = await moneyScope(tx, ctx, query.lens);
-      const leftOut = { balanceOnly: 0, otherCurrency: 0 };
+      const leftOut = { balanceOnly: 0, otherCurrency: 0, noHoldings: 0 };
       const counted: { id: string; weightBps: number }[] = [];
       for (const a of visible) {
         if (a.yourAccess === 'balance_only') leftOut.balanceOnly++;
@@ -253,11 +254,12 @@ export class InvestmentsService {
       }
       const ranges = await householdRanges(tx, ctx.householdId);
       const ids = counted.map((c) => c.id);
+      // All time starts at the first trade: what came before isn't counted.
       const earliest =
         query.range === 'all_time' && ids.length
           ? ((
               await tx.execute<{ d: string | null }>(
-                sql`SELECT min(as_of)::text AS d FROM balance_snapshots
+                sql`SELECT min(date)::text AS d FROM investment_transactions
                     WHERE account_id = ANY (${sql.param(ids)}::uuid[])`,
               )
             ).rows[0]?.d ?? undefined)
@@ -269,6 +271,7 @@ export class InvestmentsService {
         throw new Problem(422, 'window_too_long', 'Choose a period of 10 years or less');
       }
       const inputs = await performanceInputs(tx, counted, from, to, ranges.today);
+      leftOut.noHoldings = counted.length - inputs.counted.length;
       const result = performance(inputs.values, inputs.flows, from, to);
       return {
         currency,

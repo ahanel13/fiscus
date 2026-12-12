@@ -235,7 +235,7 @@ export interface InvestmentPerformance {
   contributedMinor: number;
   /** The rest of the change: what the market did, dividends and fees included. */
   marketMinor: number;
-  /** Dividends and interest during the range (already in what the market did). */
+  /** Dividends and interest entered during the range. */
   incomeMinor: number;
   /** What the investments did, whatever was added or taken out (I2): 0.05 is 5%. */
   timeWeighted: number | null;
@@ -247,8 +247,8 @@ export interface InvestmentPerformance {
   series: { asOf: string; valueMinor: number; contributedMinor: number }[];
   range: RangeMeta;
   /**
-   * Accounts in view left out: shared as a balance only (what moved in or out isn't yours to
-   * see, so its value can't be split), or in another currency (#43).
+   * Accounts in view left out: shared as a balance only (I9), in another currency (#43), or with
+   * no holdings entered: only an account valued from its holdings says what was put in.
    */
-  leftOut: { balanceOnly: number; otherCurrency: number };
+  leftOut: { balanceOnly: number; otherCurrency: number; noHoldings: number };
 }

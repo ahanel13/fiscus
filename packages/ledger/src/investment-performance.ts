@@ -5,17 +5,17 @@ import { inArray, sql } from 'drizzle-orm';
 import { holdingsValuedFromMany, loadHoldings } from './holdings-value.js';
 
 // What investment performance is worked out from (#144, investments walkthrough §1, I3): the
-// accounts' value each day and the money that moved in or out, each account weighted by its
-// share under the lens, as net worth weights it.
+// value each day of the accounts valued from their holdings (#142), and what moved in or out,
+// each account weighted by its share under the lens, as net worth weights it.
 //
-// The value is the account's balance, as net worth counts it. What moved in or out:
-// - for an account valued from its holdings (#142), every change in its value that isn't the
-//   market's: the market is what its holdings' prices did (`holdingsMarketChanges`), and the
-//   rest is trades, transfers, cash, and a security priced for the first time;
-// - otherwise (synced, or balances entered by hand), its transfers: transactions in a transfer
-//   category, other than one-sided ones (a brokerage's buys and sells move money inside the
-//   account), not excluded, not pending. Dividends and fees stay in what the market did.
-// Two accounts in view moving money between them add up to nothing moved in or out.
+// Only those accounts: what was put in is only known from holdings. An account with only a
+// balance (a bank that sends just that, or one typed in) can't say how much of a change was a
+// deposit, so it's left out rather than guessed at. Each counts from its first trade: balances
+// typed in before it are left out too, so a holding first entered is put in, not gained.
+//
+// The market is what its holdings' prices did (`holdingsMarketChanges`); the rest of a change
+// in value moved in or out: a buy at what it cost, a sell at what it brought, transfers, cash,
+// and a security priced for the first time.
 
 export interface PerformanceAccount {
   id: string;
@@ -26,8 +26,10 @@ export interface PerformanceAccount {
 export interface PerformanceInputs {
   values: PerformanceValue[];
   flows: PerformanceFlow[];
-  /** Dividends and interest during the range. */
+  /** Dividends and interest entered during the range. */
   incomeMinor: number;
+  /** The accounts counted: those valued from their holdings. */
+  counted: string[];
 }
 
 const weigh = (minor: number, bps: number) => Math.round((minor * bps) / 10000);
@@ -46,12 +48,19 @@ export async function performanceInputs(
   to: string,
   today: string,
 ): Promise<PerformanceInputs> {
-  if (list.length === 0) return { values: [], flows: [], incomeMinor: 0 };
-  const ids = list.map((a) => a.id);
+  const empty = { values: [], flows: [], incomeMinor: 0, counted: [] };
+  if (list.length === 0) return empty;
+  // Only accounts valued from their holdings, each from its first trade.
+  const valuedFrom = await holdingsValuedFromMany(
+    tx,
+    today,
+    list.map((a) => a.id),
+  );
+  if (valuedFrom.size === 0) return empty;
+  const ids = [...valuedFrom.keys()];
   const weight = new Map(list.map((a) => [a.id, a.weightBps]));
   const idArray = sql`${sql.param(ids)}::uuid[]`;
 
-  // Each account's balances, oldest first.
   const { rows: snaps } = await tx.execute<{
     account_id: string;
     as_of: string;
@@ -62,86 +71,46 @@ export async function performanceInputs(
     ORDER BY account_id, as_of`);
   const balances = new Map<string, { asOf: string; valueMinor: number }[]>();
   for (const r of snaps) {
+    if (r.as_of < valuedFrom.get(r.account_id)!) continue;
     const own = balances.get(r.account_id) ?? [];
     own.push({ asOf: r.as_of, valueMinor: Number(r.balance_minor) });
     balances.set(r.account_id, own);
   }
 
-  // Accounts valued from their holdings, from their first trade on.
-  const valuedFrom = await holdingsValuedFromMany(tx, today, ids);
-  const market = new Map<string, Map<string, number>>();
-  if (valuedFrom.size) {
-    const held = [...valuedFrom.keys()];
-    const { trades, pricing } = await loadHoldings(tx, held, today);
-    const currencies = new Map(
-      (
-        await tx
-          .select({ id: accounts.id, currency: accounts.currency })
-          .from(accounts)
-          .where(inArray(accounts.id, held))
-      ).map((a) => [a.id, a.currency]),
-    );
-    const through = to < today ? to : today;
-    for (const id of held) {
-      const changes = holdingsMarketChanges(
-        trades.get(id) ?? [],
-        pricing,
-        currencies.get(id)!,
-        through,
-      );
-      market.set(id, new Map(changes.map((c) => [c.asOf, c.marketMinor])));
-    }
-  }
+  const { trades, pricing } = await loadHoldings(tx, ids, today);
+  const currencies = new Map(
+    (
+      await tx
+        .select({ id: accounts.id, currency: accounts.currency })
+        .from(accounts)
+        .where(inArray(accounts.id, ids))
+    ).map((a) => [a.id, a.currency]),
+  );
+  const through = to < today ? to : today;
 
   const flows: PerformanceFlow[] = [];
-  for (const [id, first] of valuedFrom) {
+  for (const id of ids) {
     const bps = weight.get(id)!;
-    const points = balances.get(id) ?? [];
-    const moves = market.get(id) ?? new Map<string, number>();
-    const start = first > from ? first : from;
-    // The change each day from the day before, for the days it changed, from `start` on.
+    const moves = new Map(
+      holdingsMarketChanges(trades.get(id) ?? [], pricing, currencies.get(id)!, through).map(
+        (c) => [c.asOf, c.marketMinor],
+      ),
+    );
+    // Each day's change from the day before, from nothing before its first trade.
     const changes = new Map<string, number>();
     let before = 0;
-    for (const p of points) {
-      if (p.asOf >= start) changes.set(p.asOf, (changes.get(p.asOf) ?? 0) + p.valueMinor - before);
+    for (const p of balances.get(id) ?? []) {
+      if (p.asOf >= from) changes.set(p.asOf, p.valueMinor - before);
       before = p.valueMinor;
     }
     for (const day of new Set([...changes.keys(), ...moves.keys()])) {
-      if (day < start || day > to) continue;
+      if (day < from || day > to) continue;
       const amount = (changes.get(day) ?? 0) - (moves.get(day) ?? 0);
       if (amount !== 0) flows.push({ asOf: day, amountMinor: weigh(amount, bps) });
     }
   }
 
-  // Transfers, and dividends and interest, from the ledger. A holdings-valued account's
-  // transfers only count before its holdings value it: after, its value says what moved.
-  const { rows: ledger } = await tx.execute<{
-    account_id: string;
-    day: string;
-    kind: string;
-    amount_minor: string;
-  }>(sql`
-    SELECT t.account_id, t.effective_date::text AS day, g.kind::text AS kind,
-           sum(t.amount_minor)::text AS amount_minor
-    FROM transactions t
-    JOIN categories c ON c.id = t.category_id
-    JOIN category_groups g ON g.id = c.group_id
-    WHERE t.account_id = ANY (${idArray})
-      AND t.deleted_at IS NULL AND NOT t.excluded AND NOT t.pending
-      AND t.effective_date BETWEEN ${from}::date AND ${to}::date
-      AND ((g.kind = 'transfer' AND NOT c.one_sided) OR g.kind = 'income')
-    GROUP BY 1, 2, 3`);
   let incomeMinor = 0;
-  for (const r of ledger) {
-    const amount = weigh(Number(r.amount_minor), weight.get(r.account_id)!);
-    if (r.kind === 'income') {
-      incomeMinor += amount;
-      continue;
-    }
-    const held = valuedFrom.get(r.account_id);
-    if (held !== undefined && r.day >= held) continue;
-    flows.push({ asOf: r.day, amountMinor: amount });
-  }
   const { rows: earned } = await tx.execute<{ account_id: string; amount_minor: string }>(sql`
     SELECT account_id, sum(amount_minor)::text AS amount_minor FROM investment_transactions
     WHERE account_id = ANY (${idArray}) AND type IN ('dividend', 'interest')
@@ -151,7 +120,7 @@ export async function performanceInputs(
 
   // The accounts' values added up, on each day any of them changed (from the day before the
   // range, carried forward).
-  const days = [...new Set(snaps.map((r) => r.as_of))].sort();
+  const days = [...new Set([...balances.values()].flatMap((b) => b.map((p) => p.asOf)))].sort();
   const opening = prevDay(from);
   const values: PerformanceValue[] = [];
   const cursor = new Map<string, number>();
@@ -167,5 +136,5 @@ export async function performanceInputs(
     if (day < opening && values.length) values[0] = { asOf: day, valueMinor: total };
     else values.push({ asOf: day, valueMinor: total });
   }
-  return { values, flows, incomeMinor };
+  return { values, flows, incomeMinor, counted: ids };
 }

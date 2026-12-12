@@ -292,7 +292,29 @@ function Performance({ householdId, range }: { householdId: string; range: Range
   }
   const change = p.endValueMinor - p.startValueMinor;
   const yearly = p.annualized;
-  const left = p.leftOut.balanceOnly + p.leftOut.otherCurrency;
+  const left = p.leftOut.balanceOnly + p.leftOut.otherCurrency + p.leftOut.noHoldings;
+  const why = [
+    p.leftOut.noHoldings > 0 ? 'with no holdings entered' : null,
+    p.leftOut.balanceOnly > 0 ? 'shared with you as a balance only' : null,
+    p.leftOut.otherCurrency > 0 ? `in another currency than ${p.currency}` : null,
+  ]
+    .filter(Boolean)
+    .join(', or ');
+  // Only holdings say what was put in: with none, there's nothing to work out.
+  if (p.series.every((x) => x.valueMinor === 0 && x.contributedMinor === 0)) {
+    return (
+      <Card>
+        <h2 className="font-semibold">Performance</h2>
+        <p className="mt-2 text-sm text-muted">
+          Performance is worked out from holdings, so it knows what you put in. Enter what an
+          account holds with Update holdings, or its trades, and it shows here.
+          {left > 0
+            ? ` Not counted: ${left === 1 ? 'one account' : `${left} accounts`} ${why}.`
+            : ''}
+        </p>
+      </Card>
+    );
+  }
   return (
     <Card>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -366,14 +388,10 @@ function Performance({ householdId, range }: { householdId: string; range: Range
       </div>
       {left > 0 ? (
         <p className="mt-2 text-xs text-muted">
-          {left === 1 ? 'One account isn’t' : `${left} accounts aren’t`} counted here:{' '}
-          {[
-            p.leftOut.balanceOnly > 0 ? 'shared with you as a balance only' : null,
-            p.leftOut.otherCurrency > 0 ? `in another currency than ${p.currency}` : null,
-          ]
-            .filter(Boolean)
-            .join(', or ')}
-          .
+          {left === 1 ? 'One account isn’t' : `${left} accounts aren’t`} counted here: {why}.
+          {p.leftOut.noHoldings > 0
+            ? ' Without holdings, what you put in isn’t known, only the balance.'
+            : null}
         </p>
       ) : null}
     </Card>
