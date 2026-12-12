@@ -52,14 +52,57 @@ export function holdingsValueHistory(
   accountCurrency: string,
   today: string,
 ): ValuePoint[] {
+  const points: ValuePoint[] = [];
+  walkHoldings(trades, securities, accountCurrency, today, (day, value) => {
+    if (points.at(-1)?.valueMinor !== value || day === today) {
+      points.push({ asOf: day, valueMinor: value });
+    }
+  });
+  return points;
+}
+
+/**
+ * What the market did to the account each day (#144, investments walkthrough I3): the change in
+ * value of what it held the day before (a split carried through), at that day's price against the
+ * day before's, and a buy or sell's own price against the day's. Only days it moved are listed.
+ * The rest of a day's change is money or shares moving in or out: a buy at what it cost, a sell
+ * at what it brought, transfers, cash, and a security valued for the first time.
+ */
+export function holdingsMarketChanges(
+  trades: readonly ValuedTrade[],
+  securities: ReadonlyMap<string, SecurityPricing>,
+  accountCurrency: string,
+  today: string,
+): { asOf: string; marketMinor: number }[] {
+  const out: { asOf: string; marketMinor: number }[] = [];
+  walkHoldings(trades, securities, accountCurrency, today, (day, _value, market) => {
+    if (market !== 0) out.push({ asOf: day, marketMinor: market });
+  });
+  return out;
+}
+
+/** Walks the days from the first trade through `today`: each day's value and market change. */
+function walkHoldings(
+  trades: readonly ValuedTrade[],
+  securities: ReadonlyMap<string, SecurityPricing>,
+  accountCurrency: string,
+  today: string,
+  visit: (day: string, valueMinor: number, marketMinor: number) => void,
+): void {
   const first = trades[0]?.date;
-  if (first === undefined || first > today) return [];
+  if (first === undefined || first > today) return;
   const held = new Map<string, number>();
   const traded = new Map<string, { price: number; asOf: string }>();
   const nextClose = new Map<string, number>();
-  const points: ValuePoint[] = [];
+  /** Each security's value at the end of the day before, when it had a price. */
+  let before = new Map<string, number>();
   let t = 0;
   for (let day = first; day <= today; day = nextDay(day)) {
+    // What was held at the end of the day before, carried through today's splits: what the
+    // market moved. Buys, sells and transfers are money in or out, not the market.
+    const carried = new Map(held);
+    /** Today's buys and sells at their own price: they move in or out at it, not at the close. */
+    const dealt: { id: string; quantity: number; price: number }[] = [];
     for (; t < trades.length && trades[t]!.date <= day; t++) {
       const x = trades[t]!;
       const qty = Math.abs(x.quantity ?? 0);
@@ -77,6 +120,8 @@ export function holdingsValueHistory(
           const ratio = x.quantity ?? 1;
           if (ratio <= 0) break;
           held.set(x.securityId, q(had * ratio));
+          const c = carried.get(x.securityId);
+          if (c !== undefined) carried.set(x.securityId, q(c * ratio));
           const last = traded.get(x.securityId);
           if (last) traded.set(x.securityId, { price: last.price / ratio, asOf: last.asOf });
           break;
@@ -86,20 +131,39 @@ export function holdingsValueHistory(
       }
       if (x.price !== null && (x.type === 'buy' || x.type === 'sell')) {
         traded.set(x.securityId, { price: x.price, asOf: x.date });
+        dealt.push({
+          id: x.securityId,
+          quantity: x.type === 'buy' ? qty : -Math.min(qty, had),
+          price: x.price,
+        });
       }
     }
     let value = 0;
-    for (const [id, quantity] of held) {
+    let market = 0;
+    const now = new Map<string, number>();
+    for (const id of new Set([...held.keys(), ...carried.keys()])) {
       const s = securities.get(id);
-      if (!s || s.currency !== accountCurrency || quantity === 0) continue;
+      if (!s || s.currency !== accountCurrency) continue;
       const price = priceOn(id, s, day, traded.get(id), nextClose);
-      if (price !== null) value += Math.round(quantity * price * s.minorPerUnit);
+      if (price === null) continue;
+      const quantity = held.get(id) ?? 0;
+      const v = Math.round(quantity * price * s.minorPerUnit);
+      if (quantity !== 0) value += v;
+      now.set(id, v);
+      const was = before.get(id);
+      const c = carried.get(id) ?? 0;
+      if (was !== undefined && c !== 0) market += Math.round(c * price * s.minorPerUnit) - was;
     }
-    if (points.at(-1)?.valueMinor !== value || day === today) {
-      points.push({ asOf: day, valueMinor: value });
+    // A buy below the day's price gained the difference that day; a sell above it, likewise.
+    for (const d of dealt) {
+      const s = securities.get(d.id);
+      if (!s || s.currency !== accountCurrency || !now.has(d.id)) continue;
+      const price = priceOn(d.id, s, day, traded.get(d.id), nextClose);
+      if (price !== null) market += Math.round(d.quantity * (price - d.price) * s.minorPerUnit);
     }
+    before = now;
+    visit(day, value, market);
   }
-  return points;
 }
 
 /** A security's price on `day`. Days only move forward, so `cursor` walks its closes once. */

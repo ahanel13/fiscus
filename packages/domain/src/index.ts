@@ -180,9 +180,16 @@ export {
   replayLots,
 } from './lots.js';
 export {
+  holdingsMarketChanges,
   holdingsValueHistory,
   type SecurityPricing,
   type ValuedTrade,
   type ValuePoint,
 } from './holdings-value.js';
+export {
+  performance,
+  type PerformanceFlow,
+  type PerformanceResult,
+  type PerformanceValue,
+} from './performance.js';
 export { type TrendAnchor, trendDays } from './value-trend.js';

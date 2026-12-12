@@ -3,18 +3,30 @@ import {
   formatMoney,
   type Holding,
   INVESTMENT_TRANSACTION_TYPES,
+  type InvestmentPerformance,
   type InvestmentsOverview,
   type InvestmentTransactionType,
 } from '@fiscus/shared';
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  useSuspenseQuery,
+} from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { PieChart } from 'lucide-react';
+import { PieChart, Plus, RefreshCw } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
 import { TickerField } from './ticker-field.js';
 import { UpdateHoldingsDialog } from './update-holdings.js';
-import { membersQuery } from '../api/queries.js';
+import { householdQuery, membersQuery } from '../api/queries.js';
+import { Amount } from '../components/Amount.js';
 import { EmptyState } from '../components/EmptyState.js';
+import { PerformanceChart } from '../components/PerformanceChart.js';
+import { rangeParams, type RangeSelection, selectionLabel } from '../lib/ranges.js';
+import { type RangeState, useRange } from '../lib/use-range.js';
 import { PageHeader } from '../components/PageHeader.js';
 import {
   Badge,
@@ -36,8 +48,8 @@ import {
 
 // Investments, step 1 (#87, #142, investments walkthrough §1): holdings merged by security across
 // the accounts you can see (I1), cost basis or "—" when it isn't known (I4), where each is held,
-// and trades entered by hand on accounts with no bank connection. Performance, prices and
-// allocation come with the next steps.
+// and trades entered by hand on accounts with no bank connection. Performance over a range (#144,
+// I2, I3): what was put in and what the market did, and the time- and money-weighted returns.
 
 type Data<T> = { data: T };
 
@@ -62,14 +74,36 @@ export const TYPE_LABELS: Record<InvestmentTransactionType, string> = {
   other: 'Other',
 };
 
+export const performanceQuery = (householdId: string, selection: RangeSelection) =>
+  queryOptions({
+    queryKey: ['households', householdId, 'investments', 'performance', selection],
+    queryFn: async () =>
+      (
+        await api<Data<InvestmentPerformance>>(
+          'GET',
+          `/api/v1/households/${householdId}/investments/performance?${rangeParams(selection)}`,
+        )
+      ).data,
+  });
+
+const percent = (r: number) =>
+  r.toLocaleString(undefined, {
+    style: 'percent',
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    signDisplay: 'exceptZero',
+  });
+
 const money = (minor: number | null, currency: string) =>
   minor === null ? '—' : formatMoney(minor, currency);
 const qty = (q: string) => Number(q).toLocaleString(undefined, { maximumFractionDigits: 6 });
 
 export function InvestmentsPage() {
   const { householdId } = useParams({ strict: false }) as { householdId: string };
+  const household = useSuspenseQuery(householdQuery(householdId)).data;
   const members = useQuery(membersQuery(householdId)).data ?? [];
   const data = useQuery(investmentsQuery(householdId)).data;
+  const range = useRange(household, 'investments', 'last_12m');
   const [adding, setAdding] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [pricing, setPricing] = useState<Holding | null>(null);
@@ -85,15 +119,25 @@ export function InvestmentsPage() {
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:px-8 md:py-10">
       <PageHeader
         title="Investments"
+        range={range}
         showLens={false}
         members={members}
         action={
           manual.length > 0 ? (
+            // Icons on a phone, so the range keeps its row, as on Accounts.
             <div className="flex gap-2">
-              <Button variant="secondary" onPress={() => setAdding(true)}>
-                Add a trade
+              <Button
+                variant="secondary"
+                className="px-2.5 sm:px-3.5"
+                onPress={() => setAdding(true)}
+              >
+                <Plus aria-hidden className="size-4 sm:hidden" />
+                <span className="sr-only sm:not-sr-only">Add a trade</span>
               </Button>
-              <Button onPress={() => setUpdating(true)}>Update holdings</Button>
+              <Button className="px-2.5 sm:px-3.5" onPress={() => setUpdating(true)}>
+                <RefreshCw aria-hidden className="size-4 sm:hidden" />
+                <span className="sr-only sm:not-sr-only">Update holdings</span>
+              </Button>
             </div>
           ) : undefined
         }
@@ -127,6 +171,7 @@ export function InvestmentsPage() {
               ))}
             </ul>
           </Card>
+          <Performance householdId={householdId} range={range} />
           <Card>
             <h2 className="mb-3 font-semibold">Holdings</h2>
             {data.holdings.length === 0 ? (
@@ -220,6 +265,118 @@ export function InvestmentsPage() {
         <AddTrade householdId={householdId} accounts={manual} onClose={() => setAdding(false)} />
       ) : null}
     </div>
+  );
+}
+
+/**
+ * How the accounts did over the range (#144, walkthrough §1): the change split into what was put
+ * in and what the market did (I3), the time-weighted return with the money-weighted beside it
+ * (I2), and the value chart.
+ */
+function Performance({ householdId, range }: { householdId: string; range: RangeState }) {
+  const query = useQuery({
+    ...performanceQuery(householdId, range.selection),
+    placeholderData: keepPreviousData,
+  });
+  const p = query.data;
+  if (!p) {
+    return query.isError ? (
+      <Card>
+        <p className="text-sm text-muted">Performance couldn’t be worked out just now.</p>
+      </Card>
+    ) : (
+      <LoadingRegion label="Loading performance">
+        <Skeleton className="h-64" />
+      </LoadingRegion>
+    );
+  }
+  const change = p.endValueMinor - p.startValueMinor;
+  const yearly = p.annualized;
+  const left = p.leftOut.balanceOnly + p.leftOut.otherCurrency;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">Performance</h2>
+        <span className="text-sm text-muted">{selectionLabel(range.selection)}</span>
+      </div>
+      <dl className="mt-3 grid gap-4 sm:grid-cols-3">
+        <div>
+          <dt className="text-sm text-muted">Change in value</dt>
+          <dd className="text-xl font-semibold tabular-nums">
+            <Amount minor={change} currency={p.currency} kind="balance" />
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-muted">What you put in</dt>
+          <dd className="text-xl font-semibold tabular-nums">
+            <Amount minor={p.contributedMinor} currency={p.currency} kind="balance" />
+          </dd>
+          <dd className="text-xs text-muted">Money in, less money taken out</dd>
+        </div>
+        <div>
+          <dt className="text-sm text-muted">What the market did</dt>
+          <dd className="text-xl font-semibold tabular-nums">
+            <Amount minor={p.marketMinor} currency={p.currency} kind="balance" />
+          </dd>
+          {p.incomeMinor !== 0 ? (
+            <dd className="text-xs text-muted">
+              Including <Amount minor={p.incomeMinor} currency={p.currency} kind="balance" /> of
+              dividends and interest
+            </dd>
+          ) : null}
+        </div>
+      </dl>
+      <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <dt className="text-sm text-muted">Return</dt>
+          <dd className="text-xl font-semibold tabular-nums">
+            {p.timeWeighted === null ? '—' : percent(p.timeWeighted)}
+            {yearly?.timeWeighted != null ? (
+              <span className="ml-2 text-sm font-normal text-muted">
+                {percent(yearly.timeWeighted)} a year
+              </span>
+            ) : null}
+          </dd>
+          <dd className="text-xs text-muted">
+            Time-weighted: what the investments did, whatever you added or took out.
+          </dd>
+        </div>
+        <div>
+          <dt className="text-sm text-muted">Your return</dt>
+          <dd className="text-xl font-semibold tabular-nums">
+            {p.moneyWeighted === null ? '—' : percent(p.moneyWeighted)}
+            {yearly?.moneyWeighted != null ? (
+              <span className="ml-2 text-sm font-normal text-muted">
+                {percent(yearly.moneyWeighted)} a year
+              </span>
+            ) : null}
+          </dd>
+          <dd className="text-xs text-muted">
+            Money-weighted: what your money earned, the timing of what you put in included.
+          </dd>
+        </div>
+      </dl>
+      <div className="mt-4">
+        <PerformanceChart
+          series={p.series}
+          from={p.range.from}
+          to={p.range.to}
+          currency={p.currency}
+        />
+      </div>
+      {left > 0 ? (
+        <p className="mt-2 text-xs text-muted">
+          {left === 1 ? 'One account isn’t' : `${left} accounts aren’t`} counted here:{' '}
+          {[
+            p.leftOut.balanceOnly > 0 ? 'shared with you as a balance only' : null,
+            p.leftOut.otherCurrency > 0 ? `in another currency than ${p.currency}` : null,
+          ]
+            .filter(Boolean)
+            .join(', or ')}
+          .
+        </p>
+      ) : null}
+    </Card>
   );
 }
 

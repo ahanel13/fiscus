@@ -2,6 +2,9 @@
 import {
   type CreateInvestmentTransaction,
   createInvestmentTransactionSchema,
+  type InvestmentPerformance,
+  type InvestmentPerformanceQuery,
+  investmentPerformanceQuerySchema,
   type InvestmentsOverview,
   type InvestmentTransaction,
   lensSchema,
@@ -60,6 +63,15 @@ export class InvestmentsController {
     q: { lens: z.infer<typeof lensSchema> },
   ): Promise<{ data: InvestmentsOverview }> {
     return { data: await this.investments.overview(ctx, q.lens) };
+  }
+
+  /** How the investment accounts in view did over a range (#144), or one of them. */
+  @Get('investments/performance')
+  async performance(
+    @Household() ctx: HouseholdContext,
+    @Query(new ZodPipe(investmentPerformanceQuerySchema)) query: InvestmentPerformanceQuery,
+  ): Promise<{ data: InvestmentPerformance }> {
+    return { data: await this.investments.performance(ctx, query) };
   }
 
   @Get('accounts/:accountId/investment-transactions')
