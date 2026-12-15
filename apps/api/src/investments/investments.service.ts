@@ -8,11 +8,18 @@ import {
   lots,
   securities,
 } from '@fiscus/db';
-import { type LotTransaction, replayLots } from '@fiscus/domain';
-import { accessLevels, revalueHoldingAccounts } from '@fiscus/ledger';
+import { type LotTransaction, performance, replayLots } from '@fiscus/domain';
+import {
+  accessLevels,
+  householdRanges,
+  performanceInputs,
+  revalueHoldingAccounts,
+} from '@fiscus/ledger';
 import {
   type CreateInvestmentTransaction,
   type Holding,
+  type InvestmentPerformance,
+  type InvestmentPerformanceQuery,
   type InvestmentsOverview,
   type InvestmentTransaction,
   type Lens,
@@ -25,7 +32,10 @@ import { Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { AccountsService } from '../accounts/accounts.service.js';
+import { addDays, daysBetween } from '../common/dates.js';
 import { Problem, problems } from '../common/problem.js';
+import { resolveParams } from '../ranges/household-ranges.js';
+import { moneyScope } from '../visibility/visibility-scope.js';
 import type { HouseholdContext } from '../households/household-context.js';
 import { type HouseholdActivity, HouseholdScope } from '../households/household-scope.js';
 
@@ -209,6 +219,73 @@ export class InvestmentsService {
           yours: levels.get(a.id) === 'owner',
         })),
         holdings: list,
+      };
+    });
+  }
+
+  /**
+   * How the investment accounts in view did over a range (#144, walkthrough §1, I2, I3), or one
+   * of them: the change split into what was put in and what the market did, and the time- and
+   * money-weighted returns. Only accounts valued from the holdings entered in them count: with
+   * just a balance, what was put in isn't known, so it's left out rather than guessed. So is an
+   * account shared as a balance only (I9).
+   */
+  async performance(
+    ctx: HouseholdContext,
+    query: InvestmentPerformanceQuery,
+  ): Promise<InvestmentPerformance> {
+    const visible = (await this.accountsService.list(ctx, query.lens, 'open')).filter(
+      (a) => INVESTMENT_TYPES.has(a.type) && (!query.accountId || a.id === query.accountId),
+    );
+    if (query.accountId && visible.length === 0) throw problems.notFound();
+    return this.scope.run(ctx, async (tx) => {
+      const [h] = await tx
+        .select({ currency: households.baseCurrency })
+        .from(households)
+        .where(eq(households.id, ctx.householdId));
+      const currency = h!.currency;
+      const scoped = await moneyScope(tx, ctx, query.lens);
+      const leftOut = { balanceOnly: 0, otherCurrency: 0, noHoldings: 0 };
+      const counted: { id: string; weightBps: number }[] = [];
+      for (const a of visible) {
+        if (a.yourAccess === 'balance_only') leftOut.balanceOnly++;
+        else if (a.currency !== currency) leftOut.otherCurrency++;
+        else counted.push({ id: a.id, weightBps: scoped.get(a.id)?.weightBps ?? 10000 });
+      }
+      const ranges = await householdRanges(tx, ctx.householdId);
+      const ids = counted.map((c) => c.id);
+      // All time starts at the first trade: what came before isn't counted.
+      const earliest =
+        query.range === 'all_time' && ids.length
+          ? ((
+              await tx.execute<{ d: string | null }>(
+                sql`SELECT min(date)::text AS d FROM investment_transactions
+                    WHERE account_id = ANY (${sql.param(ids)}::uuid[])`,
+              )
+            ).rows[0]?.d ?? undefined)
+          : undefined;
+      const resolved = resolveParams(query, ranges, earliest);
+      const to = resolved?.range.to ?? query.to ?? ranges.today;
+      const from = resolved?.range.from ?? query.from ?? addDays(to, -364);
+      if (daysBetween(from, to) > 3660) {
+        throw new Problem(422, 'window_too_long', 'Choose a period of 10 years or less');
+      }
+      const inputs = await performanceInputs(tx, counted, from, to, ranges.today);
+      leftOut.noHoldings = counted.length - inputs.counted.length;
+      // Measured from the first day anything was held, when the range starts before it: there's
+      // nothing to measure before, and a return is over the time it was held.
+      const measuredFrom =
+        inputs.firstHeld !== null && inputs.firstHeld > from && inputs.firstHeld <= to
+          ? inputs.firstHeld
+          : from;
+      const result = performance(inputs.values, inputs.flows, measuredFrom, to);
+      return {
+        currency,
+        ...result,
+        incomeMinor: inputs.incomeMinor,
+        measuredFrom,
+        range: resolved?.meta ?? { from, to, periodEnd: to, partial: false },
+        leftOut,
       };
     });
   }

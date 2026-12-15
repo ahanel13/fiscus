@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { z } from 'zod';
-import { isoDateSchema } from './accounts.js';
+import { optionalRangeFields, type RangeMeta } from '../ranges.js';
+import { dateWindowSchema, isoDateSchema, lensSchema } from './accounts.js';
 
 // Investments, step 1 (#87, #142, investments walkthrough §1): securities, holdings merged by
 // security across the accounts you can see (I1), cost basis from the bank or from lots, never
@@ -211,3 +212,48 @@ export interface SecuritySuggestion {
 export const securitySearchQuerySchema = z.object({
   q: z.string().trim().min(1).max(40),
 });
+
+/**
+ * GET …/investments/performance (#144, investments walkthrough §1, I2, I3): how the investment
+ * accounts in view did over a range (ADR 0011), or one of them with `accountId`.
+ */
+export const investmentPerformanceQuerySchema = z
+  .object({
+    lens: lensSchema.default('all'),
+    accountId: z.uuid().optional(),
+    ...optionalRangeFields,
+  })
+  .and(dateWindowSchema);
+export type InvestmentPerformanceQuery = z.infer<typeof investmentPerformanceQuerySchema>;
+
+export interface InvestmentPerformance {
+  currency: string;
+  /** The value at the end of the day before `measuredFrom`. */
+  startValueMinor: number;
+  endValueMinor: number;
+  /** What was put in, less what was taken out (I3): never a gain or a loss. */
+  contributedMinor: number;
+  /** The rest of the change: what the market did, dividends and fees included. */
+  marketMinor: number;
+  /** Dividends and interest entered during the range. */
+  incomeMinor: number;
+  /** What the investments did, whatever was added or taken out (I2): 0.05 is 5%. */
+  timeWeighted: number | null;
+  /** What the money in them earned, timing included. */
+  moneyWeighted: number | null;
+  /** The same a year at a time, when what's measured is a year or more. */
+  annualized: { timeWeighted: number | null; moneyWeighted: number | null } | null;
+  /**
+   * The first day measured: the range's, or the first day anything was held when that's later.
+   * The returns are over the time from it; a yearly one only when that's a year or more.
+   */
+  measuredFrom: string;
+  /** The value, and the start value plus what was put in since: the chart's two lines. */
+  series: { asOf: string; valueMinor: number; contributedMinor: number }[];
+  range: RangeMeta;
+  /**
+   * Accounts in view left out: shared as a balance only (I9), in another currency (#43), or with
+   * no holdings entered: only an account valued from its holdings says what was put in.
+   */
+  leftOut: { balanceOnly: number; otherCurrency: number; noHoldings: number };
+}

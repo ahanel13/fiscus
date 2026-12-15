@@ -22,3 +22,4 @@ export * from './income-split.js';
 export * from './shared-costs.js';
 export * from './move-out.js';
 export * from './holdings-value.js';
+export * from './investment-performance.js';

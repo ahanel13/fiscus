@@ -44,89 +44,16 @@ export async function revalueHoldingAccounts(
   if (accountIds?.length === 0) return { accounts: 0, changed: 0 };
   const targets = await valuedAccounts(tx, today, accountIds);
   if (targets.length === 0) return { accounts: 0, changed: 0 };
-  const ids = targets.map((a) => a.id);
-  const trades = await tx
-    .select({
-      accountId: investmentTransactions.accountId,
-      securityId: investmentTransactions.securityId,
-      date: investmentTransactions.date,
-      type: investmentTransactions.type,
-      quantity: investmentTransactions.quantity,
-      price: investmentTransactions.price,
-    })
-    .from(investmentTransactions)
-    .where(
-      and(
-        inArray(investmentTransactions.accountId, ids),
-        isNotNull(investmentTransactions.securityId),
-        inArray(investmentTransactions.type, [...TRADE_TYPES]),
-      ),
-    )
-    .orderBy(asc(investmentTransactions.date), asc(investmentTransactions.createdAt));
-  const securityIds = [...new Set(trades.map((t) => t.securityId!))];
-  const secs = securityIds.length
-    ? await tx.select().from(securities).where(inArray(securities.id, securityIds))
-    : [];
-  const symbols = [...new Set(secs.flatMap((s) => (s.ticker ? [s.ticker.toUpperCase()] : [])))];
-  const closes = new Map<string, { asOf: string; close: number; currency: string | null }[]>();
-  if (symbols.length) {
-    const first = trades[0]!.date;
-    // From the last close before the first trade on, in each currency it's quoted in, so its
-    // first day has a price too.
-    const { rows } = await tx.execute<{
-      symbol: string;
-      as_of: string;
-      close: string;
-      currency: string | null;
-    }>(sql`
-      SELECT symbol, as_of::text, close::text, currency FROM prices
-      WHERE symbol = ANY (${sql`ARRAY[${sql.join(
-        symbols.map((s) => sql`${s}`),
-        sql`, `,
-      )}]::text[]`})
-        AND as_of >= coalesce(
-          (SELECT max(p.as_of) FROM prices p
-           WHERE p.symbol = prices.symbol AND p.as_of <= ${first}::date
-             AND p.currency IS NOT DISTINCT FROM prices.currency),
-          ${first}::date)
-        AND as_of <= ${today}::date
-      ORDER BY symbol, as_of`);
-    for (const r of rows) {
-      const list = closes.get(r.symbol) ?? [];
-      list.push({ asOf: r.as_of, close: Number(r.close), currency: r.currency });
-      closes.set(r.symbol, list);
-    }
-  }
-  const pricing = new Map<string, SecurityPricing>(
-    secs.map((s) => [
-      s.id,
-      {
-        currency: s.currency,
-        minorPerUnit: 10 ** minorUnitExponent(s.currency),
-        manualPrice: s.manualPrice === null ? null : Number(s.manualPrice),
-        manualPriceAsOf: s.manualPriceAsOf,
-        cash: s.type === 'cash',
-        // A close quoted in another currency than the security's isn't its price (#586). One
-        // with no currency recorded is taken as the security's, as the Investments page does.
-        closes: ((s.ticker && closes.get(s.ticker.toUpperCase())) || []).filter(
-          (c) => c.currency === null || c.currency.toUpperCase() === s.currency,
-        ),
-      },
-    ]),
+  const { trades, pricing } = await loadHoldings(
+    tx,
+    targets.map((a) => a.id),
+    today,
   );
 
   let valued = 0;
   let changed = 0;
   for (const account of targets) {
-    const own: ValuedTrade[] = trades
-      .filter((t) => t.accountId === account.id)
-      .map((t) => ({
-        securityId: t.securityId!,
-        date: t.date,
-        type: t.type,
-        quantity: t.quantity === null ? null : Number(t.quantity),
-        price: t.price === null ? null : Number(t.price),
-      }));
+    const own = trades.get(account.id) ?? [];
     const points = holdingsValueHistory(own, pricing, account.currency, account.through);
     const first = points[0]?.asOf;
     if (first !== undefined) valued++;
@@ -191,6 +118,108 @@ export async function revalueHoldingAccounts(
     changed += gone.length + write.length;
   }
   return { accounts: valued, changed };
+}
+
+/** Each account's trades (oldest first, as `ValuedTrade`s) and how its securities are priced. */
+export interface LoadedHoldings {
+  trades: Map<string, ValuedTrade[]>;
+  pricing: Map<string, SecurityPricing>;
+}
+
+/**
+ * Loads what values accounts from their holdings: their trades, and their securities' prices
+ * through `today`, from the last close before the first trade. Shared by the revalue and by
+ * performance (#144), so both price a day alike.
+ */
+export async function loadHoldings(
+  tx: Executor,
+  ids: readonly string[],
+  today: string,
+): Promise<LoadedHoldings> {
+  if (ids.length === 0) return { trades: new Map(), pricing: new Map() };
+  const tradeRows = await tx
+    .select({
+      accountId: investmentTransactions.accountId,
+      securityId: investmentTransactions.securityId,
+      date: investmentTransactions.date,
+      type: investmentTransactions.type,
+      quantity: investmentTransactions.quantity,
+      price: investmentTransactions.price,
+    })
+    .from(investmentTransactions)
+    .where(
+      and(
+        inArray(investmentTransactions.accountId, [...ids]),
+        isNotNull(investmentTransactions.securityId),
+        inArray(investmentTransactions.type, [...TRADE_TYPES]),
+      ),
+    )
+    .orderBy(asc(investmentTransactions.date), asc(investmentTransactions.createdAt));
+  const securityIds = [...new Set(tradeRows.map((t) => t.securityId!))];
+  const secs = securityIds.length
+    ? await tx.select().from(securities).where(inArray(securities.id, securityIds))
+    : [];
+  const symbols = [...new Set(secs.flatMap((s) => (s.ticker ? [s.ticker.toUpperCase()] : [])))];
+  const closes = new Map<string, { asOf: string; close: number; currency: string | null }[]>();
+  if (symbols.length) {
+    const first = tradeRows[0]!.date;
+    // From the last close before the first trade on, in each currency it's quoted in, so its
+    // first day has a price too.
+    const { rows } = await tx.execute<{
+      symbol: string;
+      as_of: string;
+      close: string;
+      currency: string | null;
+    }>(sql`
+      SELECT symbol, as_of::text, close::text, currency FROM prices
+      WHERE symbol = ANY (${sql`ARRAY[${sql.join(
+        symbols.map((s) => sql`${s}`),
+        sql`, `,
+      )}]::text[]`})
+        AND as_of >= coalesce(
+          (SELECT max(p.as_of) FROM prices p
+           WHERE p.symbol = prices.symbol AND p.as_of <= ${first}::date
+             AND p.currency IS NOT DISTINCT FROM prices.currency),
+          ${first}::date)
+        AND as_of <= ${today}::date
+      ORDER BY symbol, as_of`);
+    for (const r of rows) {
+      const list = closes.get(r.symbol) ?? [];
+      list.push({ asOf: r.as_of, close: Number(r.close), currency: r.currency });
+      closes.set(r.symbol, list);
+    }
+  }
+  const pricing = new Map<string, SecurityPricing>(
+    secs.map((s) => [
+      s.id,
+      {
+        currency: s.currency,
+        minorPerUnit: 10 ** minorUnitExponent(s.currency),
+        manualPrice: s.manualPrice === null ? null : Number(s.manualPrice),
+        manualPriceAsOf: s.manualPriceAsOf,
+        cash: s.type === 'cash',
+        // A close quoted in another currency than the security's isn't its price (#586). One
+        // with no currency recorded is taken as the security's, as the Investments page does.
+        closes: ((s.ticker && closes.get(s.ticker.toUpperCase())) || []).filter(
+          (c) => c.currency === null || c.currency.toUpperCase() === s.currency,
+        ),
+      },
+    ]),
+  );
+
+  const trades = new Map<string, ValuedTrade[]>();
+  for (const t of tradeRows) {
+    const list = trades.get(t.accountId) ?? [];
+    list.push({
+      securityId: t.securityId!,
+      date: t.date,
+      type: t.type,
+      quantity: t.quantity === null ? null : Number(t.quantity),
+      price: t.price === null ? null : Number(t.price),
+    });
+    trades.set(t.accountId, list);
+  }
+  return { trades, pricing };
 }
 
 interface ValuedAccount {
