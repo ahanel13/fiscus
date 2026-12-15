@@ -14,6 +14,7 @@ import {
   char,
   check,
   unique,
+  jsonb,
 } from 'drizzle-orm/pg-core';
 import { bytea, id, timestamps, versioning } from '../columns.js';
 import { users } from './identity.js';
@@ -50,6 +51,11 @@ export const households = pgTable(
     reviewScope: reviewScope().notNull().default('all'),
     /** Name transactions from a cleaned-up bank description (#42). The original stays as is. */
     cleanMerchantNames: boolean().notNull().default(true),
+    /**
+     * The mix of asset classes the household aims for (#148, investments walkthrough I7), in
+     * whole percent adding up to 100: { "us_stocks": 60, "bonds": 40 }. Null: none set.
+     */
+    allocationTarget: jsonb().$type<Record<string, number>>(),
     status: householdStatus().notNull().default('active'),
     ...versioning(),
     ...timestamps(),

@@ -1023,6 +1023,13 @@
       "when": 1797373976660,
       "tag": "0147_tax_treatment",
       "breakpoints": true
+    },
+    {
+      "idx": 146,
+      "version": "7",
+      "when": 1797375564044,
+      "tag": "0148_allocation_target",
+      "breakpoints": true
     }
   ]
 }

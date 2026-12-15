@@ -34,6 +34,7 @@ const holding = (s: ReturnType<typeof security>, quantity: string, valueMinor: n
 const data: InvestmentsOverview = {
   currency: 'USD',
   totalMinor: 0,
+  target: null,
   accounts: [],
   holdings: [
     holding(security('vti', 'VTI'), '10', 300_000),

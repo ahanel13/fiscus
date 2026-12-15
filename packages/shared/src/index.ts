@@ -35,3 +35,4 @@ export * from './asset-classes.js';
 export * from './allocation.js';
 export * from './tax-treatment.js';
 export * from './benchmarks.js';
+export * from './insights.js';
