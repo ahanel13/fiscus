@@ -213,6 +213,30 @@ describe('investment performance', () => {
     expect(april.startValueMinor).toBe(110_000);
   });
 
+  it('realizes a sell’s gain against what its shares cost (#144)', async () => {
+    const id = await account('Ann’s trading', ids.ann!, 'full', false);
+    const trade = (body: Record<string, unknown>) =>
+      ann.post(`${base()}/accounts/${id}/investment-transactions`, body);
+    const security = { ticker: 'GAIN', name: 'Gain Co' };
+    expect(
+      (await trade({ date: '2026-02-02', type: 'buy', security, quantity: 10, price: 100 })).status,
+    ).toBe(201);
+    expect(
+      (await trade({ date: '2026-03-10', type: 'sell', security, quantity: 4, price: 150 })).status,
+    ).toBe(201);
+    const p = (await ann.get(`${base()}/investments/performance?${march}&accountId=${id}`)).body
+      .data;
+    // 600 brought, less 4 shares at 100.
+    expect(p).toMatchObject({ realizedMinor: 20_000, realizedUnknown: 0 });
+    // Not in February: nothing was sold then.
+    const feb = (
+      await ann.get(
+        `${base()}/investments/performance?range=custom&from=2026-02-01&to=2026-02-28&accountId=${id}`,
+      )
+    ).body.data;
+    expect(feb.realizedMinor).toBe(0);
+  });
+
   it('refuses an account you can’t see', async () => {
     const res = await ann.get(
       `${base()}/investments/performance?${march}&accountId=${randomUUID()}`,

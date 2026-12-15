@@ -326,6 +326,12 @@ export interface InvestmentPerformance {
   marketMinor: number;
   /** Dividends and interest entered during the range. */
   incomeMinor: number;
+  /**
+   * Gains realized by sells in what's measured (#144): what each brought, less what its shares
+   * cost, first in, first out. Sells whose cost isn't known are left out, and counted.
+   */
+  realizedMinor: number;
+  realizedUnknown: number;
   /** What the investments did, whatever was added or taken out (I2): 0.05 is 5%. */
   timeWeighted: number | null;
   /** What the money in them earned, timing included. */

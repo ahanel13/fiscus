@@ -59,7 +59,7 @@ import {
   useAccountHoldings,
   usePaged,
 } from './account-sections.js';
-import { investmentsQuery } from './investments.js';
+import { investmentsQuery, Performance } from './investments.js';
 import { HoldingsEditor } from './update-holdings.js';
 import { BankConnections, TROUBLE, useAccountTrouble } from '../components/BankConnections.js';
 import { SimpleFinDialog } from '../components/SimpleFinDialog.js';
@@ -132,7 +132,7 @@ import {
 import { leaveTo, takeFlash } from '../lib/flash.js';
 import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
 import { formatSpan, type RangeSelection, rangeParams, selectionLabel } from '../lib/ranges.js';
-import { useRange } from '../lib/use-range.js';
+import { type RangeState, useRange } from '../lib/use-range.js';
 import { RangeChips } from '../components/RangeControls.js';
 import { AddTransactionDialog, TransactionDrawer, TransactionList } from './transactions.js';
 import { MakeJointOffer } from './make-joint.js';
@@ -1211,6 +1211,7 @@ export function AccountDetailPage() {
               account={a}
               members={members}
               canEditHoldings={holdingsAccount}
+              range={range}
               editingHoldings={editingHoldings}
               setEditingHoldings={setEditingHoldings}
               points={balances.data?.filter((p) => p.source !== 'computed')}
@@ -1823,6 +1824,7 @@ function ValueAccountBody({
   points,
   empty,
   canEditHoldings,
+  range,
   editingHoldings,
   setEditingHoldings,
 }: {
@@ -1831,6 +1833,8 @@ function ValueAccountBody({
   members: HouseholdMember[];
   points: import('@fiscus/shared').BalancePoint[] | undefined;
   empty?: string;
+  /** The page's range: the Performance tab follows it, as the chart does (#144). */
+  range: RangeState;
   /** An investment account you enter by hand: its holdings are edited in place. */
   canEditHoldings: boolean;
   editingHoldings: boolean;
@@ -1849,6 +1853,10 @@ function ValueAccountBody({
   const tabs: { id: string; label: string }[] = [];
   if (canEditHoldings || (holdings?.length ?? 0) > 0) {
     tabs.push({ id: 'holdings', label: 'Holdings' });
+  }
+  // How it did, for one valued from its holdings: only they say what was put in (#144).
+  if (investing && account.holdingsValuedFrom !== null) {
+    tabs.push({ id: 'performance', label: 'Performance' });
   }
   if ((activity?.length ?? 0) > 0) tabs.push({ id: 'activity', label: 'Activity' });
   if ((txns?.pages[0]?.data.length ?? 0) > 0) {
@@ -1887,6 +1895,9 @@ function ValueAccountBody({
           editing={editingHoldings}
           setEditing={setEditingHoldings}
         />
+      </TabPanel>
+      <TabPanel id="performance">
+        <Performance householdId={householdId} range={range} accountId={account.id} />
       </TabPanel>
       <TabPanel id="activity">
         <AccountActivity account={account} rows={activity} />
