@@ -48,6 +48,11 @@ export interface LotResult {
   priceAsOf: string | null;
   /** Shares sold that weren't there to sell: more than was held. */
   oversold: number;
+  /**
+   * Each sell's realized gain (#144): what it brought, less what the shares it sold cost, first
+   * in, first out. Null when any of that cost isn't known, or it sold more than was held (I4).
+   */
+  realized: { transactionId: string; date: string; gainMinor: number | null }[];
 }
 
 /** Ten decimal places, as numeric(28,10) keeps them. */
@@ -66,6 +71,7 @@ export function replayLots(
   let price: number | null = null;
   let priceAsOf: string | null = null;
   let oversold = 0;
+  const realized: LotResult['realized'] = [];
   for (const t of transactions) {
     const qty = Math.abs(t.quantity ?? 0);
     if (t.price !== null && (t.type === 'buy' || t.type === 'sell')) {
@@ -98,13 +104,35 @@ export function replayLots(
       case 'sell':
       case 'transfer_out': {
         let left = qty;
+        let cost: number | null = 0;
         for (const lot of lots) {
           if (left <= 0) break;
           const take = Math.min(lot.remaining, left);
+          if (take > 0) {
+            cost =
+              cost === null || lot.costMinor === null
+                ? null
+                : cost + (lot.costMinor * take) / lot.quantity;
+          }
           lot.remaining = q(lot.remaining - take);
           left = q(left - take);
         }
         if (left > 0) oversold = q(oversold + left);
+        if (t.type === 'sell') {
+          // What it brought, fees out: the cash it put in, or its shares at its price.
+          const proceeds =
+            t.amountMinor > 0
+              ? t.amountMinor
+              : t.price !== null
+                ? Math.round(qty * t.price * minorPerUnit) - t.feesMinor
+                : null;
+          realized.push({
+            transactionId: t.id,
+            date: t.date,
+            gainMinor:
+              proceeds === null || cost === null || left > 0 ? null : proceeds - Math.round(cost),
+          });
+        }
         break;
       }
       case 'split': {
@@ -153,5 +181,5 @@ export function replayLots(
   const costBasisMinor = unknown
     ? null
     : open.reduce((s, l) => s + Math.round((l.costMinor ?? 0) * (l.remaining / l.quantity)), 0);
-  return { lots, quantity, costBasisMinor, price, priceAsOf, oversold };
+  return { lots, quantity, costBasisMinor, price, priceAsOf, oversold, realized };
 }

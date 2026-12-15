@@ -318,6 +318,7 @@ export class InvestmentsService {
         currency,
         ...result,
         incomeMinor: inputs.incomeMinor,
+        ...realizedIn(inputs.realized, measuredFrom, to),
         measuredFrom,
         range: resolved?.meta ?? { from, to, periodEnd: to, partial: false },
         leftOut,
@@ -1231,4 +1232,20 @@ async function record(
     accountId,
     metadata,
   });
+}
+
+/** Gains realized by sells from `from` through `to`, and how many have no known cost (#144). */
+function realizedIn(
+  sells: readonly { date: string; gainMinor: number | null }[],
+  from: string,
+  to: string,
+): { realizedMinor: number; realizedUnknown: number } {
+  let realizedMinor = 0;
+  let realizedUnknown = 0;
+  for (const s of sells) {
+    if (s.date < from || s.date > to) continue;
+    if (s.gainMinor === null) realizedUnknown++;
+    else realizedMinor += s.gainMinor;
+  }
+  return { realizedMinor, realizedUnknown };
 }

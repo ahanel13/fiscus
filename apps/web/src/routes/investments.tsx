@@ -75,16 +75,30 @@ export const TYPE_LABELS: Record<InvestmentTransactionType, string> = {
   other: 'Other',
 };
 
-export const performanceQuery = (householdId: string, selection: RangeSelection) =>
+export const performanceQuery = (
+  householdId: string,
+  selection: RangeSelection,
+  accountId?: string,
+) =>
   queryOptions({
-    queryKey: ['households', householdId, 'investments', 'performance', selection],
-    queryFn: async () =>
-      (
+    queryKey: [
+      'households',
+      householdId,
+      'investments',
+      'performance',
+      selection,
+      accountId ?? null,
+    ],
+    queryFn: async () => {
+      const params = rangeParams(selection);
+      if (accountId) params.set('accountId', accountId);
+      return (
         await api<Data<InvestmentPerformance>>(
           'GET',
-          `/api/v1/households/${householdId}/investments/performance?${rangeParams(selection)}`,
+          `/api/v1/households/${householdId}/investments/performance?${params}`,
         )
-      ).data,
+      ).data;
+    },
   });
 
 const percent = (r: number) =>
@@ -313,9 +327,18 @@ export function InvestmentsPage() {
  * in and what the market did (I3), the time-weighted return with the money-weighted beside it
  * (I2), and the value chart.
  */
-function Performance({ householdId, range }: { householdId: string; range: RangeState }) {
+export function Performance({
+  householdId,
+  range,
+  accountId,
+}: {
+  householdId: string;
+  range: RangeState;
+  /** One account's, on its own page (#144); every account's in view otherwise. */
+  accountId?: string;
+}) {
   const query = useQuery({
-    ...performanceQuery(householdId, range.selection),
+    ...performanceQuery(householdId, range.selection, accountId),
     placeholderData: keepPreviousData,
   });
   const p = query.data;
@@ -397,6 +420,21 @@ function Performance({ householdId, range }: { householdId: string; range: Range
             <dd className="text-xs text-muted">
               Including <Amount minor={p.incomeMinor} currency={p.currency} kind="balance" /> of
               dividends and interest
+            </dd>
+          ) : null}
+          {p.realizedMinor !== 0 || p.realizedUnknown > 0 ? (
+            <dd className="text-xs text-muted">
+              {p.realizedMinor !== 0 ? (
+                <>
+                  <Amount minor={p.realizedMinor} currency={p.currency} kind="balance" /> realized
+                  by sells
+                </>
+              ) : null}
+              {p.realizedUnknown > 0
+                ? `${p.realizedMinor !== 0 ? '; ' : ''}${p.realizedUnknown} ${
+                    p.realizedUnknown === 1 ? 'sell' : 'sells'
+                  } with no known cost`
+                : null}
             </dd>
           ) : null}
         </div>

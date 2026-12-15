@@ -113,4 +113,63 @@ describe('replayLots (#142, I4, I5)', () => {
     expect(r.quantity).toBe(97.5);
     expect(r.costBasisMinor).toBe(9_750);
   });
+
+  it('realizes a sell’s gain against what its shares cost, first in, first out (#144)', () => {
+    const r = replayLots(
+      [
+        {
+          id: 'b1',
+          date: '2026-01-02',
+          type: 'buy',
+          quantity: 10,
+          price: 100,
+          amountMinor: -100_000,
+          feesMinor: 0,
+        },
+        {
+          id: 'b2',
+          date: '2026-02-02',
+          type: 'buy',
+          quantity: 10,
+          price: 120,
+          amountMinor: -120_000,
+          feesMinor: 0,
+        },
+        {
+          id: 's1',
+          date: '2026-03-02',
+          type: 'sell',
+          quantity: -15,
+          price: 130,
+          amountMinor: 194_000,
+          feesMinor: 1_000,
+        },
+        {
+          id: 't1',
+          date: '2026-03-05',
+          type: 'transfer_in',
+          quantity: 5,
+          price: null,
+          amountMinor: 0,
+          feesMinor: 0,
+        },
+        {
+          id: 's2',
+          date: '2026-04-02',
+          type: 'sell',
+          quantity: -10,
+          price: 140,
+          amountMinor: 140_000,
+          feesMinor: 0,
+        },
+      ],
+      100,
+    );
+    // 194,000 brought, less 10 at 100 and 5 at 120.
+    expect(r.realized).toEqual([
+      { transactionId: 's1', date: '2026-03-02', gainMinor: 194_000 - 100_000 - 60_000 },
+      // Half from b2's known cost, half from a transfer with none: not known.
+      { transactionId: 's2', date: '2026-04-02', gainMinor: null },
+    ]);
+  });
 });

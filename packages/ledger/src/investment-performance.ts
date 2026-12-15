@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { accounts, type Executor } from '@fiscus/db';
-import { holdingsMarketChanges, type PerformanceFlow, type PerformanceValue } from '@fiscus/domain';
-import { inArray, sql } from 'drizzle-orm';
+import { accounts, type Executor, investmentTransactions, securities } from '@fiscus/db';
+import { minorUnitExponent } from '@fiscus/shared';
+import {
+  holdingsMarketChanges,
+  type LotTransaction,
+  type PerformanceFlow,
+  type PerformanceValue,
+  replayLots,
+} from '@fiscus/domain';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { holdingsValuedFromMany, loadHoldings } from './holdings-value.js';
 
 // What investment performance is worked out from (#144, investments walkthrough §1, I3): the
@@ -32,6 +39,8 @@ export interface PerformanceInputs {
   counted: string[];
   /** The first day any of them held something: their first trade. */
   firstHeld: string | null;
+  /** Each sell through `to`, weighted: its realized gain, null when its cost isn't known. */
+  realized: { date: string; gainMinor: number | null }[];
 }
 
 const weigh = (minor: number, bps: number) => Math.round((minor * bps) / 10000);
@@ -50,7 +59,14 @@ export async function performanceInputs(
   to: string,
   today: string,
 ): Promise<PerformanceInputs> {
-  const empty = { values: [], flows: [], incomeMinor: 0, counted: [], firstHeld: null };
+  const empty = {
+    values: [],
+    flows: [],
+    incomeMinor: 0,
+    counted: [],
+    firstHeld: null,
+    realized: [],
+  };
   if (list.length === 0) return empty;
   // Only accounts valued from their holdings, each from its first trade.
   const valuedFrom = await holdingsValuedFromMany(
@@ -138,6 +154,44 @@ export async function performanceInputs(
     if (day < opening && values.length) values[0] = { asOf: day, valueMinor: total };
     else values.push({ asOf: day, valueMinor: total });
   }
+  // Realized gains: each account's sells against its lots, security by security.
+  const rows = await tx
+    .select({ t: investmentTransactions, currency: securities.currency })
+    .from(investmentTransactions)
+    .innerJoin(securities, eq(securities.id, investmentTransactions.securityId))
+    .where(inArray(investmentTransactions.accountId, ids))
+    .orderBy(asc(investmentTransactions.date), asc(investmentTransactions.createdAt));
+  const bySecurity = new Map<
+    string,
+    { accountId: string; currency: string; list: LotTransaction[] }
+  >();
+  for (const { t, currency } of rows) {
+    const key = `${t.accountId}|${t.securityId}`;
+    const group = bySecurity.get(key) ?? { accountId: t.accountId, currency, list: [] };
+    group.list.push({
+      id: t.id,
+      date: t.date,
+      type: t.type,
+      quantity: t.quantity === null ? null : Number(t.quantity),
+      price: t.price === null ? null : Number(t.price),
+      amountMinor: t.amountMinor,
+      feesMinor: t.feesMinor,
+    });
+    bySecurity.set(key, group);
+  }
+  const realized: PerformanceInputs['realized'] = [];
+  for (const g of bySecurity.values()) {
+    if (!g.list.some((t) => t.type === 'sell')) continue;
+    const bps = weight.get(g.accountId)!;
+    for (const r of replayLots(g.list, 10 ** minorUnitExponent(g.currency)).realized) {
+      if (r.date > to) continue;
+      realized.push({
+        date: r.date,
+        gainMinor: r.gainMinor === null ? null : weigh(r.gainMinor, bps),
+      });
+    }
+  }
+
   const firstHeld = [...valuedFrom.values()].sort()[0] ?? null;
-  return { values, flows, incomeMinor, counted: ids, firstHeld };
+  return { values, flows, incomeMinor, counted: ids, firstHeld, realized };
 }
