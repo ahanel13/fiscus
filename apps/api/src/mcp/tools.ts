@@ -510,8 +510,8 @@ export class McpTools {
         name: 'GetAllocation',
         title: 'Investment allocation',
         description:
-          'What the investment accounts you can see hold, grouped by asset class, sector, account ' +
-          'or owner, each with its value and share of the whole (0.25 is 25%), as Investments ' +
+          'What the investment accounts you can see hold, grouped by asset class, sector, account, ' +
+          'tax treatment (taxable, tax-deferred, tax-free) or owner, each with its value and share of the whole (0.25 is 25%), as Investments ' +
           'shows it. A fund counts by what’s in it when Fiscus knows; unclassified lists funds ' +
           'counted as Other until their class is set (SetSecurityClass). An account whose ' +
           'contents aren’t known counts as Not broken down. Describes, never advises.',
@@ -521,7 +521,7 @@ export class McpTools {
           by: z
             .enum(ALLOCATION_DIMENSIONS)
             .optional()
-            .describe('"class" (the default), "sector", "account" or "owner"'),
+            .describe('"class" (the default), "sector", "account", "tax" or "owner"'),
         },
         run: async (ctx, a) => {
           const overview = await this.investments.overview(
