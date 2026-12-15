@@ -200,6 +200,24 @@ describe('holdingsMarketChanges (#144)', () => {
     expect(changes).toEqual([{ asOf: '2026-03-02', marketMinor: 3_000 }]);
   });
 
+  it('counts income paid into cash as the market, and a deposit as neither (#142)', () => {
+    const cash: SecurityPricing = { ...vti([]), cash: true };
+    const changes = holdingsMarketChanges(
+      [
+        { securityId: 'cash', date: '2026-03-02', type: 'transfer_in', quantity: 1000, price: 1 },
+        { securityId: 'cash', date: '2026-03-03', type: 'dividend', quantity: 12.5, price: 1 },
+        { securityId: 'cash', date: '2026-03-04', type: 'fee', quantity: -2, price: 1 },
+      ],
+      new Map([['cash', cash]]),
+      'USD',
+      '2026-03-04',
+    );
+    expect(changes).toEqual([
+      { asOf: '2026-03-03', marketMinor: 1_250 },
+      { asOf: '2026-03-04', marketMinor: -200 },
+    ]);
+  });
+
   it('counts the shares sold in the market of their last day', () => {
     const changes = holdingsMarketChanges(
       [

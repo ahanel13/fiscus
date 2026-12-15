@@ -10,11 +10,13 @@ import {
   DatePicker,
   Dialog,
   Form,
+  SegmentedControl,
   Select,
   SelectItem,
   TextField,
   toast,
 } from '../components/ui.js';
+import { ImportStatementForm } from './import-statement.js';
 import { TickerField } from './ticker-field.js';
 
 // Update holdings (#142): what an account entered by hand holds now, copied from the brokerage's
@@ -287,6 +289,8 @@ export function UpdateHoldingsDialog({
   onClose: () => void;
 }) {
   const [accountId, setAccountId] = useState(accounts[0]!.id);
+  // Typed in, as the positions page shows them, or read from the brokerage's files (#142).
+  const [how, setHow] = useState<'type' | 'file'>('type');
   return (
     <Dialog
       title="Update holdings"
@@ -304,15 +308,34 @@ export function UpdateHoldingsDialog({
             ))}
           </Select>
         ) : null}
-        <HoldingsEditor
-          key={accountId}
-          householdId={householdId}
-          data={data}
-          accountId={accountId}
-          currency={data.currency}
-          onDone={onClose}
-          onCancel={onClose}
+        <SegmentedControl
+          aria-label="How"
+          options={[
+            { value: 'type', label: 'Type them in' },
+            { value: 'file', label: 'From a file' },
+          ]}
+          value={how}
+          onChange={setHow}
         />
+        {how === 'file' ? (
+          <ImportStatementForm
+            key={accountId}
+            householdId={householdId}
+            accountId={accountId}
+            onDone={onClose}
+            onCancel={onClose}
+          />
+        ) : (
+          <HoldingsEditor
+            key={accountId}
+            householdId={householdId}
+            data={data}
+            accountId={accountId}
+            currency={data.currency}
+            onDone={onClose}
+            onCancel={onClose}
+          />
+        )}
       </div>
     </Dialog>
   );

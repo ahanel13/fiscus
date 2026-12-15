@@ -19,6 +19,7 @@ import {
   classify,
   type CreateInvestmentTransaction,
   type Holding,
+  type ImportStatement,
   type InvestmentPerformance,
   type InvestmentPerformanceQuery,
   type InvestmentsOverview,
@@ -27,11 +28,12 @@ import {
   minorUnitExponent,
   type Security,
   type SetClassification,
+  type StatementImport,
   todayIn,
   type UpdateHoldings,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, gt, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { AccountsService } from '../accounts/accounts.service.js';
 import { addDays, daysBetween } from '../common/dates.js';
@@ -64,8 +66,8 @@ export interface HoldingsUpdate {
 }
 
 /** Carries a dry run's result out of the transaction that's then rolled back. */
-class DryRun extends Error {
-  constructor(readonly result: HoldingsUpdate) {
+class DryRun<T = HoldingsUpdate> extends Error {
+  constructor(readonly result: T) {
     super('dry run');
   }
 }
@@ -74,6 +76,35 @@ class DryRun extends Error {
 const HOLDINGS_UPDATED = 'Holdings updated';
 const TRADE_TYPES = new Set(['buy', 'sell', 'split', 'transfer_in', 'transfer_out']);
 const OUT_TYPES = new Set(['sell', 'transfer_out']);
+/** What an imported row says when the brokerage gave it no words. */
+const TYPE_WORDS: Record<ImportStatement['activity'][number]['type'], string> = {
+  buy: 'Buy',
+  sell: 'Sell',
+  dividend: 'Dividend',
+  interest: 'Interest',
+  fee: 'Fee',
+  deposit: 'Deposit',
+  withdrawal: 'Withdrawal',
+  transfer_in: 'Transfer in',
+  transfer_out: 'Transfer out',
+  split: 'Split',
+  other: 'Other',
+};
+
+/** A ticker's type from the symbol directory (#142): a file that doesn't say. */
+async function directoryType(tx: Executor, ticker: string): Promise<Security['type']> {
+  const { rows } = await tx.execute<{ kind: string }>(
+    sql`SELECT kind FROM symbol_directory WHERE symbol = ${ticker.toUpperCase()}`,
+  );
+  const kind = rows[0]?.kind;
+  return kind === 'etf'
+    ? 'etf'
+    : kind === 'fund'
+      ? 'mutual_fund'
+      : kind === 'stock'
+        ? 'stock'
+        : 'other';
+}
 
 type SecurityRow = typeof securities.$inferSelect;
 const security = (s: SecurityRow): Security => ({
@@ -528,8 +559,330 @@ export class InvestmentsService {
     }
   }
 
+  /**
+   * One account of a brokerage's statement into an account entered by hand (#142): its activity,
+   * each with what it did to the cash, and its positions on `asOf`. Over the days the activity
+   * covers, it says what happened, so "Holdings updated" entries there are replaced; what was
+   * held the day before is worked back from the positions, and the positions on `asOf` are
+   * then matched as Update holdings would (nothing changes when the activity explains it all).
+   * Activity already in (by its id) is skipped, so a statement can be imported again.
+   */
+  async importStatement(
+    ctx: HouseholdContext,
+    accountId: string,
+    input: ImportStatement,
+    dryRun = false,
+  ): Promise<StatementImport> {
+    try {
+      return await this.scope.run(ctx, async (tx, activity) => {
+        const result = await this.#importStatement(tx, activity, ctx, accountId, input);
+        if (dryRun) throw new DryRun(result);
+        return result;
+      });
+    } catch (e) {
+      if (e instanceof DryRun) return { ...(e.result as StatementImport), dryRun: true };
+      throw e;
+    }
+  }
+
+  async #importStatement(
+    tx: Executor,
+    activity: HouseholdActivity,
+    ctx: HouseholdContext,
+    accountId: string,
+    input: ImportStatement,
+  ): Promise<StatementImport> {
+    const account = await this.#ownManual(tx, accountId);
+    const today = await this.#today(tx, ctx);
+    if (input.asOf && input.asOf > today) {
+      throw new Problem(422, 'future_date', 'The statement is for a day that hasn’t come');
+    }
+    const late = input.activity.find((a) => a.date > today);
+    if (late) throw new Problem(422, 'future_date', 'The statement has activity in the future');
+    const minorPerUnit = 10 ** minorUnitExponent(account.currency);
+    const units = (m: number) => m / minorPerUnit;
+    const problemsFound: string[] = [];
+
+    // Securities, by ticker or name; one the file doesn't type is typed by the symbol directory.
+    const resolved = new Map<string, SecurityRow>();
+    const resolve = async (s: ImportStatement['activity'][number]['security'] & object) => {
+      const key = s.ticker ? `t:${s.ticker.toUpperCase()}` : `n:${s.name.toLowerCase()}`;
+      let sec = resolved.get(key);
+      if (!sec) {
+        sec = await this.#securityFor(
+          tx,
+          ctx,
+          {
+            ...(s.ticker ? { ticker: s.ticker } : {}),
+            name: s.name,
+            type: s.type === 'other' && s.ticker ? await directoryType(tx, s.ticker) : s.type,
+          },
+          account.currency,
+        );
+        resolved.set(key, sec);
+      }
+      return sec;
+    };
+    const cash = await this.#cashFor(tx, ctx, account.currency);
+    const touched = new Map<string, SecurityRow>([[cash.id, cash]]);
+
+    const dates = input.activity.map((a) => a.date).sort();
+    const from = dates[0] ?? null;
+    const to = dates.at(-1) ?? null;
+    const asOf = input.asOf ?? to!;
+    const dayBefore = from ? addDays(from, -1) : null;
+
+    // Over what the activity covers, it says what happened: what Update holdings said there goes.
+    let replaced = 0;
+    if (from && dayBefore && input.positions) {
+      const gone = await tx
+        .delete(investmentTransactions)
+        .where(
+          and(
+            eq(investmentTransactions.accountId, accountId),
+            eq(investmentTransactions.description, HOLDINGS_UPDATED),
+            between(investmentTransactions.date, dayBefore, asOf),
+          ),
+        )
+        .returning({ securityId: investmentTransactions.securityId });
+      replaced = gone.length;
+      for (const g of gone) {
+        if (!g.securityId || touched.has(g.securityId)) continue;
+        const [sec] = await tx.select().from(securities).where(eq(securities.id, g.securityId));
+        if (sec) touched.set(sec.id, sec);
+      }
+    }
+
+    // The activity, each with what it did to the cash. A day's money in goes before its money
+    // out, so the cash never dips below what it held.
+    const known = new Set(
+      (
+        await tx
+          .select({ id: investmentTransactions.providerTransactionId })
+          .from(investmentTransactions)
+          .where(eq(investmentTransactions.accountId, accountId))
+      ).flatMap((r) => (r.id ? [r.id] : [])),
+    );
+    const inflow = (a: ImportStatement['activity'][number]) =>
+      a.amountMinor > 0 || a.type === 'transfer_in' || a.type === 'split' ? 0 : 1;
+    const ordered = [...input.activity].sort((a, b) =>
+      a.date < b.date ? -1 : a.date > b.date ? 1 : inflow(a) - inflow(b),
+    );
+    const base = Date.now();
+    let seq = 0;
+    let added = 0;
+    let skipped = 0;
+    const splits: { securityId: string; date: string; ratio: number }[] = [];
+    for (const a of ordered) {
+      if (known.has(a.id)) {
+        skipped++;
+        continue;
+      }
+      known.add(a.id);
+      added++;
+      const sec = a.security ? await resolve(a.security) : null;
+      if (sec) touched.set(sec.id, sec);
+      const row = (
+        securityId: string,
+        type: InvestmentTransaction['type'],
+        quantity: number | null,
+        price: number | null,
+        amountMinor: number,
+        suffix = '',
+      ) => ({
+        id: uuidv7(),
+        householdId: ctx.householdId,
+        accountId,
+        securityId,
+        date: a.date,
+        type,
+        quantity: quantity === null ? null : dec(quantity),
+        price: price === null ? null : dec(price),
+        amountMinor,
+        feesMinor: suffix ? 0 : a.feesMinor,
+        description: (a.description || TYPE_WORDS[a.type]).slice(0, 200),
+        source: 'manual' as const,
+        providerTransactionId: `${a.id}${suffix}`.slice(0, 120),
+        createdByMemberId: ctx.memberId,
+        createdAt: new Date(base + seq++),
+      });
+      const cashRow = (type: InvestmentTransaction['type'], signedUnits: number, suffix = '') =>
+        row(cash.id, type, signedUnits, 1, a.amountMinor, suffix);
+      const rows: ReturnType<typeof row>[] = [];
+      switch (a.type) {
+        case 'buy':
+        case 'sell': {
+          if (!sec || a.quantity === null) {
+            problemsFound.push(`A ${a.type} on ${a.date} has no security or shares: left out`);
+            added--;
+            continue;
+          }
+          const sell = a.type === 'sell';
+          rows.push(row(sec.id, a.type, sell ? -a.quantity : a.quantity, a.price, a.amountMinor));
+          if (a.amountMinor !== 0) {
+            const amount = units(Math.abs(a.amountMinor));
+            rows.push({
+              ...cashRow(sell ? 'transfer_in' : 'transfer_out', sell ? amount : -amount, ':cash'),
+              amountMinor: 0,
+            });
+          }
+          break;
+        }
+        case 'dividend':
+        case 'interest':
+        case 'other':
+          if (a.amountMinor !== 0) rows.push(cashRow(a.type, units(a.amountMinor)));
+          break;
+        case 'fee':
+          if (a.amountMinor !== 0) {
+            rows.push({
+              ...cashRow('fee', -units(Math.abs(a.amountMinor))),
+              amountMinor: -Math.abs(a.amountMinor),
+            });
+          }
+          break;
+        case 'deposit':
+        case 'withdrawal': {
+          const amount = units(Math.abs(a.amountMinor));
+          if (amount === 0) break;
+          rows.push(
+            a.amountMinor > 0 ? cashRow('transfer_in', amount) : cashRow('transfer_out', -amount),
+          );
+          break;
+        }
+        case 'transfer_in':
+        case 'transfer_out':
+          if (sec && a.quantity) {
+            rows.push(
+              row(sec.id, a.type, a.type === 'transfer_out' ? -a.quantity : a.quantity, null, 0),
+            );
+          }
+          break;
+        case 'split':
+          if (sec && a.quantity && a.quantity > 0) {
+            rows.push(row(sec.id, 'split', a.quantity, null, 0));
+            splits.push({ securityId: sec.id, date: a.date, ratio: a.quantity });
+          }
+          break;
+      }
+      if (rows.length) await tx.insert(investmentTransactions).values(rows);
+      else added--;
+    }
+
+    // What it held the day before the activity, worked back from the positions: what they say
+    // now, less what the activity added since (through its splits).
+    let opening: HoldingsUpdate['changes'] = [];
+    let closing: HoldingsUpdate['changes'] = [];
+    if (input.positions && input.asOf) {
+      const finals = new Map<
+        string,
+        { sec: SecurityRow; quantity: number; price: number | null }
+      >();
+      for (const p of input.positions) {
+        const sec = await resolve(p.security);
+        touched.set(sec.id, sec);
+        const had = finals.get(sec.id);
+        finals.set(sec.id, {
+          sec,
+          quantity: (had?.quantity ?? 0) + p.quantity,
+          price: p.price,
+        });
+      }
+      // What it holds that the positions don't list: none of it now.
+      const held = await tx
+        .select({ security: securities })
+        .from(holdings)
+        .innerJoin(securities, eq(securities.id, holdings.securityId))
+        .where(and(eq(holdings.accountId, accountId), sql`${holdings.quantity} <> 0`));
+      for (const { security: sec } of held) touched.set(sec.id, sec);
+      const all = [...touched.values()].filter((s) => s.id !== cash.id);
+      const finalOf = (sec: SecurityRow) => finals.get(sec.id)?.quantity ?? 0;
+      const cashFinal = units(input.cashMinor ?? 0);
+
+      if (dayBefore) {
+        const positions: UpdateHoldings['positions'] = [];
+        for (const sec of all) {
+          const factor = splits
+            .filter((x) => x.securityId === sec.id && x.date > dayBefore && x.date <= input.asOf!)
+            .reduce((f, x) => f * x.ratio, 1);
+          const before = await this.#quantityOn(tx, accountId, sec, dayBefore);
+          const now = await this.#netQuantityOn(tx, accountId, sec, input.asOf);
+          let open = Math.round((before + (finalOf(sec) - now) / factor) * 1e10) / 1e10;
+          if (open < 0) {
+            problemsFound.push(
+              `${sec.ticker ?? sec.name}: the activity adds more than the statement holds`,
+            );
+            open = 0;
+          }
+          positions.push({ securityId: sec.id, quantity: open });
+        }
+        const cashBefore = await this.#quantityOn(tx, accountId, cash, dayBefore);
+        const cashNow = await this.#netQuantityOn(tx, accountId, cash, input.asOf);
+        let cashOpen = cashBefore + (cashFinal - cashNow);
+        if (cashOpen < 0) {
+          problemsFound.push('Cash: the activity takes out more than the statement had');
+          cashOpen = 0;
+        }
+        const r = await this.#updateHoldings(tx, activity, ctx, accountId, {
+          date: dayBefore,
+          positions,
+          cashMinor: Math.round(cashOpen * minorPerUnit),
+        });
+        opening = r.changes;
+      }
+      const r = await this.#updateHoldings(tx, activity, ctx, accountId, {
+        date: input.asOf,
+        positions: all.map((sec) => {
+          const f = finals.get(sec.id);
+          // A fund no provider prices (no ticker) takes the statement's price, as typed in.
+          return {
+            securityId: sec.id,
+            quantity: finalOf(sec),
+            ...(f && f.price !== null && !sec.ticker ? { price: f.price } : {}),
+          };
+        }),
+        cashMinor: input.cashMinor ?? 0,
+      });
+      closing = r.changes;
+    }
+
+    for (const sec of touched.values()) await this.#replay(tx, ctx, accountId, sec);
+    await this.#revalue(tx, ctx, [accountId]);
+    await activity.record({
+      action: 'investment_statement.imported',
+      targetType: 'account',
+      targetId: accountId,
+      accountId,
+      metadata: { from, to, asOf: input.asOf, added, skipped, replaced },
+    });
+    return {
+      dryRun: false,
+      from,
+      to,
+      added,
+      skipped,
+      replaced,
+      opening,
+      closing,
+      problems: problemsFound,
+    };
+  }
+
   /** What an account held of a security at the end of a day, from its trades. */
   async #quantityOn(tx: Executor, accountId: string, sec: SecurityRow, date: string) {
+    return (await this.#replayOn(tx, accountId, sec, date)).quantity;
+  }
+
+  /**
+   * The same, less what went out that wasn't there (#142): negative when the trades sold or spent
+   * more than they'd brought in, so what was held before them can be worked back.
+   */
+  async #netQuantityOn(tx: Executor, accountId: string, sec: SecurityRow, date: string) {
+    const r = await this.#replayOn(tx, accountId, sec, date);
+    return Math.round((r.quantity - r.oversold) * 1e10) / 1e10;
+  }
+
+  async #replayOn(tx: Executor, accountId: string, sec: SecurityRow, date: string) {
     const rows = await tx
       .select()
       .from(investmentTransactions)
@@ -552,7 +905,7 @@ export class InvestmentsService {
         feesMinor: t.feesMinor,
       })),
       10 ** minorUnitExponent(sec.currency),
-    ).quantity;
+    );
   }
 
   /** The household's cash in a currency, or a new one. */

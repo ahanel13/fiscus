@@ -258,7 +258,21 @@ out, and its dividends are interest. A reinvested dividend is the income in, the
 it. A row with no id of its own (CSV) gets one from its contents, so the same row imported twice
 is skipped. A split in a CSV is left to the positions, which say what's held. Built from the
 OFX 2.1.1 spec and the brokerages' download layouts, with made-up files in each layout as tests.
-Next: importing a statement into an account entered by hand.
+
+*As built (#142, step 2):* **Update holdings → From a file** imports a statement into an
+account entered by hand. Drop the files (Fidelity's two CSVs together), pick the account in them
+when there are several, and a preview says what it would do before anything changes:
+- **Activity** comes in with what it did to the account's **cash**: a buy takes cash out, a sell
+  or a deposit puts it in. A dividend, interest or a fee paid into or out of the cash is the
+  market's in performance, not money put in. Activity already in is skipped, by its id.
+- Over the days the activity covers it says what happened, so **"Holdings updated" entries
+  there are replaced**. What was held the day before is **worked back from the positions**
+  (what they hold now, less what the activity added), and recorded as held then: shares there
+  before the file's history don't count as bought in it.
+- The positions on their day are then matched as Update holdings would: nothing changes when
+  the activity explains them, and what doesn't add up is said.
+- A security with no ticker (a 401(k)'s trust) takes the statement's price, as typed in; one
+  the file doesn't type is typed by the symbol directory.
 
 *As built (#142):* the **Ticker** box suggests as you type, in Update holdings and Add a trade:
 the household's own securities first, then **US-listed symbols** from Nasdaq's public symbol

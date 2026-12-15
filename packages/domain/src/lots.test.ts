@@ -76,4 +76,41 @@ describe('replayLots (#142, I4, I5)', () => {
     ]);
     expect(r).toMatchObject({ quantity: 0, oversold: 2, costBasisMinor: 0 });
   });
+
+  it('adds income paid into cash, and takes a fee out of it (#142)', () => {
+    const r = replayLots(
+      [
+        {
+          id: 'd',
+          date: '2026-01-02',
+          type: 'transfer_in',
+          quantity: 100,
+          price: 1,
+          amountMinor: 10_000,
+          feesMinor: 0,
+        },
+        {
+          id: 'i',
+          date: '2026-01-03',
+          type: 'interest',
+          quantity: 0.5,
+          price: 1,
+          amountMinor: 50,
+          feesMinor: 0,
+        },
+        {
+          id: 'f',
+          date: '2026-01-04',
+          type: 'fee',
+          quantity: -3,
+          price: 1,
+          amountMinor: -300,
+          feesMinor: 0,
+        },
+      ],
+      100,
+    );
+    expect(r.quantity).toBe(97.5);
+    expect(r.costBasisMinor).toBe(9_750);
+  });
 });

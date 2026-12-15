@@ -117,6 +117,32 @@ export function replayLots(
         if (price !== null) price = price / ratio;
         break;
       }
+      case 'dividend':
+      case 'interest':
+      case 'fee':
+      case 'other': {
+        // Income into or out of an imported account's cash (#142): its units, signed.
+        const units = t.quantity ?? 0;
+        if (units > 0) {
+          lots.push({
+            transactionId: t.id,
+            acquiredOn: t.date,
+            quantity: q(units),
+            remaining: q(units),
+            costMinor: Math.round(units * (t.price ?? 1) * minorPerUnit),
+          });
+        } else if (units < 0) {
+          let left = -units;
+          for (const lot of lots) {
+            if (left <= 0) break;
+            const take = Math.min(lot.remaining, left);
+            lot.remaining = q(lot.remaining - take);
+            left = q(left - take);
+          }
+          if (left > 0) oversold = q(oversold + left);
+        }
+        break;
+      }
       default:
         break;
     }

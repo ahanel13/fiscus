@@ -22,6 +22,8 @@ import { and, asc, eq, inArray, isNotNull, isNull, min, or, sql } from 'drizzle-
 // the revalue and for what refuses balances entered by hand (`holdingsValuedFrom`).
 
 const TRADE_TYPES = ['buy', 'sell', 'split', 'transfer_in', 'transfer_out'] as const;
+/** Income into or out of an imported account's cash (#142): with a quantity, it changes it. */
+const CASH_INCOME_TYPES = ['dividend', 'interest', 'fee', 'other'] as const;
 const VALUED_TYPES = ['investment', 'crypto'] as const;
 
 export interface RevalueResult {
@@ -151,7 +153,13 @@ export async function loadHoldings(
       and(
         inArray(investmentTransactions.accountId, [...ids]),
         isNotNull(investmentTransactions.securityId),
-        inArray(investmentTransactions.type, [...TRADE_TYPES]),
+        or(
+          inArray(investmentTransactions.type, [...TRADE_TYPES]),
+          and(
+            inArray(investmentTransactions.type, [...CASH_INCOME_TYPES]),
+            isNotNull(investmentTransactions.quantity),
+          ),
+        ),
       ),
     )
     .orderBy(asc(investmentTransactions.date), asc(investmentTransactions.createdAt));
