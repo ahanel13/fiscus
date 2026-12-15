@@ -632,6 +632,7 @@ const SAMPLE_CARD: Account = {
   name: 'Visa',
   type: 'credit',
   subtype: null,
+  taxTreatment: null,
   currency: 'USD',
   mask: '4821',
   visibility: 'full',

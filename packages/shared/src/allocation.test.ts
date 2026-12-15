@@ -40,6 +40,8 @@ const overview: InvestmentsOverview = {
       manual: true,
       yours: true,
       ownerIds: ['me'],
+      taxTreatment: 'roth',
+      taxTreatmentGuessed: false,
     },
     {
       id: 'joint',
@@ -49,6 +51,8 @@ const overview: InvestmentsOverview = {
       manual: true,
       yours: true,
       ownerIds: ['me', 'sam'],
+      taxTreatment: 'taxable',
+      taxTreatmentGuessed: true,
     },
     {
       id: 'sams',
@@ -58,6 +62,8 @@ const overview: InvestmentsOverview = {
       manual: false,
       yours: false,
       ownerIds: ['sam'],
+      taxTreatment: 'traditional',
+      taxTreatmentGuessed: true,
     },
   ],
   holdings: [
@@ -117,5 +123,13 @@ describe('allocate (#145, I6, I9)', () => {
       ['Ours', 40_000],
       ['Sam’s', 10_000],
     ]);
+  });
+
+  it('groups by tax treatment, from balances (#169)', () => {
+    expect(byKey(allocate(overview, 'tax', names, 'me'))).toEqual({
+      tax_free: 60_000,
+      taxable: 40_000,
+      tax_deferred: 10_000,
+    });
   });
 });

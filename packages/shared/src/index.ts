@@ -33,3 +33,4 @@ export * from './payoff.js';
 export * from './goal-progress.js';
 export * from './asset-classes.js';
 export * from './allocation.js';
+export * from './tax-treatment.js';

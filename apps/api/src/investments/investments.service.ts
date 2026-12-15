@@ -17,6 +17,7 @@ import {
 } from '@fiscus/ledger';
 import {
   classify,
+  guessTaxTreatment,
   type CreateInvestmentTransaction,
   type Holding,
   type ImportStatement,
@@ -252,6 +253,8 @@ export class InvestmentsService {
           manual: !conn.get(a.id),
           yours: levels.get(a.id) === 'owner',
           ownerIds: a.owners.map((o) => o.memberId),
+          taxTreatment: a.taxTreatment ?? guessTaxTreatment(a.type, a.name, a.subtype),
+          taxTreatmentGuessed: a.taxTreatment === null,
         })),
         holdings: list,
       };

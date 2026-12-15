@@ -52,11 +52,13 @@ export function Allocation({
     { value: 'class', label: 'Asset class' },
     { value: 'sector', label: 'Sector' },
     { value: 'account', label: 'Account' },
+    { value: 'tax', label: 'Tax' },
     ...(owners ? [{ value: 'owner' as const, label: 'Owner' }] : []),
   ];
   const shown = by === 'owner' && !owners ? 'class' : by;
   const a = allocate(overview, shown, names, you);
   const unclassified = overview.holdings.filter((h) => h.classification.source === 'unknown');
+  const guessed = overview.accounts.filter((a) => a.taxTreatmentGuessed).map((a) => a.name);
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -111,6 +113,12 @@ export function Allocation({
           <p>
             Not broken down: {a.notBrokenDown.join(', ')}. What’s in{' '}
             {a.notBrokenDown.length === 1 ? 'it' : 'them'} isn’t known here, only the balance.
+          </p>
+        ) : null}
+        {shown === 'tax' && guessed.length > 0 ? (
+          <p>
+            Guessed from {guessed.length === 1 ? 'its name' : 'their names'}: {guessed.join(', ')}.
+            Set how each is taxed in its settings.
           </p>
         ) : null}
         {(shown === 'class' || shown === 'sector') && a.unpriced > 0 ? (

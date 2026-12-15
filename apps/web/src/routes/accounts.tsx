@@ -8,8 +8,9 @@ import type {
   Household,
   HouseholdMember,
   OwnersFrom,
+  TaxTreatment,
 } from '@fiscus/shared';
-import { ownersFromDefault } from '@fiscus/shared';
+import { guessTaxTreatment, ownersFromDefault, TAX_TREATMENT_LABELS } from '@fiscus/shared';
 import {
   keepPreviousData,
   useInfiniteQuery,
@@ -1467,6 +1468,9 @@ function AccountDetails({ account, members }: { account: Account; members: House
 /** The reviewer select's "anyone who can": no reviewer. */
 const ANYONE = 'anyone';
 
+/** The tax treatment select's "guess it" choice: no treatment set. */
+const GUESS = '__guess';
+
 function AccountSettings({
   account,
   household,
@@ -1483,6 +1487,7 @@ function AccountSettings({
   const [form, setForm] = useState({
     name: account.name,
     type: account.type,
+    taxTreatment: account.taxTreatment,
     notes: account.notes ?? '',
     visibility: account.visibility,
     includeInNetWorth: account.includeInNetWorth,
@@ -1597,6 +1602,30 @@ function AccountSettings({
               </SelectItem>
             ))}
           </Select>
+          {form.type === 'investment' || form.type === 'crypto' ? (
+            // How it's taxed (#169): allocation groups by it, and planning will use it.
+            <Select
+              label="Tax treatment"
+              value={form.taxTreatment ?? GUESS}
+              onChange={(v) => set({ taxTreatment: v === GUESS ? null : (v as TaxTreatment) })}
+              description="Taxable, pre-tax, or Roth: allocation shows what you hold by it."
+            >
+              {[
+                <SelectItem key={GUESS} id={GUESS}>
+                  {`From its name: ${
+                    TAX_TREATMENT_LABELS[
+                      guessTaxTreatment(form.type, form.name, account.subtype)
+                    ].split(':')[0]
+                  }`}
+                </SelectItem>,
+                ...(['taxable', 'traditional', 'roth', 'hsa', 'pension'] as const).map((t) => (
+                  <SelectItem key={t} id={t}>
+                    {TAX_TREATMENT_LABELS[t]}
+                  </SelectItem>
+                )),
+              ]}
+            </Select>
+          ) : null}
           {members.length > 1 ? (
             <VisibilityPicker
               value={form.visibility}
