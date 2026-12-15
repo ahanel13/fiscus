@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { z } from 'zod';
 import type { TaxTreatment } from '../tax-treatment.js';
+import { type Benchmark, benchmarkSchema } from '../benchmarks.js';
 import { type AssetClass, assetClassSchema, type Classification } from '../asset-classes.js';
 import { ACTIVITY_TYPES } from '../imports/brokerage.js';
 import { optionalRangeFields, type RangeMeta } from '../ranges.js';
@@ -316,6 +317,8 @@ export const investmentPerformanceQuerySchema = z
   .object({
     lens: lensSchema.default('all'),
     accountId: z.uuid().optional(),
+    /** What to compare the time-weighted return with (#147). */
+    benchmark: benchmarkSchema.optional(),
     ...optionalRangeFields,
   })
   .and(dateWindowSchema);
@@ -349,6 +352,12 @@ export interface InvestmentPerformance {
    * The returns are over the time from it; a yearly one only when that's a year or more.
    */
   measuredFrom: string;
+  /**
+   * The benchmark asked for (#147), over the same days: its return from `from` (the measured
+   * start, or the day the server's prices for it start, when that's later) through the end.
+   * Null when none was asked for, or there are no prices for it yet.
+   */
+  benchmark: { name: Benchmark; label: string; from: string; return: number } | null;
   /** The value, and the start value plus what was put in since: the chart's two lines. */
   series: { asOf: string; valueMinor: number; contributedMinor: number }[];
   range: RangeMeta;

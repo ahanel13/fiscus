@@ -60,14 +60,14 @@ describe('price refresh (worker)', () => {
       },
     };
     const refresh = new PriceRefresh(h.worker.db, h.crypto, { provider, spacingMs: 0 }, silent);
-    expect(await refresh.pass()).toBe(1);
-    // Held tickers only, upper-cased; nothing about who holds them.
-    expect(asked).toEqual(['AAPL', 'VTI']);
-    expect(await q(`SELECT symbol, as_of::text, close::text FROM prices`)).toEqual([
-      { symbol: 'VTI', as_of: '2026-12-07', close: '301.2500000000' },
-    ]);
+    expect(await refresh.pass()).toBe(4);
+    // Held tickers, upper-cased, and the benchmarks' (#147); nothing about who holds them.
+    expect(asked).toEqual(['AAPL', 'BND', 'SPY', 'VT', 'VTI']);
+    expect(
+      await q(`SELECT symbol, as_of::text, close::text FROM prices WHERE symbol = 'VTI'`),
+    ).toEqual([{ symbol: 'VTI', as_of: '2026-12-07', close: '301.2500000000' }]);
     expect(await refresh.pass()).toBe(0);
-    expect(asked).toHaveLength(2);
+    expect(asked).toHaveLength(5);
 
     // Held from later in the day: priced at the next look, not tomorrow. AAPL, which the
     // provider didn't know, isn't asked again today.
@@ -83,7 +83,7 @@ describe('price refresh (worker)', () => {
       [h.householdId, account, id],
     );
     expect(await refresh.pass()).toBe(1);
-    expect(asked.slice(2)).toEqual(['NEWT']);
+    expect(asked.slice(5)).toEqual(['NEWT']);
     await h.owner.query(`DELETE FROM prices WHERE symbol = 'NEWT'`);
     await h.owner.query(`DELETE FROM securities WHERE id = $1`, [id]);
   });
@@ -97,7 +97,7 @@ describe('price refresh (worker)', () => {
     };
     const refresh = new PriceRefresh(h.worker.db, h.crypto, { provider, spacingMs: 0 }, silent);
     expect(await refresh.pass()).toBe(0);
-    expect(await q(`SELECT count(*)::int AS n FROM prices`)).toEqual([{ n: 1 }]);
+    expect(await q(`SELECT count(*)::int AS n FROM prices`)).toEqual([{ n: 4 }]);
   });
 
   it('does nothing with no provider set up', async () => {
