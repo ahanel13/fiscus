@@ -16,6 +16,7 @@ import {
   revalueHoldingAccounts,
 } from '@fiscus/ledger';
 import {
+  classify,
   type CreateInvestmentTransaction,
   type Holding,
   type InvestmentPerformance,
@@ -25,6 +26,7 @@ import {
   type Lens,
   minorUnitExponent,
   type Security,
+  type SetClassification,
   todayIn,
   type UpdateHoldings,
 } from '@fiscus/shared';
@@ -157,6 +159,7 @@ export class InvestmentsService {
           costBasisMinor: 0,
           gainMinor: null,
           positions: [],
+          classification: classify(s),
         };
         m.positions.push({
           accountId: holding.accountId,
@@ -217,6 +220,7 @@ export class InvestmentsService {
           detail: a.yourAccess !== 'balance_only',
           manual: !conn.get(a.id),
           yours: levels.get(a.id) === 'owner',
+          ownerIds: a.owners.map((o) => o.memberId),
         })),
         holdings: list,
       };
@@ -619,6 +623,37 @@ export class InvestmentsService {
         targetType: 'security',
         targetId: securityId,
         metadata: price ? { price: price.price } : {},
+      });
+    });
+  }
+
+  /**
+   * The household's asset class and sector for a security (#145, I7), over Fiscus's own; null
+   * goes back to it. Every security in the household with its ticker takes it, as holdings
+   * merge by ticker (I1).
+   */
+  async setClassification(
+    ctx: HouseholdContext,
+    securityId: string,
+    input: SetClassification,
+  ): Promise<void> {
+    if (ctx.role === 'viewer') throw problems.forbidden('Viewers don’t classify securities.');
+    await this.scope.run(ctx, async (tx, activity) => {
+      const [sec] = await tx.select().from(securities).where(eq(securities.id, securityId));
+      if (!sec) throw problems.notFound();
+      await tx
+        .update(securities)
+        .set({ assetClass: input.assetClass, sector: input.sector })
+        .where(
+          sec.ticker
+            ? sql`upper(${securities.ticker}) = upper(${sec.ticker})`
+            : eq(securities.id, securityId),
+        );
+      await activity.record({
+        action: 'security.classified',
+        targetType: 'security',
+        targetId: securityId,
+        metadata: { assetClass: input.assetClass, sector: input.sector !== null },
       });
     });
   }

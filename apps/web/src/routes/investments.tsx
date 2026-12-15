@@ -23,6 +23,7 @@ import { TickerField } from './ticker-field.js';
 import { UpdateHoldingsDialog } from './update-holdings.js';
 import { householdQuery, membersQuery } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
+import { Allocation, Classify, classLabel } from './investments-allocation.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { PerformanceChart } from '../components/PerformanceChart.js';
 import { rangeParams, type RangeSelection, selectionLabel } from '../lib/ranges.js';
@@ -116,6 +117,7 @@ export function InvestmentsPage() {
   const members = useQuery(membersQuery(householdId)).data ?? [];
   const data = useQuery(investmentsQuery(householdId)).data;
   const range = useRange(household, 'investments', 'last_12m');
+  const [classifying, setClassifying] = useState<Holding | null>(null);
   const [adding, setAdding] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [pricing, setPricing] = useState<Holding | null>(null);
@@ -184,6 +186,12 @@ export function InvestmentsPage() {
             </ul>
           </Card>
           <Performance householdId={householdId} range={range} />
+          <Allocation
+            overview={data}
+            members={members}
+            you={household.you.memberId}
+            onClassify={setClassifying}
+          />
           <Card>
             <h2 className="mb-3 font-semibold">Holdings</h2>
             {data.holdings.length === 0 ? (
@@ -214,6 +222,19 @@ export function InvestmentsPage() {
                           {h.security.ticker ? (
                             <span className="block text-muted">{h.security.name}</span>
                           ) : null}
+                          {household.you.role === 'viewer' ? (
+                            <span className="block text-xs text-muted">{classLabel(h)}</span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="-ml-2 h-auto min-h-0 px-2 py-0.5 text-xs font-normal text-muted underline decoration-dotted underline-offset-2"
+                              onPress={() => setClassifying(h)}
+                              aria-label={`${classLabel(h)}: change what ${h.security.ticker ?? h.security.name} is`}
+                            >
+                              {classLabel(h)}
+                            </Button>
+                          )}
                           <span className="block text-xs text-muted">
                             {h.positions
                               .map((p) => `${p.accountName}: ${qty(p.quantity)}`)
@@ -262,6 +283,13 @@ export function InvestmentsPage() {
           </Card>
         </>
       )}
+      {classifying ? (
+        <Classify
+          householdId={householdId}
+          holding={classifying}
+          onClose={() => setClassifying(null)}
+        />
+      ) : null}
       {pricing ? (
         <SetPrice householdId={householdId} holding={pricing} onClose={() => setPricing(null)} />
       ) : null}
