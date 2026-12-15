@@ -1,0 +1,10 @@
+Account Number,Account Name,Symbol,Description,Quantity,Last Price,Last Price Change,Current Value,Today's Gain/Loss Dollar,Today's Gain/Loss Percent,Total Gain/Loss Dollar,Total Gain/Loss Percent,Percent Of Account,Cost Basis Total,Average Cost Basis,Type
+Z11112222,Individual,SPAXX**,HELD IN MONEY MARKET,,,,$1234.56,,,,,10.00%,,,Cash,
+Z11112222,Individual,VTI,VANGUARD INDEX FDS TOTAL STK MKT,20,$310.00,+$1.20,$6200.00,+$24.00,+0.39%,+$400.00,+6.90%,50.00%,$5800.00,$290.00,Cash,
+Z11112222,Individual,FXAIX,FIDELITY 500 INDEX FUND,"1,000.5",$20.00,-$0.10,"$20,010.00",-$100.05,-0.50%,+$2010.00,+11.17%,40.00%,"$18,000.00",$17.99,Cash,
+Z11112222,Individual,Pending Activity,,,,,-$50.00,,,,,,,,,
+238765432,ROTH IRA,AAPL,APPLE INC,3,$250.00,+$1.00,$750.00,+$3.00,+0.40%,,,100.00%,--,--,Cash,
+
+"The data and information in this spreadsheet is provided to you solely for your use and is not for distribution."
+"Brokerage services are provided by an example broker."
+"Date downloaded Dec-12-2026 10:15 a.m ET"

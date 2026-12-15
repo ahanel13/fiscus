@@ -245,14 +245,17 @@ interface Open {
   children: boolean;
 }
 
-interface Events {
+export interface OfxEvents {
   start(name: string, line: number): void;
   /** `value` is the leaf's text, or null for an element with children. */
   end(name: string, line: number, value: string | null): void;
 }
 
-/** Splits the text into elements, calling `events` in document order. Linear in the text. */
-function tokenize(text: string, events: Events): void {
+/**
+ * Splits the text into elements, calling `events` in document order. Linear in the text. Also
+ * read by the investment statements' parser (#142).
+ */
+export function tokenizeOfx(text: string, events: OfxEvents): void {
   const stack: Open[] = [];
   const n = text.length;
   let line = 1;
@@ -465,7 +468,7 @@ export function parseOfx(input: string): OfxFile {
     });
   };
 
-  tokenize(text, {
+  tokenizeOfx(text, {
     start(name, line) {
       if (AGGREGATES.has(name)) path.push(name);
       if (name === 'OFX') sawOfx = true;
