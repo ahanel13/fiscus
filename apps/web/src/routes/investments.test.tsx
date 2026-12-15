@@ -28,6 +28,7 @@ vi.mock(import('@tanstack/react-router'), async (original) => ({
 const overview: InvestmentsOverview = {
   currency: 'USD',
   totalMinor: 1_234_500,
+  target: null,
   accounts: [
     {
       id: 'a',
@@ -122,5 +123,27 @@ describe('InvestmentsPage', () => {
       'href',
       '/h/hh/accounts/b',
     );
+  });
+
+  it('shows each class against the target mix, and what stands out (#148)', async () => {
+    const withTarget = { ...overview, target: { us_stocks: 60, bonds: 40 } };
+    vi.stubGlobal('fetch', async (url: string) => {
+      const path = new URL(url, 'http://x').pathname;
+      if (path.endsWith('/investments')) return new Response(JSON.stringify({ data: withTarget }));
+      if (path.endsWith('/households/hh')) {
+        return new Response(JSON.stringify({ data: { you: { memberId: 'me', role: 'owner' } } }));
+      }
+      if (path.endsWith('/preferences')) return new Response(JSON.stringify({ data: {} }));
+      return new Response(JSON.stringify({ data: [] }));
+    });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <InvestmentsPage />
+      </QueryClientProvider>,
+    );
+    const bars = await screen.findByRole('list', { name: 'Allocation by class' });
+    // Bonds are aimed for and held nowhere: 40 points under.
+    expect(bars).toHaveTextContent('Target 40%, 40 points under');
+    expect(screen.getByRole('button', { name: 'Change the target mix' })).toBeInTheDocument();
   });
 });

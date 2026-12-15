@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type AllocationTarget,
+  allocationTargetSchema,
   type CreateInvestmentTransaction,
   createInvestmentTransactionSchema,
   type ImportStatement,
@@ -68,6 +70,16 @@ export class InvestmentsController {
     q: { lens: z.infer<typeof lensSchema> },
   ): Promise<{ data: InvestmentsOverview }> {
     return { data: await this.investments.overview(ctx, q.lens) };
+  }
+
+  /** The household's target mix of asset classes (#148, I7); null clears it. */
+  @Put('investments/target')
+  @HttpCode(204)
+  async setTarget(
+    @Household() ctx: HouseholdContext,
+    @Body(new ZodPipe(allocationTargetSchema)) body: { target: AllocationTarget | null },
+  ): Promise<void> {
+    await this.investments.setTarget(ctx, body.target);
   }
 
   /** How the investment accounts in view did over a range (#144), or one of them. */

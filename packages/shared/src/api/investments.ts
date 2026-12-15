@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { z } from 'zod';
 import type { TaxTreatment } from '../tax-treatment.js';
-import { assetClassSchema, type Classification } from '../asset-classes.js';
+import { type AssetClass, assetClassSchema, type Classification } from '../asset-classes.js';
 import { ACTIVITY_TYPES } from '../imports/brokerage.js';
 import { optionalRangeFields, type RangeMeta } from '../ranges.js';
 import { dateWindowSchema, isoDateSchema, lensSchema } from './accounts.js';
@@ -99,6 +99,8 @@ export interface InvestmentsOverview {
     taxTreatmentGuessed: boolean;
   }[];
   holdings: Holding[];
+  /** The household's target mix (#148, I7), whole percent by asset class; null when none. */
+  target: Partial<Record<AssetClass, number>> | null;
 }
 
 const decimal = z
