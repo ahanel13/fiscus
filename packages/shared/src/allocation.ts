@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ASSET_CLASS_LABELS, type AssetClass } from './asset-classes.js';
 import type { InvestmentsOverview } from './api/investments.js';
+import { TAX_GROUP_LABELS, taxGroupOf } from './tax-treatment.js';
 
-// What you own, grouped (#145, investments walkthrough §2, I9): by asset class, sector, account
-// or owner, from what Investments shows. Holdings are counted at their value, a fund split by
+// What you own, grouped (#145, investments walkthrough §2, I9): by asset class, sector, account,
+// tax treatment (#169) or owner, from what Investments shows. Holdings are counted at their value, a fund split by
 // what's in it (I6). An account whose contents you can't see (shared as a balance only, or a
 // bank that sends only a balance) counts its balance as "Not broken down" by class and sector.
 
-export const ALLOCATION_DIMENSIONS = ['class', 'sector', 'account', 'owner'] as const;
+export const ALLOCATION_DIMENSIONS = ['class', 'sector', 'account', 'tax', 'owner'] as const;
 export type AllocationDimension = (typeof ALLOCATION_DIMENSIONS)[number];
 
 export interface AllocationSlice {
@@ -52,11 +53,15 @@ export function allocate(
   const notBrokenDown: string[] = [];
   let unpriced = 0;
 
-  if (by === 'account' || by === 'owner') {
+  if (by === 'account' || by === 'owner' || by === 'tax') {
     for (const a of overview.accounts) {
       const value = a.balanceMinor ?? 0;
       if (by === 'account') add(a.id, a.name, value);
-      else if (a.ownerIds.length === 1) {
+      else if (by === 'tax') {
+        // Taxable, tax-deferred or tax-free, by how the account is taxed (#169).
+        const group = taxGroupOf(a.taxTreatment);
+        add(group, TAX_GROUP_LABELS[group], value);
+      } else if (a.ownerIds.length === 1) {
         const id = a.ownerIds[0]!;
         add(id, id === you ? 'Yours' : `${members.get(id) ?? 'Someone'}’s`, value);
       } else add('ours', 'Ours', value);

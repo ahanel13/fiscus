@@ -200,6 +200,43 @@ describe('investments', () => {
     expect(accounts.find((a: { id: string }) => a.id === ids.annIra).ownerIds).toEqual([ids.ann]);
   });
 
+  it('says how each account is taxed: as set, or guessed from its name (#169)', async () => {
+    const accountsOf = async () =>
+      (await ann.get(`${base()}/investments`)).body.data.accounts as {
+        id: string;
+        taxTreatment: string;
+        taxTreatmentGuessed: boolean;
+      }[];
+    // "Ann’s IRA" reads as a traditional IRA until it's set.
+    expect((await accountsOf()).find((a) => a.id === ids.annIra)).toMatchObject({
+      taxTreatment: 'traditional',
+      taxTreatmentGuessed: true,
+    });
+    const { version } = (await ann.get(`${base()}/accounts/${ids.annIra}`)).body.data;
+    const res = await ann.request(
+      'PATCH',
+      `${base()}/accounts/${ids.annIra}`,
+      { taxTreatment: 'roth' },
+      { headers: { 'if-match': `"v${version}"` } },
+    );
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.data.taxTreatment).toBe('roth');
+    expect((await accountsOf()).find((a) => a.id === ids.annIra)).toMatchObject({
+      taxTreatment: 'roth',
+      taxTreatmentGuessed: false,
+    });
+    expect(
+      (
+        await ann.request(
+          'PATCH',
+          `${base()}/accounts/${ids.annIra}`,
+          { taxTreatment: 'offshore' },
+          { headers: { 'if-match': `"v${version + 1}"` } },
+        )
+      ).status,
+    ).toBe(422);
+  });
+
   it('shows a balance-only account’s balance, never what’s in it (I9)', async () => {
     await trade(ann, ids.annSecret!, {
       date: '2026-04-01',

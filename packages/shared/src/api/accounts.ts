@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { z } from 'zod';
 import { optionalRangeFields, type RangeMeta } from '../ranges.js';
+import { type TaxTreatment, taxTreatmentSchema } from '../tax-treatment.js';
 import { currencyCodeSchema, type FinanceStyle } from './households.js';
 
 // Accounts, ownership, visibility, balances, and net worth
@@ -103,6 +104,8 @@ export const updateAccountSchema = z
      */
     type: accountTypeSchema,
     subtype: z.string().trim().min(1).max(60).nullable(),
+    /** How it's taxed (#169, ADR 0010 §2); null goes back to the guess from its type and name. */
+    taxTreatment: taxTreatmentSchema.nullable(),
     visibility: accountVisibilitySchema,
     balanceMode: balanceModeSchema,
     includeInNetWorth: z.boolean(),
@@ -219,6 +222,8 @@ export interface Account {
   name: string;
   type: AccountType;
   subtype: string | null;
+  /** How it's taxed, as set (#169); null when it isn't, and `guessTaxTreatment` stands in. */
+  taxTreatment: TaxTreatment | null;
   currency: string;
   mask: string | null;
   visibility: AccountVisibility;

@@ -34,6 +34,17 @@ export const accountType = pgEnum('account_type', [
   'crypto',
   'other',
 ]);
+/** How it's taxed (#169, ADR 0010 §2); null until set, when it's guessed from its type and name. */
+export const taxTreatment = pgEnum('tax_treatment', [
+  'taxable',
+  'traditional',
+  'roth',
+  'hsa',
+  'pension',
+  'cash',
+  'property',
+  'debt',
+]);
 export const accountVisibility = pgEnum('account_visibility', [
   'full',
   'view_only',
@@ -81,6 +92,7 @@ export const accounts = pgTable(
     officialName: text(),
     type: accountType().notNull(),
     subtype: text(),
+    taxTreatment: taxTreatment(),
     currency: char({ length: 3 }).notNull(),
     maskLast4: char({ length: 4 }),
     /** Full account number, encrypted with the household key; owners only. */

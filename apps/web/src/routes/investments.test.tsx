@@ -37,6 +37,8 @@ const overview: InvestmentsOverview = {
       manual: true,
       yours: true,
       ownerIds: ['me'],
+      taxTreatment: 'taxable',
+      taxTreatmentGuessed: true,
     },
     {
       id: 'b',
@@ -46,6 +48,8 @@ const overview: InvestmentsOverview = {
       manual: true,
       yours: false,
       ownerIds: ['sam'],
+      taxTreatment: 'taxable',
+      taxTreatmentGuessed: true,
     },
   ],
   holdings: [

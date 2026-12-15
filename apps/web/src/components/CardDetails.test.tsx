@@ -9,6 +9,7 @@ const card = (fields: Partial<Account> = {}): Account => ({
   name: 'Visa',
   type: 'credit',
   subtype: null,
+  taxTreatment: null,
   currency: 'USD',
   mask: '4821',
   visibility: 'full',

@@ -1016,6 +1016,13 @@
       "when": 1797035240025,
       "tag": "0146_security_classification",
       "breakpoints": true
+    },
+    {
+      "idx": 145,
+      "version": "7",
+      "when": 1797373976660,
+      "tag": "0147_tax_treatment",
+      "breakpoints": true
     }
   ]
 }

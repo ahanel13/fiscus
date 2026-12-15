@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { z } from 'zod';
+import type { TaxTreatment } from '../tax-treatment.js';
 import { assetClassSchema, type Classification } from '../asset-classes.js';
 import { ACTIVITY_TYPES } from '../imports/brokerage.js';
 import { optionalRangeFields, type RangeMeta } from '../ranges.js';
@@ -93,6 +94,9 @@ export interface InvestmentsOverview {
     yours: boolean;
     /** Its owners, for allocation by owner (#145, I9). */
     ownerIds: string[];
+    /** How it's taxed (#169): as set, or guessed from its name when `taxTreatmentGuessed`. */
+    taxTreatment: TaxTreatment;
+    taxTreatmentGuessed: boolean;
   }[];
   holdings: Holding[];
 }
