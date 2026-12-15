@@ -248,6 +248,18 @@ price set by hand). Cash is a holding in the account's currency, always worth it
 never sent to a price provider. Next: importing Fidelity's and Vanguard's positions and activity
 files into it.
 
+*As built (#142, step 1 of the import):* Fiscus reads a brokerage's files, in the browser, into
+one statement: an **OFX or QFX investment statement** (the "download for Quicken" most
+brokerages offer: positions, cash, buys, sells, dividends, reinvestments, transfers, splits,
+fees, deposits), **Fidelity's Positions and Activity CSVs**, and **Vanguard's CSV** (holdings and
+transactions). Columns are found by name. A money market fund that's the account's cash
+(Fidelity's core "SPAXX**", Vanguard's settlement fund) is cash: sweeps to and from it are left
+out, and its dividends are interest. A reinvested dividend is the income in, then a buy with
+it. A row with no id of its own (CSV) gets one from its contents, so the same row imported twice
+is skipped. A split in a CSV is left to the positions, which say what's held. Built from the
+OFX 2.1.1 spec and the brokerages' download layouts, with made-up files in each layout as tests.
+Next: importing a statement into an account entered by hand.
+
 *As built (#142):* the **Ticker** box suggests as you type, in Update holdings and Add a trade:
 the household's own securities first, then **US-listed symbols** from Nasdaq's public symbol
 directory (every exchange-listed stock and ETF with its name, downloaded weekly by the worker,
