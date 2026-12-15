@@ -201,6 +201,8 @@ export function InvestmentsPage() {
           </Card>
           <Performance householdId={householdId} range={range} />
           <Allocation
+            householdId={householdId}
+            canEdit={household.you.role !== 'viewer'}
             overview={data}
             members={members}
             you={household.you.memberId}

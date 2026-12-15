@@ -8,9 +8,12 @@ import {
   formatMoney,
   type Holding,
   type HouseholdMember,
+  diversificationInsights,
   type InvestmentsOverview,
+  shownInsights,
 } from '@fiscus/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { preferencesQuery } from '../api/queries.js';
 import { type FormEvent, useMemo, useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
 import {
@@ -34,17 +37,23 @@ const percent = (share: number) =>
   share.toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 1 });
 
 export function Allocation({
+  householdId,
   overview,
   members,
   you,
+  canEdit,
   onClassify,
 }: {
+  householdId: string;
   overview: InvestmentsOverview;
   members: HouseholdMember[];
   you: string;
+  /** Not a viewer: sets the target mix (#148). */
+  canEdit: boolean;
   onClassify: (holding: Holding) => void;
 }) {
   const [by, setBy] = useState<AllocationDimension>('class');
+  const [targeting, setTargeting] = useState(false);
   const names = useMemo(() => new Map(members.map((m) => [m.id, m.displayName])), [members]);
   // By owner only where there's a choice (I9): more than one owner among the accounts.
   const owners = new Set(overview.accounts.map((a) => a.ownerIds.join(','))).size > 1;
@@ -57,6 +66,17 @@ export function Allocation({
   ];
   const shown = by === 'owner' && !owners ? 'class' : by;
   const a = allocate(overview, shown, names, you);
+  // The target mix, by class (#148, I7): each class's share against it, and any class aimed for
+  // that holds nothing yet.
+  const target = shown === 'class' ? overview.target : null;
+  const slices = target
+    ? [
+        ...a.slices,
+        ...(Object.keys(target) as AssetClass[])
+          .filter((c) => !a.slices.some((x) => x.key === c))
+          .map((c) => ({ key: c, label: ASSET_CLASS_LABELS[c], valueMinor: 0, share: 0 })),
+      ]
+    : a.slices;
   const unclassified = overview.holdings.filter((h) => h.classification.source === 'unknown');
   const guessed = overview.accounts.filter((a) => a.taxTreatmentGuessed).map((a) => a.name);
   return (
@@ -65,11 +85,11 @@ export function Allocation({
         <h2 className="font-semibold">Allocation</h2>
         <SegmentedControl aria-label="Group by" options={options} value={shown} onChange={setBy} />
       </div>
-      {a.slices.length === 0 ? (
+      {slices.length === 0 ? (
         <p className="mt-3 text-sm text-muted">Nothing to break down yet.</p>
       ) : (
         <ul className="mt-4 space-y-3" aria-label={`Allocation by ${shown}`}>
-          {a.slices.map((s) => (
+          {slices.map((s) => (
             <li key={s.key}>
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="min-w-0 truncate">{s.label}</span>
@@ -80,16 +100,38 @@ export function Allocation({
                   </span>
                 </span>
               </div>
-              <div aria-hidden className="mt-1 h-2 rounded-full bg-surface-2">
+              <div aria-hidden className="relative mt-1 h-2 rounded-full bg-surface-2">
                 <div
                   className="h-2 rounded-full bg-accent"
                   style={{ width: `${Math.max(s.share * 100, 0.5)}%` }}
                 />
+                {target?.[s.key as AssetClass] !== undefined ? (
+                  <div
+                    className="absolute -inset-y-1 w-0.5 rounded bg-fg"
+                    style={{ left: `${target[s.key as AssetClass]}%` }}
+                  />
+                ) : null}
               </div>
+              {target ? <TargetGap share={s.share} target={target[s.key as AssetClass]} /> : null}
             </li>
           ))}
         </ul>
       )}
+      {shown === 'class' && canEdit ? (
+        <div className="mt-3">
+          <Button size="sm" variant="secondary" onPress={() => setTargeting(true)}>
+            {overview.target ? 'Change the target mix' : 'Set a target mix'}
+          </Button>
+        </div>
+      ) : null}
+      {targeting ? (
+        <TargetDialog
+          householdId={householdId}
+          target={overview.target}
+          onClose={() => setTargeting(false)}
+        />
+      ) : null}
+      <Insights householdId={householdId} overview={overview} />
       <div className="mt-3 space-y-1 text-xs text-muted">
         {shown === 'class' && unclassified.length > 0 ? (
           <p>
@@ -215,5 +257,156 @@ export function Classify({
         </DialogActions>
       </Form>
     </Dialog>
+  );
+}
+
+/** A class's share against the target: "Target 60%, 5 points under". */
+function TargetGap({ share, target }: { share: number; target: number | undefined }) {
+  if (target === undefined) {
+    return <p className="mt-0.5 text-xs text-muted">Not in the target mix</p>;
+  }
+  const gap = Math.round(share * 100 - target);
+  return (
+    <p className="mt-0.5 text-xs text-muted">
+      Target {target}%
+      {gap === 0
+        ? ', on target'
+        : `, ${Math.abs(gap)} point${Math.abs(gap) === 1 ? '' : 's'} ${gap > 0 ? 'over' : 'under'}`}
+    </p>
+  );
+}
+
+/** The household's target mix (#148, I7): whole percent per class, adding up to 100. */
+function TargetDialog({
+  householdId,
+  target,
+  onClose,
+}: {
+  householdId: string;
+  target: InvestmentsOverview['target'];
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [values, setValues] = useState<Record<AssetClass, string>>(
+    () =>
+      Object.fromEntries(
+        ASSET_CLASSES.map((c) => [c, target?.[c] !== undefined ? String(target[c]) : '']),
+      ) as Record<AssetClass, string>,
+  );
+  const total = ASSET_CLASSES.reduce((s, c) => s + (Number(values[c]) || 0), 0);
+  const valid = ASSET_CLASSES.every((c) => values[c] === '' || /^\d{1,3}$/.test(values[c]));
+  const send = useMutation({
+    mutationFn: (body: { target: Partial<Record<AssetClass, number>> | null }) =>
+      api('PUT', `/api/v1/households/${householdId}/investments/target`, { body }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['households', householdId, 'investments'] });
+      onClose();
+    },
+    onError: (e) => toast((e as ApiError).title, { tone: 'error' }),
+  });
+  return (
+    <Dialog title="Target mix" isOpen onOpenChange={(open) => (open ? null : onClose())}>
+      <Form
+        className="space-y-3"
+        onSubmit={(e: FormEvent<HTMLFormElement>) => {
+          e.preventDefault();
+          send.mutate({
+            target: Object.fromEntries(
+              ASSET_CLASSES.filter((c) => Number(values[c]) > 0).map((c) => [c, Number(values[c])]),
+            ),
+          });
+        }}
+      >
+        <p className="text-sm text-muted">
+          What you aim for, in percent of what you hold, for the household. Allocation shows how far
+          each class is from it.
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          {ASSET_CLASSES.map((c) => (
+            <TextField
+              key={c}
+              label={ASSET_CLASS_LABELS[c]}
+              value={values[c]}
+              onChange={(v) => setValues((was) => ({ ...was, [c]: v.trim() }))}
+              inputMode="numeric"
+              maxLength={3}
+            />
+          ))}
+        </div>
+        <p
+          className={total === 100 ? 'text-sm text-muted' : 'text-sm text-warning'}
+          aria-live="polite"
+        >
+          Adds up to {total}%{total === 100 ? '' : ': it needs to be 100%'}.
+        </p>
+        <DialogActions>
+          {target ? (
+            <Button variant="secondary" onPress={() => send.mutate({ target: null })}>
+              Clear it
+            </Button>
+          ) : null}
+          <Button type="submit" isDisabled={!valid || total !== 100} isPending={send.isPending}>
+            Save
+          </Button>
+        </DialogActions>
+      </Form>
+    </Dialog>
+  );
+}
+
+const DISMISSED = 'investments.insights.dismissed';
+
+/**
+ * What stands out (#148, I8): described, never advised. Each can be dismissed, for you, and
+ * stays away until it says something else.
+ */
+function Insights({
+  householdId,
+  overview,
+}: {
+  householdId: string;
+  overview: InvestmentsOverview;
+}) {
+  const queryClient = useQueryClient();
+  const prefs = useQuery(preferencesQuery(householdId)).data;
+  const dismissed = (prefs?.[DISMISSED] as Record<string, string> | undefined) ?? {};
+  const all = diversificationInsights(overview);
+  const shown = shownInsights(all, dismissed);
+  const dismiss = useMutation({
+    mutationFn: (value: Record<string, string>) =>
+      api('PUT', `/api/v1/households/${householdId}/preferences/${encodeURIComponent(DISMISSED)}`, {
+        body: { value },
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ['households', householdId, 'preferences'] }),
+  });
+  if (shown.length === 0) return null;
+  return (
+    <section aria-label="What stands out" className="mt-4 border-t border-border pt-3">
+      <h3 className="text-sm font-medium">What stands out</h3>
+      <ul className="mt-1 space-y-1">
+        {shown.map((i) => (
+          <li key={i.id} className="flex items-center justify-between gap-3 text-sm">
+            <span>{i.text}</span>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={`Dismiss: ${i.text}`}
+              onPress={() =>
+                // Only what's showing now is kept: a dismissal for what's gone has nothing to hide.
+                dismiss.mutate({
+                  ...Object.fromEntries(
+                    Object.entries(dismissed).filter(([id]) => all.some((x) => x.id === id)),
+                  ),
+                  [i.id]: i.signature,
+                })
+              }
+            >
+              Dismiss
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

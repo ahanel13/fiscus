@@ -18,6 +18,7 @@ import {
 import {
   classify,
   guessTaxTreatment,
+  type AllocationTarget,
   type CreateInvestmentTransaction,
   type Holding,
   type ImportStatement,
@@ -134,7 +135,7 @@ export class InvestmentsService {
     );
     return this.scope.run(ctx, async (tx) => {
       const [h] = await tx
-        .select({ currency: households.baseCurrency })
+        .select({ currency: households.baseCurrency, target: households.allocationTarget })
         .from(households)
         .where(eq(households.id, ctx.householdId));
       const ids = visible.map((a) => a.id);
@@ -257,6 +258,7 @@ export class InvestmentsService {
           taxTreatmentGuessed: a.taxTreatment === null,
         })),
         holdings: list,
+        target: (h!.target as InvestmentsOverview['target']) ?? null,
       };
     });
   }
@@ -1011,6 +1013,27 @@ export class InvestmentsService {
         targetType: 'security',
         targetId: securityId,
         metadata: { assetClass: input.assetClass, sector: input.sector !== null },
+      });
+    });
+  }
+
+  /** The household's target mix of asset classes (#148, I7), or none; not viewers. */
+  async setTarget(ctx: HouseholdContext, target: AllocationTarget | null): Promise<void> {
+    if (ctx.role === 'viewer') throw problems.forbidden('Viewers don’t set a target mix.');
+    await this.scope.run(ctx, async (tx, activity) => {
+      // Only the classes aimed for: a 0 is the same as leaving it out.
+      const kept = target
+        ? Object.fromEntries(Object.entries(target).filter(([, v]) => (v ?? 0) > 0))
+        : null;
+      await tx
+        .update(households)
+        .set({ allocationTarget: kept })
+        .where(eq(households.id, ctx.householdId));
+      await activity.record({
+        action: kept ? 'allocation_target.set' : 'allocation_target.cleared',
+        targetType: 'household',
+        targetId: ctx.householdId,
+        metadata: kept ? { target: kept } : {},
       });
     });
   }

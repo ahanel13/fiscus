@@ -237,6 +237,19 @@ describe('investments', () => {
     ).toBe(422);
   });
 
+  it('keeps the household’s target mix, for everyone to see (#148, I7)', async () => {
+    const put = (target: unknown) => ann.request('PUT', `${base()}/investments/target`, { target });
+    expect((await put({ us_stocks: 70, bonds: 20 })).status).toBe(422);
+    expect((await put({ us_stocks: 60, bonds: 40, cash: 0 })).status).toBe(204);
+    // Ben sees what Ann set; a 0 is left out.
+    expect((await ben.get(`${base()}/investments`)).body.data.target).toEqual({
+      us_stocks: 60,
+      bonds: 40,
+    });
+    expect((await put(null)).status).toBe(204);
+    expect((await ann.get(`${base()}/investments`)).body.data.target).toBeNull();
+  });
+
   it('shows a balance-only account’s balance, never what’s in it (I9)', async () => {
     await trade(ann, ids.annSecret!, {
       date: '2026-04-01',
