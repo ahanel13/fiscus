@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { householdRanges } from '@fiscus/ledger';
 import {
+  ALLOCATION_DIMENSIONS,
+  allocate,
+  ASSET_CLASSES,
   accountTypeSchema,
   accountVisibilitySchema,
   attributionSchema,
@@ -8,6 +11,7 @@ import {
   cashFlowQuerySchema,
   createAccountSchema,
   goalScopeSchema,
+  investmentPerformanceQuerySchema,
   lensSchema,
   moveMoneySchema,
   netWorthQuerySchema,
@@ -16,6 +20,7 @@ import {
   ruleConditionsSchema,
   ruleScopeSchema,
   transactionsQuerySchema,
+  setClassificationSchema,
   updateHoldingsSchema,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
@@ -461,7 +466,10 @@ export class McpTools {
           'Investment accounts you can see, each with its balance, and their holdings merged by ' +
           'security across accounts (I1): quantity, price and its day, value, cost basis and gain ' +
           '(null when the basis isn’t known, never guessed), and where each is held. An account ' +
-          'shared with you as a balance only shows its balance, not what’s in it.',
+          'shared with you as a balance only shows its balance, not what’s in it. Each holding has ' +
+          'its classification: asset classes (a fund split by what’s in it when Fiscus knows) and ' +
+          'sector, and where they came from (the household’s own, Fiscus’s list of common funds, ' +
+          'its type, or unknown).',
         scope: 'read',
         input: { lens },
         run: async (ctx, a) =>
@@ -469,6 +477,68 @@ export class McpTools {
             ctx,
             await this.investments.overview(ctx.household, lensSchema.parse(a.lens ?? 'all')),
           ),
+      },
+      {
+        name: 'GetInvestmentPerformance',
+        title: 'Investment performance',
+        description:
+          'How the investment accounts you can see did over a range (default the last 12 months), ' +
+          'or one of them by accountId. Only accounts with holdings entered count: from a balance ' +
+          'alone, what was put in isn’t known, so the rest are counted in leftOut. Measured from ' +
+          'the first day anything was held when the range starts before it (measuredFrom). Says ' +
+          'the change in value split into what was put in (contributed) and what the market did, ' +
+          'the time-weighted return (what the investments did) and money-weighted return (what ' +
+          'the money earned, timing included) as fractions (0.05 is 5%), yearly only for a year ' +
+          'or more, dividends and interest, gains realized by sells, and the value and amount put ' +
+          'in on each day either changed.',
+        scope: 'read',
+        input: {
+          ...window,
+          lens,
+          accountId: id.optional().describe('One investment account, from GetInvestments'),
+        },
+        run: async (ctx, a) => {
+          const q = investmentPerformanceQuerySchema.parse({
+            ...rangeOf(a as Window, 'last_12m'),
+            lens: a.lens ?? 'all',
+            ...(a.accountId ? { accountId: a.accountId } : {}),
+          });
+          return units(ctx, await this.investments.performance(ctx.household, q));
+        },
+      },
+      {
+        name: 'GetAllocation',
+        title: 'Investment allocation',
+        description:
+          'What the investment accounts you can see hold, grouped by asset class, sector, account ' +
+          'or owner, each with its value and share of the whole (0.25 is 25%), as Investments ' +
+          'shows it. A fund counts by what’s in it when Fiscus knows; unclassified lists funds ' +
+          'counted as Other until their class is set (SetSecurityClass). An account whose ' +
+          'contents aren’t known counts as Not broken down. Describes, never advises.',
+        scope: 'read',
+        input: {
+          lens,
+          by: z
+            .enum(ALLOCATION_DIMENSIONS)
+            .optional()
+            .describe('"class" (the default), "sector", "account" or "owner"'),
+        },
+        run: async (ctx, a) => {
+          const overview = await this.investments.overview(
+            ctx.household,
+            lensSchema.parse(a.lens ?? 'all'),
+          );
+          const members = await this.members.list(ctx.household);
+          return units(
+            ctx,
+            allocate(
+              overview,
+              (a.by as (typeof ALLOCATION_DIMENSIONS)[number] | undefined) ?? 'class',
+              new Map(members.map((m) => [m.id, m.displayName])),
+              ctx.household.memberId,
+            ),
+          );
+        },
       },
       {
         name: 'SearchSecurities',
@@ -1477,6 +1547,32 @@ export class McpTools {
             entries.map((e) => ({ asOf: e.date, amountMinor: toMinor(e.balance, ctx.currency) })),
             a.dryRun === true,
           );
+        },
+      },
+      {
+        name: 'SetSecurityClass',
+        title: 'Set what a security is',
+        description:
+          'The household’s asset class and sector for a security (from GetInvestments), over ' +
+          'Fiscus’s own, for everyone who sees it; every security with its ticker takes it. null ' +
+          'goes back to Fiscus’s. It changes allocation only. Not viewers. Not a change batch: ' +
+          'set it back to undo.',
+        scope: 'write',
+        input: {
+          securityId: id,
+          assetClass: z
+            .enum(ASSET_CLASSES)
+            .nullable()
+            .describe('us_stocks, intl_stocks, bonds, cash, real_estate, crypto or other'),
+          sector: z.string().min(1).max(60).nullable().describe('e.g. Technology; null for none'),
+        },
+        run: async (ctx, a) => {
+          const body = setClassificationSchema.parse({
+            assetClass: a.assetClass,
+            sector: a.sector,
+          });
+          await this.investments.setClassification(ctx.household, a.securityId as string, body);
+          return { securityId: a.securityId, ...body };
         },
       },
       {

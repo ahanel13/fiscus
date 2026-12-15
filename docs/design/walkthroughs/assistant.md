@@ -147,6 +147,15 @@ becomes a transfer that day, and 0 removes one. With `dryRun` it reports each se
 from and to, and changes nothing. Like the account tools, it isn't a change batch: calling it again
 with the old numbers puts it back.
 
+**Performance and allocation (#144, #145):** `GetInvestmentPerformance` is the Investments page's
+Performance card over a range, for every account in view or one by `accountId`: the change split
+into what was put in and what the market did, time- and money-weighted returns as fractions,
+dividends and interest, realized gains, the measured start, and the accounts left out.
+`GetAllocation` groups holdings by class, sector, account or owner as the Allocation card does,
+with each slice's share and the funds still unclassified. `SetSecurityClass` sets the household's
+class and sector for a security (null goes back to Fiscus's); like `UpdateHoldings`, it isn't a
+change batch, and a read token doesn't list it.
+
 **Transfers:** `GetTransferSuggestions` is the transfer review (suggested pairs with why each
 wasn't linked automatically, and transfers with no other side); `GetTransferCandidates` lists
 another transaction's possible other sides. `LinkTransfers` links pairs (`out`, `into`) between
