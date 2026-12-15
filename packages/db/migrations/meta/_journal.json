@@ -1030,6 +1030,13 @@
       "when": 1797375564044,
       "tag": "0148_allocation_target",
       "breakpoints": true
+    },
+    {
+      "idx": 147,
+      "version": "7",
+      "when": 1797377465502,
+      "tag": "0149_equity_grants",
+      "breakpoints": true
     }
   ]
 }

@@ -90,6 +90,14 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     const path = new URL(url, 'http://x').pathname;
     if (path.endsWith('/investments')) return new Response(JSON.stringify({ data: overview }));
+    if (path.endsWith('/equity')) {
+      return new Response(
+        JSON.stringify({
+          data: { currency: 'USD', grants: [], vestedMinor: 0, unvestedMinor: 0, upcoming: [] },
+        }),
+      );
+    }
+
     if (path.endsWith('/households/hh')) {
       return new Response(JSON.stringify({ data: { you: { memberId: 'me', role: 'owner' } } }));
     }
@@ -130,6 +138,14 @@ describe('InvestmentsPage', () => {
     vi.stubGlobal('fetch', async (url: string) => {
       const path = new URL(url, 'http://x').pathname;
       if (path.endsWith('/investments')) return new Response(JSON.stringify({ data: withTarget }));
+      if (path.endsWith('/equity')) {
+        return new Response(
+          JSON.stringify({
+            data: { currency: 'USD', grants: [], vestedMinor: 0, unvestedMinor: 0, upcoming: [] },
+          }),
+        );
+      }
+
       if (path.endsWith('/households/hh')) {
         return new Response(JSON.stringify({ data: { you: { memberId: 'me', role: 'owner' } } }));
       }

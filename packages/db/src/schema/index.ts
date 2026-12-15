@@ -27,3 +27,4 @@ export * from './recurring.js';
 export * from './rules.js';
 export * from './shared-costs.js';
 export * from './sync-holds.js';
+export * from './equity.js';
