@@ -16,6 +16,10 @@ import {
   revalueHoldingAccounts,
 } from '@fiscus/ledger';
 import {
+  type Benchmark,
+  BENCHMARKS,
+  benchmarkReturn,
+  benchmarkStart,
   classify,
   guessTaxTreatment,
   type CreateInvestmentTransaction,
@@ -323,6 +327,9 @@ export class InvestmentsService {
         incomeMinor: inputs.incomeMinor,
         ...realizedIn(inputs.realized, measuredFrom, to),
         measuredFrom,
+        benchmark: query.benchmark
+          ? await benchmarkOver(tx, query.benchmark, measuredFrom, to)
+          : null,
         range: resolved?.meta ?? { from, to, periodEnd: to, partial: false },
         leftOut,
       };
@@ -1251,4 +1258,37 @@ function realizedIn(
     else realizedMinor += s.gainMinor;
   }
   return { realizedMinor, realizedUnknown };
+}
+
+/**
+ * A benchmark's return over what's measured (#147): from the close before the first day, or from
+ * the first close the server has for it when that's later. Null with no prices for it yet.
+ */
+async function benchmarkOver(
+  tx: Executor,
+  name: Benchmark,
+  from: string,
+  to: string,
+): Promise<InvestmentPerformance['benchmark']> {
+  const tickers = Object.keys(BENCHMARKS[name].weights);
+  const { rows } = await tx.execute<{ symbol: string; as_of: string; close: string }>(sql`
+    SELECT symbol, as_of::text, close::text FROM prices
+    WHERE symbol = ANY (${sql.param(tickers)}::text[]) AND as_of <= ${to}::date
+      AND (currency IS NULL OR upper(currency) = 'USD')
+    ORDER BY symbol, as_of`);
+  const closes = new Map<string, { asOf: string; close: number }[]>();
+  for (const r of rows) {
+    const list = closes.get(r.symbol) ?? [];
+    list.push({ asOf: r.as_of, close: Number(r.close) });
+    closes.set(r.symbol, list);
+  }
+  const first = benchmarkStart(name, closes);
+  if (!first) return null;
+  const dayBefore = addDays(from, -1);
+  const start = first > dayBefore ? first : dayBefore;
+  if (start >= to) return null;
+  const r = benchmarkReturn(name, closes, start, to);
+  return r === null
+    ? null
+    : { name, label: BENCHMARKS[name].label, from: start === dayBefore ? from : start, return: r };
 }

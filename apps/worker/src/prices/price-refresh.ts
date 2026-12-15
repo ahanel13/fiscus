@@ -3,7 +3,7 @@ import type { FieldCrypto } from '@fiscus/crypto';
 import { type Database, readStoredPrices, systemContext, withContext } from '@fiscus/db';
 import { describeError } from '@fiscus/env';
 import { revalueHoldingAccounts } from '@fiscus/ledger';
-import { todayIn } from '@fiscus/shared';
+import { BENCHMARK_TICKERS, todayIn } from '@fiscus/shared';
 import { Logger } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { FinnhubProvider } from './finnhub.js';
@@ -11,7 +11,8 @@ import { type PriceProvider, ProviderUnavailable, type Quote } from './provider.
 
 // The daily price refresh (#143, investments walkthrough I16). Once a day, when the server has a
 // price provider, the worker asks it for every ticker any household holds (fiscus_held_tickers:
-// tickers only, never who holds them) and records the closes (fiscus_record_prices). A ticker the
+// tickers only, never who holds them), and the benchmarks' few index funds (#147), and records
+// the closes (fiscus_record_prices). A ticker the
 // provider doesn't know is skipped; households set its price by hand. If the provider can't be
 // reached, it stops and keeps the last prices, each with its date: nothing breaks.
 //
@@ -120,9 +121,14 @@ export class PriceRefresh {
     if (!provider) return 0;
     const today = (this.#options.now?.() ?? new Date()).toISOString().slice(0, 10);
     const { rows: held } = await this.#db.execute<{ symbol: string }>(
-      sql`SELECT h.symbol FROM fiscus_held_tickers() h
+      // What's held, and the benchmarks' tickers (#147): public, so asking reveals nothing.
+      sql`SELECT h.symbol FROM (
+            SELECT symbol FROM fiscus_held_tickers()
+            UNION SELECT unnest(${sql.param([...BENCHMARK_TICKERS])}::text[])
+          ) h
           WHERE NOT EXISTS (SELECT 1 FROM prices p WHERE p.symbol = h.symbol
-            AND p.provider = ${provider.name} AND p.fetched_at::date = ${today}::date)`,
+            AND p.provider = ${provider.name} AND p.fetched_at::date = ${today}::date)
+          ORDER BY h.symbol`,
     );
     if (this.#unknownOn !== today) {
       this.#unknownOn = today;

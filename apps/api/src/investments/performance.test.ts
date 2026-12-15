@@ -237,6 +237,29 @@ describe('investment performance', () => {
     expect(feb.realizedMinor).toBe(0);
   });
 
+  it('compares with a benchmark over the same days, or from its first close (#147)', async () => {
+    await owner.query(
+      `INSERT INTO prices (symbol, as_of, close, provider, currency) VALUES
+         ('VT', '2026-03-04', 100, 'test', 'USD'), ('VT', '2026-03-31', 105, 'test', 'USD'),
+         ('BND', '2026-03-20', 70, 'test', 'USD'), ('BND', '2026-03-31', 70.7, 'test', 'USD')`,
+    );
+    const get = async (benchmark: string) =>
+      (
+        await ann.get(
+          `${base()}/investments/performance?${march}&accountId=${ids.manual}&benchmark=${benchmark}`,
+        )
+      ).body.data;
+    // Measured from the 5th: VT's close on the 4th is its start.
+    expect((await get('VT')).benchmark).toMatchObject({ name: 'VT', from: '2026-03-05' });
+    expect((await get('VT')).benchmark.return).toBeCloseTo(0.05, 10);
+    // BND's prices start on the 20th: the mix is compared from then.
+    expect((await get('60_40')).benchmark).toMatchObject({ from: '2026-03-20' });
+    expect((await get('SPY')).benchmark).toBeNull();
+    expect(
+      (await ann.get(`${base()}/investments/performance?${march}`)).body.data.benchmark,
+    ).toBeNull();
+  });
+
   it('refuses an account you can’t see', async () => {
     const res = await ann.get(
       `${base()}/investments/performance?${march}&accountId=${randomUUID()}`,

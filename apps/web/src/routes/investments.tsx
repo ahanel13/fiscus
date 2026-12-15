@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
+  type Benchmark,
+  BENCHMARKS,
+  DEFAULT_BENCHMARK,
   formatMoney,
   type Holding,
   INVESTMENT_TRANSACTION_TYPES,
@@ -21,7 +24,7 @@ import { type FormEvent, useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
 import { TickerField } from './ticker-field.js';
 import { UpdateHoldingsDialog } from './update-holdings.js';
-import { householdQuery, membersQuery } from '../api/queries.js';
+import { householdQuery, membersQuery, preferencesQuery } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
 import { Allocation, Classify, classLabel } from './investments-allocation.js';
 import { EmptyState } from '../components/EmptyState.js';
@@ -79,6 +82,7 @@ export const performanceQuery = (
   householdId: string,
   selection: RangeSelection,
   accountId?: string,
+  benchmark?: Benchmark | null,
 ) =>
   queryOptions({
     queryKey: [
@@ -88,10 +92,12 @@ export const performanceQuery = (
       'performance',
       selection,
       accountId ?? null,
+      benchmark ?? null,
     ],
     queryFn: async () => {
       const params = rangeParams(selection);
       if (accountId) params.set('accountId', accountId);
+      if (benchmark) params.set('benchmark', benchmark);
       return (
         await api<Data<InvestmentPerformance>>(
           'GET',
@@ -108,6 +114,9 @@ const percent = (r: number) =>
     maximumFractionDigits: 1,
     signDisplay: 'exceptZero',
   });
+
+/** Each person's benchmark choice (#147), in their preferences. */
+const BENCHMARK_PREF = 'investments.benchmark';
 
 /** How long from one day through another, as a person says it: "9 months", "2.3 years". */
 export function heldFor(from: string, to: string): string {
@@ -337,8 +346,22 @@ export function Performance({
   /** One account's, on its own page (#144); every account's in view otherwise. */
   accountId?: string;
 }) {
+  // What to compare with (#147), each person's own: VT until they choose, or none.
+  const queryClient = useQueryClient();
+  const prefs = useQuery(preferencesQuery(householdId)).data;
+  const chosen = prefs?.[BENCHMARK_PREF] as Benchmark | 'none' | undefined;
+  const benchmark =
+    chosen === 'none' ? null : chosen && chosen in BENCHMARKS ? chosen : DEFAULT_BENCHMARK;
+  const choose = useMutation({
+    mutationFn: (value: Benchmark | 'none') =>
+      api('PUT', `/api/v1/households/${householdId}/preferences/${BENCHMARK_PREF}`, {
+        body: { value },
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ['households', householdId, 'preferences'] }),
+  });
   const query = useQuery({
-    ...performanceQuery(householdId, range.selection, accountId),
+    ...performanceQuery(householdId, range.selection, accountId, benchmark),
     placeholderData: keepPreviousData,
   });
   const p = query.data;
@@ -452,6 +475,42 @@ export function Performance({
           </dd>
           <dd className="text-xs text-muted">
             Time-weighted: what the investments did, whatever you added or took out.
+          </dd>
+          <dd className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+            <Select
+              aria-label="Compared with"
+              value={benchmark ?? 'none'}
+              onChange={(v) => choose.mutate(String(v) as Benchmark | 'none')}
+              triggerClassName="h-7 min-w-0 px-2 text-xs"
+            >
+              {[
+                ...(Object.keys(BENCHMARKS) as Benchmark[]).map((b) => (
+                  <SelectItem key={b} id={b}>
+                    {BENCHMARKS[b].label}
+                  </SelectItem>
+                )),
+                <SelectItem key="none" id="none">
+                  No comparison
+                </SelectItem>,
+              ]}
+            </Select>
+            {benchmark === null ? null : p.benchmark ? (
+              <span>
+                did <span className="font-medium text-fg">{percent(p.benchmark.return)}</span>
+                {p.benchmark.from > p.measuredFrom ? (
+                  <>
+                    {' '}
+                    since <DateText value={p.benchmark.from} format="date" />, when its prices start
+                  </>
+                ) : (
+                  ' over the same days'
+                )}
+              </span>
+            ) : (
+              <span>
+                has no prices yet: they’re collected daily once the server has a price provider
+              </span>
+            )}
           </dd>
         </div>
         <div>
