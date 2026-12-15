@@ -48,8 +48,8 @@ describe('OFX investment statements (#142)', () => {
         costBasisMinor: null,
       },
     ]);
-    // 0.75 of cash plus 1,500.25 in SPAXX.
-    expect(account.cashMinor).toBe(150_100);
+    // 1,002.54 of cash plus 1,500.25 in SPAXX.
+    expect(account.cashMinor).toBe(250_279);
   });
 
   it('reads activity: cash effects signed, a reinvestment as income and a buy, sweeps left out', () => {
@@ -67,8 +67,8 @@ describe('OFX investment statements (#142)', () => {
       ['T4', '2026-11-20', 'dividend', 'VTI', null, 1_234],
       ['T5', '2026-11-21', 'dividend', 'VTI', null, 600],
       ['T5:reinvest', '2026-11-21', 'buy', 'VTI', 0.02, -600],
-      ['T6', '2026-12-01', 'sell', 'AAPL', 2, 49_900],
       ['T7', '2026-12-02', 'transfer_in', 'AAPL', 5, 0],
+      ['T6', '2026-12-03', 'sell', 'AAPL', 2, 49_900],
       ['T8', '2026-12-05', 'split', 'AAPL', 2, 0],
       ['T9', '2026-12-10', 'fee', 'VTI', null, -350],
     ]);

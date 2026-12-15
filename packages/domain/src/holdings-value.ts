@@ -10,7 +10,11 @@ export interface ValuedTrade {
   securityId: string;
   date: string;
   type: string;
-  /** Shares in or out (sign ignored: the type says which); for a split, its ratio. */
+  /**
+   * Shares in or out (sign ignored: the type says which); for a split, its ratio. For income on
+   * cash (a dividend, interest, a fee or other paid in or out of an imported account's cash,
+   * #142), the units of cash, signed: it changes what's held, and it's the market's.
+   */
   quantity: number | null;
   price: number | null;
 }
@@ -103,6 +107,8 @@ function walkHoldings(
     const carried = new Map(held);
     /** Today's buys and sells at their own price: they move in or out at it, not at the close. */
     const dealt: { id: string; quantity: number; price: number }[] = [];
+    /** Today's income paid into or out of cash: held, and the market's, not money in or out. */
+    const earned: { id: string; quantity: number }[] = [];
     for (; t < trades.length && trades[t]!.date <= day; t++) {
       const x = trades[t]!;
       const qty = Math.abs(x.quantity ?? 0);
@@ -126,6 +132,15 @@ function walkHoldings(
           if (last) traded.set(x.securityId, { price: last.price / ratio, asOf: last.asOf });
           break;
         }
+        case 'dividend':
+        case 'interest':
+        case 'fee':
+        case 'other':
+          if (x.quantity) {
+            held.set(x.securityId, q(had + x.quantity));
+            earned.push({ id: x.securityId, quantity: x.quantity });
+          }
+          break;
         default:
           break;
       }
@@ -160,6 +175,12 @@ function walkHoldings(
       if (!s || s.currency !== accountCurrency || !now.has(d.id)) continue;
       const price = priceOn(d.id, s, day, traded.get(d.id), nextClose);
       if (price !== null) market += Math.round(d.quantity * (price - d.price) * s.minorPerUnit);
+    }
+    for (const e of earned) {
+      const s = securities.get(e.id);
+      if (!s || s.currency !== accountCurrency || !now.has(e.id)) continue;
+      const price = priceOn(e.id, s, day, traded.get(e.id), nextClose);
+      if (price !== null) market += Math.round(e.quantity * price * s.minorPerUnit);
     }
     before = now;
     visit(day, value, market);

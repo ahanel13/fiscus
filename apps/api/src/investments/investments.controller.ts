@@ -2,6 +2,8 @@
 import {
   type CreateInvestmentTransaction,
   createInvestmentTransactionSchema,
+  type ImportStatement,
+  importStatementSchema,
   type InvestmentPerformance,
   type InvestmentPerformanceQuery,
   investmentPerformanceQuerySchema,
@@ -11,6 +13,7 @@ import {
   type SecuritySuggestion,
   type SetClassification,
   setClassificationSchema,
+  type StatementImport,
   securitySearchQuerySchema,
   type SetSecurityPrice,
   setSecurityPriceSchema,
@@ -101,6 +104,23 @@ export class InvestmentsController {
     @Body(new ZodPipe(updateHoldingsSchema)) body: UpdateHoldings,
   ): Promise<{ data: { transfers: number } }> {
     return { data: await this.investments.updateHoldings(ctx, accountId, body) };
+  }
+
+  /**
+   * One account of a brokerage's statement, read in the browser, into an account entered by
+   * hand (#142). `dryRun=true` says what it would do and changes nothing: the preview.
+   */
+  @Post('accounts/:accountId/statement')
+  async importStatement(
+    @Household() ctx: HouseholdContext,
+    @Param('accountId', UuidPipe) accountId: string,
+    @Query(new ZodPipe(z.object({ dryRun: z.enum(['true', 'false']).default('false') })))
+    q: { dryRun: 'true' | 'false' },
+    @Body(new ZodPipe(importStatementSchema)) body: ImportStatement,
+  ): Promise<{ data: StatementImport }> {
+    return {
+      data: await this.investments.importStatement(ctx, accountId, body, q.dryRun === 'true'),
+    };
   }
 
   @Delete('accounts/:accountId/investment-transactions/:id')

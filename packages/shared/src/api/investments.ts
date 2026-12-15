@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { z } from 'zod';
 import { assetClassSchema, type Classification } from '../asset-classes.js';
+import { ACTIVITY_TYPES } from '../imports/brokerage.js';
 import { optionalRangeFields, type RangeMeta } from '../ranges.js';
 import { dateWindowSchema, isoDateSchema, lensSchema } from './accounts.js';
 
@@ -178,6 +179,89 @@ export const updateHoldingsSchema = z
 export type UpdateHoldings = z.infer<typeof updateHoldingsSchema>;
 /** What a client sends: quantities and prices may be decimal strings. */
 export type UpdateHoldingsInput = z.input<typeof updateHoldingsSchema>;
+
+const statementSecuritySchema = z.strictObject({
+  ticker: z.string().trim().min(1).max(20).nullable(),
+  cusip: z.string().trim().max(20).nullable(),
+  name: z.string().trim().min(1).max(200),
+  type: securityTypeSchema.exclude(['cash']),
+});
+const minor = z
+  .number()
+  .int()
+  .refine((n) => Math.abs(n) < 1e15, 'Too large');
+
+/**
+ * POST …/accounts/:id/statement (#142): one account of a brokerage's statement, as the browser
+ * read it (OFX, Fidelity or Vanguard: `BrokerageStatement`), into an account entered by hand.
+ * Positions say what it held on `asOf`; activity is what moved, each skipped if it's in already.
+ */
+export const importStatementSchema = z
+  .strictObject({
+    asOf: isoDateSchema.nullable(),
+    positions: z
+      .array(
+        z.strictObject({
+          security: statementSecuritySchema,
+          quantity: z.number().finite().min(0),
+          price: z.number().finite().min(0).nullable(),
+          valueMinor: minor.nullable(),
+          costBasisMinor: minor.nullable(),
+        }),
+      )
+      .max(1000)
+      .nullable(),
+    cashMinor: minor.min(0).nullable(),
+    activity: z
+      .array(
+        z.strictObject({
+          id: z.string().min(1).max(100),
+          date: isoDateSchema,
+          type: z.enum(ACTIVITY_TYPES),
+          security: statementSecuritySchema.nullable(),
+          quantity: z.number().finite().min(0).nullable(),
+          price: z.number().finite().min(0).nullable(),
+          amountMinor: minor,
+          feesMinor: minor.min(0),
+          description: z.string().max(200),
+        }),
+      )
+      .max(20_000),
+  })
+  .refine((s) => s.positions === null || s.asOf !== null, {
+    message: 'Positions need the day they’re for',
+    path: ['asOf'],
+  })
+  .refine((s) => s.positions !== null || s.activity.length > 0, 'Nothing to import');
+export type ImportStatement = z.infer<typeof importStatementSchema>;
+
+/** One security's shares before and after, as Update holdings reports them. */
+export interface HoldingChange {
+  securityId: string;
+  ticker: string | null;
+  name: string;
+  from: string;
+  to: string;
+}
+
+/** What an import did, or with a dry run, would do. */
+export interface StatementImport {
+  dryRun: boolean;
+  /** The activity's first and last days; null with none. */
+  from: string | null;
+  to: string | null;
+  /** Activity added, and skipped as in already. */
+  added: number;
+  skipped: number;
+  /** "Holdings updated" entries replaced: the activity says what happened instead. */
+  replaced: number;
+  /** What it held the day before the activity, worked back from the positions. */
+  opening: HoldingChange[];
+  /** What changed to match the positions on `asOf`: nothing, when the activity explains it all. */
+  closing: HoldingChange[];
+  /** What didn't add up, in words. */
+  problems: string[];
+}
 
 export interface InvestmentTransaction {
   id: string;
