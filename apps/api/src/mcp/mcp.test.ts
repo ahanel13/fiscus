@@ -807,6 +807,66 @@ describe('MCP', () => {
     });
   });
 
+  describe('performance and allocation (#144, #145)', () => {
+    it('reads allocation by class, and performance, for the accounts with holdings', async () => {
+      const allocation = (await call(ids.benToken!, 'GetAllocation', {})).data as {
+        slices: { key: string; label: string; value: number; share: number }[];
+        unclassified: string[];
+      };
+      // VTI is on Fiscus's list as US stocks.
+      expect(allocation.slices.find((s) => s.key === 'us_stocks')).toBeDefined();
+      expect(allocation.unclassified).toEqual([]);
+      const byAccount = (await call(ids.benToken!, 'GetAllocation', { by: 'account' })).data as {
+        slices: { label: string }[];
+      };
+      expect(byAccount.slices.map((s) => s.label)).toContain('Ben’s 401(k)');
+
+      const perf = await call(ids.benToken!, 'GetInvestmentPerformance', { range: 'all_time' });
+      expect(perf.isError, String(perf.data)).toBe(false);
+      expect(perf.data).toMatchObject({
+        currency: expect.any(String),
+        measuredFrom: expect.any(String),
+        leftOut: expect.any(Object),
+      });
+      // In currency units, as every tool answers.
+      expect(Object.keys(perf.data as object)).toContain('contributed');
+    });
+
+    it('sets a security’s class for the household; a viewer’s token can’t', async () => {
+      const inv = (await call(ids.benToken!, 'GetInvestments')).data as {
+        holdings: { security: { id: string; name: string }; classification: { source: string } }[];
+      };
+      // A fund with no ticker entered as a stock counts by its type until it's set.
+      expect(
+        inv.holdings.find((h) => h.security.name === 'Target Retirement 2055 Trust')!.classification
+          .source,
+      ).toBe('type');
+      const trust = inv.holdings.find((h) => h.security.name === 'Target Retirement 2055 Trust')!;
+      const set = await call(ids.benToken!, 'SetSecurityClass', {
+        securityId: trust.security.id,
+        assetClass: 'bonds',
+        sector: null,
+      });
+      expect(set.isError, String(set.data)).toBe(false);
+      const classOf = async () =>
+        (
+          (await call(ids.benToken!, 'GetInvestments')).data as {
+            holdings: { security: { name: string }; classification: unknown }[];
+          }
+        ).holdings.find((h) => h.security.name === 'Target Retirement 2055 Trust')!.classification;
+      expect(await classOf()).toEqual({ classes: { bonds: 1 }, source: 'household', sector: null });
+      const bonds = (await call(ids.benToken!, 'GetAllocation', {})).data as {
+        slices: { key: string }[];
+      };
+      expect(bonds.slices.map((x) => x.key)).toContain('bonds');
+      const tools = (
+        (await mcp(ids.vicToken!, 'tools/list')).body.result.tools as { name: string }[]
+      ).map((t) => t.name);
+      expect(tools).toContain('GetAllocation');
+      expect(tools).not.toContain('SetSecurityClass');
+    });
+  });
+
   describe('transfers', () => {
     it('suggests, links and unlinks a transfer between accounts a member owns', async () => {
       const savings = await account('Ben’s savings', [ids.ben!]);
