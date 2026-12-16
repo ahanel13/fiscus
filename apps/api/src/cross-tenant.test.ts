@@ -217,6 +217,14 @@ describe('cross-tenant isolation (generated from routes)', () => {
             .replaceAll('$3', `'${x.id}'`)
             .replaceAll('$4', `'${x.accountId}'`),
         );
+        // An equity grant, its holder's (#149).
+        x.grantId = crypto.randomUUID();
+        await db.query(
+          `INSERT INTO equity_grants (id, household_id, member_id, type, company, shares,
+             grant_date, currency, vest_start, vest_months, frequency)
+           VALUES ($1, $2, $3, 'rsu', $4, 100, '2026-01-01', 'USD', '2026-01-01', 12, 'monthly')`,
+          [x.grantId, x.householdId, x.memberId, name],
+        );
         // A read-only copy from a household its owner left (#257).
         x.copyId = crypto.randomUUID();
         await db.query(

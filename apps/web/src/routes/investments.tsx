@@ -27,6 +27,7 @@ import { UpdateHoldingsDialog } from './update-holdings.js';
 import { householdQuery, membersQuery, preferencesQuery } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
 import { Allocation, Classify, classLabel } from './investments-allocation.js';
+import { Equity } from './equity.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { PerformanceChart } from '../components/PerformanceChart.js';
 import { rangeParams, type RangeSelection, selectionLabel } from '../lib/ranges.js';
@@ -308,6 +309,8 @@ export function InvestmentsPage() {
           </Card>
         </>
       )}
+      {/* Equity from work (#149): beside what's held, whether or not there are accounts yet. */}
+      <Equity householdId={householdId} canAdd={household.you.role !== 'viewer'} />
       {classifying ? (
         <Classify
           householdId={householdId}

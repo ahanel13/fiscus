@@ -193,3 +193,13 @@ export {
   type PerformanceValue,
 } from './performance.js';
 export { type TrendAnchor, trendDays } from './value-trend.js';
+export {
+  addMonthsTo,
+  grantValueMinor,
+  type GrantType,
+  type VestEvent,
+  vestEvents,
+  type VestFrequency,
+  type VestSchedule,
+  vestedOn,
+} from './equity.js';

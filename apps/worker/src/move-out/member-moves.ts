@@ -843,6 +843,13 @@ export class MemberMoves {
       });
     }
 
+    // Their equity grants (#149): theirs alone, so they go with them, shared or not.
+    await exec(
+      tx,
+      sql`UPDATE equity_grants SET household_id = ${N}, member_id = ${p.memberId}
+          WHERE household_id = ${H} AND member_id = ${p.fromMemberId}`,
+    );
+
     // Their budget (Mine).
     if (p.budgetId) {
       const B = p.budgetId;

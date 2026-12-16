@@ -322,7 +322,7 @@ email in every request, and their fund tickers come without names.
 | 3 | Performance: value split, TWR and money-weighted, gains (on Investments, each account's page and realized gains built; the MCP next) | #144 |
 | 4 | Allocation, overrides, diversification insights (allocation, overrides and tax treatment built; target mix and insights next) | #145, #148 |
 | 5 | Manual assets and crypto | #146, #151, #152 |
-| 6 | Equity compensation | #149 |
+| 6 | Equity compensation (grants, vesting and values built; vests into holdings next) | #149 |
 | 7 | Benchmarks, fund look-through (benchmarks built) | #147, #150 |
 
 ---

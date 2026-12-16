@@ -76,6 +76,8 @@ export const MEMBER_MOVE_TABLES: Record<string, MemberMoveRule> = {
   goal_spends: 'moves',
   goal_spend_draws: 'moves',
   rules: 'moves',
+  // Their equity grants (#149): theirs, whatever account the shares would land in.
+  equity_grants: 'moves',
   // What their data uses, so the new household starts out matching.
   categories: 'copied',
   category_groups: 'copied',

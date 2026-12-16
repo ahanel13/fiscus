@@ -40,6 +40,7 @@ describe('row-level security', () => {
     'change_batch_items',
     'change_batches',
     'departure_protections',
+    'equity_grants',
     'categories',
     'connection_secrets',
     'connections',
