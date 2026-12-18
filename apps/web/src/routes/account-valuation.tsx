@@ -129,7 +129,26 @@ export function ValuationSection({
               </div>
             ) : null}
           </div>
-        ) : v.estimateStatus === 'not_found' ? (
+        ) : null}
+        {home && v.address ? (
+          // Zillow's own page for the home, in the person's browser (#152): its Zestimate can't
+          // be read by the server, so this is how to check it; nothing goes to Zillow from here.
+          <p>
+            <a
+              href={zillowUrl(v.address)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-accent underline underline-offset-2"
+            >
+              See it on Zillow
+            </a>
+            <span className="text-muted">
+              {' '}
+              to check its Zestimate, then set its value here if you’d like.
+            </span>
+          </p>
+        ) : null}
+        {e ? null : v.estimateStatus === 'not_found' ? (
           <p className="text-muted">
             No estimate for this address. Check it’s the full street address, city, state and ZIP.
           </p>
@@ -185,4 +204,16 @@ export function ValuationSection({
       </Card>
     </section>
   );
+}
+
+/**
+ * Zillow's search for an address, as its own links write one: words joined by hyphens, ending
+ * "_rb" (#152). Opened in the person's browser; the server never asks Zillow anything.
+ */
+export function zillowUrl(address: string): string {
+  const path = address
+    .trim()
+    .replace(/[\s/]+/g, '-')
+    .replace(/-+/g, '-');
+  return `https://www.zillow.com/homes/${encodeURIComponent(path).replace(/%2C/g, ',')}_rb/`;
 }
