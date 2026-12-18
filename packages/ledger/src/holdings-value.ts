@@ -208,9 +208,11 @@ export async function loadHoldings(
         cash: s.type === 'cash',
         // A close quoted in another currency than the security's isn't its price (#586). One
         // with no currency recorded is taken as the security's, as the Investments page does.
-        closes: ((s.ticker && closes.get(s.ticker.toUpperCase())) || []).filter(
-          (c) => c.currency === null || c.currency.toUpperCase() === s.currency,
-        ),
+        // A coin isn't priced by a ticker's close: "BTC" is a listed fund's too (#146).
+        closes: (
+          (s.ticker && s.type !== 'crypto' && closes.get(s.ticker.toUpperCase())) ||
+          []
+        ).filter((c) => c.currency === null || c.currency.toUpperCase() === s.currency),
       },
     ]),
   );

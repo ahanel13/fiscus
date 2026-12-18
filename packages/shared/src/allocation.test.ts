@@ -32,6 +32,7 @@ const overview: InvestmentsOverview = {
   currency: 'USD',
   totalMinor: 0,
   target: null,
+  realEstate: [],
   accounts: [
     {
       id: 'ira',
@@ -132,5 +133,19 @@ describe('allocate (#145, I6, I9)', () => {
       taxable: 40_000,
       tax_deferred: 10_000,
     });
+  });
+
+  it('counts homes as real estate, unless left out; never by tax treatment (#146)', () => {
+    const withHome = {
+      ...overview,
+      realEstate: [{ id: 'house', name: 'House', balanceMinor: 400_000, ownerIds: ['me', 'sam'] }],
+    };
+    expect(byKey(allocate(withHome, 'class', names, 'me')).real_estate).toBe(400_000);
+    expect(byKey(allocate(withHome, 'account', names, 'me')).house).toBe(400_000);
+    expect(byKey(allocate(withHome, 'owner', names, 'me')).ours).toBe(40_000 + 400_000);
+    expect(
+      byKey(allocate(withHome, 'class', names, 'me', { realEstate: false })).real_estate,
+    ).toBeUndefined();
+    expect(Object.keys(byKey(allocate(withHome, 'tax', names, 'me')))).not.toContain('real_estate');
   });
 });

@@ -23,6 +23,7 @@ import {
   DialogActions,
   Form,
   SegmentedControl,
+  Switch,
   Select,
   SelectItem,
   TextField,
@@ -65,7 +66,20 @@ export function Allocation({
     ...(owners ? [{ value: 'owner' as const, label: 'Owner' }] : []),
   ];
   const shown = by === 'owner' && !owners ? 'class' : by;
-  const a = allocate(overview, shown, names, you);
+  // Homes and land as real estate (#146): counted unless you leave them out, for you.
+  const queryClient = useQueryClient();
+  const prefs = useQuery(preferencesQuery(householdId)).data;
+  const withHomes = prefs?.[REAL_ESTATE] !== false;
+  const homes = (overview.realEstate ?? []).filter((r) => (r.balanceMinor ?? 0) > 0);
+  const setHomes = useMutation({
+    mutationFn: (value: boolean) =>
+      api('PUT', `/api/v1/households/${householdId}/preferences/${REAL_ESTATE}`, {
+        body: { value },
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ['households', householdId, 'preferences'] }),
+  });
+  const a = allocate(overview, shown, names, you, { realEstate: withHomes });
   // The target mix, by class (#148, I7): each class's share against it, and any class aimed for
   // that holds nothing yet.
   const target = shown === 'class' ? overview.target : null;
@@ -117,6 +131,13 @@ export function Allocation({
           ))}
         </ul>
       )}
+      {homes.length > 0 && shown !== 'tax' ? (
+        <div className="mt-3">
+          <Switch isSelected={withHomes} onChange={(v) => setHomes.mutate(v)}>
+            Count {homes.length === 1 ? homes[0]!.name : 'homes and land'} as real estate
+          </Switch>
+        </div>
+      ) : null}
       {shown === 'class' && canEdit ? (
         <div className="mt-3">
           <Button size="sm" variant="secondary" onPress={() => setTargeting(true)}>
@@ -354,7 +375,9 @@ function TargetDialog({
   );
 }
 
-const DISMISSED = 'investments.insights.dismissed';
+export const DISMISSED = 'investments:insights-dismissed';
+/** Your choice to count homes and land in allocation (#146). */
+export const REAL_ESTATE = 'investments:real-estate';
 
 /**
  * What stands out (#148, I8): described, never advised. Each can be dismissed, for you, and

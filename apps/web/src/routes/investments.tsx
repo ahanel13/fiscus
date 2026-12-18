@@ -117,7 +117,7 @@ const percent = (r: number) =>
   });
 
 /** Each person's benchmark choice (#147), in their preferences. */
-const BENCHMARK_PREF = 'investments.benchmark';
+export const BENCHMARK_PREF = 'investments:benchmark';
 
 /** How long from one day through another, as a person says it: "9 months", "2.3 years". */
 export function heldFor(from: string, to: string): string {

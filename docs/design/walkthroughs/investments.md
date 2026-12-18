@@ -321,7 +321,7 @@ email in every request, and their fund tickers come without names.
 | 2 | Daily prices and the price provider (built) | #143 |
 | 3 | Performance: value split, TWR and money-weighted, gains (on Investments, each account's page and realized gains built; the MCP next) | #144 |
 | 4 | Allocation, overrides, diversification insights (allocation, overrides and tax treatment built; target mix and insights next) | #145, #148 |
-| 5 | Manual assets and crypto | #146, #151, #152 |
+| 5 | Manual assets and crypto (homes in allocation, coins as holdings, values with a trend built; wallets and ZIP trends next) | #146, #151, #152 |
 | 6 | Equity compensation (grants, vesting and values built; vests into holdings next) | #149 |
 | 7 | Benchmarks, fund look-through (benchmarks built) | #147, #150 |
 

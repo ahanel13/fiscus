@@ -19,6 +19,7 @@ const overview = (holdings: Holding[]): InvestmentsOverview => ({
   currency: 'USD',
   totalMinor: 0,
   target: null,
+  realEstate: [],
   accounts: [],
   holdings,
 });
