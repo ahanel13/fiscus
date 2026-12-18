@@ -375,9 +375,9 @@ function TargetDialog({
   );
 }
 
-const DISMISSED = 'investments.insights.dismissed';
+export const DISMISSED = 'investments:insights-dismissed';
 /** Your choice to count homes and land in allocation (#146). */
-const REAL_ESTATE = 'investments.allocation.realEstate';
+export const REAL_ESTATE = 'investments:real-estate';
 
 /**
  * What stands out (#148, I8): described, never advised. Each can be dismissed, for you, and
