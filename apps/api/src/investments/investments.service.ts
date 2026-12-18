@@ -134,9 +134,18 @@ export class InvestmentsService {
   ) {}
 
   async overview(ctx: HouseholdContext, lens: Lens): Promise<InvestmentsOverview> {
-    const visible = (await this.accountsService.list(ctx, lens, 'open')).filter((a) =>
-      INVESTMENT_TYPES.has(a.type),
-    );
+    const listed = await this.accountsService.list(ctx, lens, 'open');
+    const visible = listed.filter((a) => INVESTMENT_TYPES.has(a.type));
+    // Homes and land (#146): real estate in allocation, in currency with the household's.
+    const realEstate = listed
+      .filter((a) => a.type === 'property' && a.includeInNetWorth)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        balanceMinor: a.balance?.amountMinor ?? null,
+        ownerIds: a.owners.map((o) => o.memberId),
+        currency: a.currency,
+      }));
     return this.scope.run(ctx, async (tx) => {
       const [h] = await tx
         .select({ currency: households.baseCurrency, target: households.allocationTarget })
@@ -262,6 +271,9 @@ export class InvestmentsService {
           taxTreatmentGuessed: a.taxTreatment === null,
         })),
         holdings: list,
+        realEstate: realEstate
+          .filter((r) => r.currency === h!.currency)
+          .map(({ currency: _currency, ...r }) => r),
         target: (h!.target as InvestmentsOverview['target']) ?? null,
       };
     });
@@ -371,7 +383,7 @@ export class InvestmentsService {
         if (!found) throw problems.notFound();
         sec = found;
       } else if (input.security) {
-        sec = await this.#securityFor(tx, ctx, input.security, account.currency);
+        sec = await this.#securityFor(tx, ctx, input.security, account.currency, account.type);
       }
       const quantity =
         input.quantity === undefined
@@ -488,7 +500,7 @@ export class InvestmentsService {
           if (!found) throw problems.notFound();
           sec = found;
         } else {
-          sec = await this.#securityFor(tx, ctx, p.security!, account.currency);
+          sec = await this.#securityFor(tx, ctx, p.security!, account.currency, account.type);
         }
         if (p.price !== undefined) {
           await tx
@@ -631,6 +643,7 @@ export class InvestmentsService {
             type: s.type === 'other' && s.ticker ? await directoryType(tx, s.ticker) : s.type,
           },
           account.currency,
+          account.type,
         );
         resolved.set(key, sec);
       }
@@ -1089,6 +1102,8 @@ export class InvestmentsService {
     ctx: HouseholdContext,
     s: NonNullable<CreateInvestmentTransaction['security']>,
     currency: string,
+    /** The account it's bought in: a new one in a crypto account is a coin (#146, I14). */
+    accountType?: string,
   ): Promise<SecurityRow> {
     if (s.ticker) {
       const [found] = await tx
@@ -1125,7 +1140,8 @@ export class InvestmentsService {
         householdId: ctx.householdId,
         ticker: s.ticker?.toUpperCase() ?? null,
         name: s.name,
-        type: s.type,
+        // "Stock" is only the default: entered in a crypto account, it's a coin.
+        type: accountType === 'crypto' && s.type === 'stock' ? 'crypto' : s.type,
         currency,
       })
       .returning();
@@ -1222,9 +1238,11 @@ function priceFor(
     source: (holding.source === 'provider' ? 'bank' : 'trade') as Holding['priceSource'],
   };
   // Quoted in its currency, or with none recorded (taken as its own): the newer of the two.
-  const [quoted, unknown] = s.ticker
-    ? [latest.get(closeKey(s.ticker, s.currency)), latest.get(closeKey(s.ticker, ''))]
-    : [];
+  // A coin isn't priced by a ticker's close: "BTC" is a listed fund's ticker too (#146).
+  const [quoted, unknown] =
+    s.ticker && s.type !== 'crypto'
+      ? [latest.get(closeKey(s.ticker, s.currency)), latest.get(closeKey(s.ticker, ''))]
+      : [];
   const server = !quoted ? unknown : !unknown || quoted.asOf >= unknown.asOf ? quoted : unknown;
   if (server && (own.price === null || server.asOf >= (own.asOf ?? ''))) {
     return { price: server.price, asOf: server.asOf, source: 'provider' };

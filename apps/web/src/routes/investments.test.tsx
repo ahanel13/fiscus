@@ -29,6 +29,7 @@ const overview: InvestmentsOverview = {
   currency: 'USD',
   totalMinor: 1_234_500,
   target: null,
+  realEstate: [],
   accounts: [
     {
       id: 'a',

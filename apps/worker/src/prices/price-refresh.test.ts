@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { randomUUID } from 'node:crypto';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startWorkerHarness, type WorkerHarness } from '../testing/harness.js';
 import { FinnhubProvider } from './finnhub.js';
@@ -85,6 +86,25 @@ describe('price refresh (worker)', () => {
     expect(await refresh.pass()).toBe(1);
     expect(asked.slice(5)).toEqual(['NEWT']);
     await h.owner.query(`DELETE FROM prices WHERE symbol = 'NEWT'`);
+    await h.owner.query(`DELETE FROM securities WHERE id = $1`, [id]);
+  });
+
+  it('never asks for a coin: "BTC" is a listed fund’s ticker too (#146)', async () => {
+    const id = randomUUID();
+    await h.owner.query(
+      `INSERT INTO securities (id, household_id, ticker, name, type, currency)
+         VALUES ($1, $2, 'BTC', 'Bitcoin', 'crypto', 'USD')`,
+      [id, h.householdId],
+    );
+    await h.owner.query(
+      `INSERT INTO holdings (id, household_id, account_id, security_id, quantity, source)
+         VALUES (gen_random_uuid(), $1, $2, $3, 0.5, 'manual')`,
+      [h.householdId, account, id],
+    );
+    const { rows } = await h.worker.db.execute<{ symbol: string }>(
+      sql`SELECT symbol FROM fiscus_held_tickers()`,
+    );
+    expect(rows.map((r) => r.symbol)).not.toContain('BTC');
     await h.owner.query(`DELETE FROM securities WHERE id = $1`, [id]);
   });
 

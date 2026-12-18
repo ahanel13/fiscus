@@ -41,6 +41,8 @@ export function allocate(
   by: AllocationDimension,
   members: ReadonlyMap<string, string>,
   you: string,
+  /** Homes and land as real estate (#146): counted unless left out. */
+  options: { realEstate?: boolean } = {},
 ): Allocation {
   const totals = new Map<string, { label: string; value: number }>();
   const add = (key: string, label: string, value: number) => {
@@ -89,6 +91,22 @@ export function allocate(
       if (held.has(a.id) || !a.balanceMinor) continue;
       notBrokenDown.push(a.name);
       add('unknown', NOT_BROKEN_DOWN, a.balanceMinor);
+    }
+  }
+
+  // Homes and land (#146): real estate by class and sector, each by account and owner. Not by
+  // tax treatment: a home isn't an account taxed one way or another.
+  if (options.realEstate !== false && by !== 'tax') {
+    for (const r of overview.realEstate ?? []) {
+      const value = r.balanceMinor ?? 0;
+      if (value <= 0) continue;
+      if (by === 'class') add('real_estate', ASSET_CLASS_LABELS.real_estate, value);
+      else if (by === 'sector') add('sector:Real estate', 'Real estate', value);
+      else if (by === 'account') add(r.id, r.name, value);
+      else if (r.ownerIds.length === 1) {
+        const id = r.ownerIds[0]!;
+        add(id, id === you ? 'Yours' : `${members.get(id) ?? 'Someone'}’s`, value);
+      } else add('ours', 'Ours', value);
     }
   }
 

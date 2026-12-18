@@ -35,6 +35,7 @@ const data: InvestmentsOverview = {
   currency: 'USD',
   totalMinor: 0,
   target: null,
+  realEstate: [],
   accounts: [],
   holdings: [
     holding(security('vti', 'VTI'), '10', 300_000),

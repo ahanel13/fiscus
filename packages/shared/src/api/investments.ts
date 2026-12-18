@@ -100,6 +100,11 @@ export interface InvestmentsOverview {
     taxTreatmentGuessed: boolean;
   }[];
   holdings: Holding[];
+  /**
+   * Homes and land you can see (#146): real estate in allocation, beside what's invested; not in
+   * the total above or in performance.
+   */
+  realEstate: { id: string; name: string; balanceMinor: number | null; ownerIds: string[] }[];
   /** The household's target mix (#148, I7), whole percent by asset class; null when none. */
   target: Partial<Record<AssetClass, number>> | null;
 }

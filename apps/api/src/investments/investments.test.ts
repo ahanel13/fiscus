@@ -250,6 +250,66 @@ describe('investments', () => {
     expect((await ann.get(`${base()}/investments`)).body.data.target).toBeNull();
   });
 
+  it('keeps coins as crypto, priced by hand or trade, never by a ticker’s close (#146)', async () => {
+    const id = randomUUID();
+    await owner.query('BEGIN');
+    await owner.query(
+      `INSERT INTO accounts (id, household_id, name, type, currency, visibility, balance_mode)
+       VALUES ($1, $2, 'Ann’s coins', 'crypto', 'USD', 'private', 'value')`,
+      [id, hid],
+    );
+    await owner.query(
+      `INSERT INTO account_owners (account_id, member_id, household_id, share_bps)
+       VALUES ($1, $2, $3, 10000)`,
+      [id, ids.ann, hid],
+    );
+    await owner.query('COMMIT');
+    // "BTC" is a listed fund's ticker too: its close is never a coin's price.
+    await owner.query(
+      `INSERT INTO prices (symbol, as_of, close, provider) VALUES ('BTC', '2026-11-30', 40, 'fake')`,
+    );
+    const bought = await trade(ann, id, {
+      date: '2026-11-01',
+      type: 'buy',
+      security: { ticker: 'BTC', name: 'Bitcoin' },
+      quantity: 0.5,
+      price: 90_000,
+    });
+    expect(bought.status, JSON.stringify(bought.body)).toBe(201);
+    expect(bought.body.data.security.type).toBe('crypto');
+    const coin = (await ann.get(`${base()}/investments`)).body.data.holdings.find(
+      (h: { security: { name: string } }) => h.security.name === 'Bitcoin',
+    );
+    expect(coin).toMatchObject({ price: '90000', priceSource: 'trade', valueMinor: 4_500_000 });
+    expect(coin.classification.classes).toEqual({ crypto: 1 });
+  });
+
+  it('lists homes as real estate beside what’s invested, not in its total (#146)', async () => {
+    const house = randomUUID();
+    await owner.query('BEGIN');
+    await owner.query(
+      `INSERT INTO accounts (id, household_id, name, type, currency, visibility, balance_mode)
+       VALUES ($1, $2, 'House', 'property', 'USD', 'full', 'value')`,
+      [house, hid],
+    );
+    await owner.query(
+      `INSERT INTO account_owners (account_id, member_id, household_id, share_bps)
+       VALUES ($1, $2, $3, 10000)`,
+      [house, ids.ann, hid],
+    );
+    await owner.query('COMMIT');
+    await owner.query(
+      `INSERT INTO balance_snapshots (account_id, household_id, as_of, balance_minor, source)
+       VALUES ($1, $2, '2026-11-01', 48000000, 'manual')`,
+      [house, hid],
+    );
+    const o = (await ann.get(`${base()}/investments`)).body.data;
+    expect(o.realEstate).toEqual([
+      { id: house, name: 'House', balanceMinor: 48_000_000, ownerIds: [ids.ann] },
+    ]);
+    expect(o.accounts.map((a: { id: string }) => a.id)).not.toContain(house);
+  });
+
   it('shows a balance-only account’s balance, never what’s in it (I9)', async () => {
     await trade(ann, ids.annSecret!, {
       date: '2026-04-01',
