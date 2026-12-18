@@ -199,7 +199,9 @@ seen by its owners only. With a provider, the worker asks for an estimate soon a
 set, then about once a month, sending the address and nothing else; a provider that's down or over
 its limit is asked the next day. The estimate shows with its range and date, with **Use this
 value** (today's value, set by hand like any other) and **Check again** (at most once a day). Only
-US-dollar homes are estimated. Vehicle valuation from a provider isn't built.
+US-dollar homes are estimated. Vehicle valuation from a provider isn't built. A home with an address links to
+**See it on Zillow** (#152): Zillow's page for the address, opened in the person's own browser
+with no referrer, to check its Zestimate and set the value by hand. The server asks Zillow nothing.
 
 ---
 
