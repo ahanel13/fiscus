@@ -89,12 +89,56 @@ export function guessAccountType(
 }
 
 /** A Bridge account as Fiscus's, or null when its currency isn't one Fiscus keeps. */
-export function simpleFinProviderAccount(a: SimpleFinAccount): ProviderAccount | null {
+/** A SimpleFIN connection: the bank behind some of a token's accounts. */
+export interface SimpleFinBank {
+  name: string;
+  org_id?: string | undefined;
+  org_url?: string | undefined;
+}
+
+/** A site's address as https://host, or null for one that isn't a plain public web address. */
+export function bankSite(raw: string | undefined): string | null {
+  if (!raw) return null;
+  let u: URL;
+  try {
+    u = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  const host = u.hostname.toLowerCase();
+  // A name with a dot, not an address: a bank's site is never on a private network.
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) || /^[0-9.]+$/.test(host)) return null;
+  return `https://${host}`;
+}
+
+/**
+ * The bank an account is at (#613): its connection's name and site, or in the protocol's first
+ * version, its own `org`. Known by the org's id, else its site, else its name.
+ */
+export function simpleFinInstitution(
+  a: SimpleFinAccount,
+  banks: ReadonlyMap<string, SimpleFinBank>,
+): ProviderAccount['institution'] | undefined {
+  const bank = a.conn_id ? banks.get(a.conn_id) : undefined;
+  const name = (bank?.name ?? a.org?.name ?? '').trim().slice(0, 120);
+  if (!name) return undefined;
+  const url = bankSite(bank?.org_url ?? a.org?.url ?? a.org?.domain);
+  const id =
+    bank?.org_id ?? a.org?.id ?? (url ? new URL(url).hostname : `name:${name.toLowerCase()}`);
+  return { id: id.slice(0, 200), name, ...(url ? { url } : {}) };
+}
+
+export function simpleFinProviderAccount(
+  a: SimpleFinAccount,
+  banks: ReadonlyMap<string, SimpleFinBank> = new Map(),
+): ProviderAccount | null {
   const currency = simpleFinCurrency(a.currency);
   if (!currency) return null;
   const name = a.name.trim().slice(0, 120) || 'Bank account';
   const { type, subtype } = guessAccountType(name, simpleFinMinor(a.balance, currency));
   const mask = maskInName(name);
+  const institution = simpleFinInstitution(a, banks);
   return {
     providerAccountId: a.id,
     name,
@@ -102,6 +146,7 @@ export function simpleFinProviderAccount(a: SimpleFinAccount): ProviderAccount |
     ...(subtype ? { subtype } : {}),
     currency,
     ...(mask ? { mask } : {}),
+    ...(institution ? { institution } : {}),
   };
 }
 

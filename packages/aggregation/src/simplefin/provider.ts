@@ -71,7 +71,8 @@ export class SimpleFinProvider implements AggregationProvider {
   async listAccounts(secret: ProviderSecret): Promise<ProviderAccount[]> {
     const set = await this.#client(secret).accounts({ balancesOnly: true });
     failIfNothing(set);
-    return set.accounts.flatMap((a) => simpleFinProviderAccount(a) ?? []);
+    const banks = new Map(set.connections.map((c) => [c.conn_id, c]));
+    return set.accounts.flatMap((a) => simpleFinProviderAccount(a, banks) ?? []);
   }
 
   async sync(secret: ProviderSecret, request: SyncRequest): Promise<SyncPage> {
@@ -90,8 +91,9 @@ export class SimpleFinProvider implements AggregationProvider {
     const broken = accountsWithErrors(set);
     const accounts: ProviderAccount[] = [];
     const added: ProviderTransaction[] = [];
+    const banks = new Map(set.connections.map((c) => [c.conn_id, c]));
     for (const a of set.accounts) {
-      const account = simpleFinProviderAccount(a);
+      const account = simpleFinProviderAccount(a, banks);
       if (!account) continue;
       accounts.push(account);
       if (broken.has(a.id)) continue;

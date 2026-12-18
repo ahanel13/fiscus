@@ -46,6 +46,11 @@ export interface ProviderAccount {
   mask?: string;
   /** Closed at the bank: offered as "Don't track" when connecting. */
   closed?: boolean;
+  /**
+   * The bank it's at, when the provider's connection isn't one bank (#613): a SimpleFIN token
+   * covers several. Its id is stable at the provider; its url is the bank's own site.
+   */
+  institution?: { id: string; name: string; url?: string };
 }
 
 /** An account's balance, in Fiscus's sign: what a card or loan is owed is negative. */

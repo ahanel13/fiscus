@@ -65,7 +65,8 @@ describeProviderConformance(
     // SimpleFIN has no merchant names or original foreign amounts; it doesn't give an account's
     // official name, last 4 (unless its name has them), or whether it's closed; nor a credit limit.
     unsupportedFields: ['merchantName', 'foreignAmountMinor', 'foreignCurrency'],
-    unsupportedAccountFields: ['officialName', 'mask', 'closed'],
+    // Its bank per account (#613) is SimpleFIN's own, checked in mapping.test.ts.
+    unsupportedAccountFields: ['officialName', 'mask', 'closed', 'institution'],
     unsupportedBalanceFields: ['creditLimitMinor'],
   },
 );

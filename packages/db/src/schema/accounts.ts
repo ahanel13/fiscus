@@ -18,6 +18,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { bytea, id, money, timestamps, versioning } from '../columns.js';
+import { institutions } from './connections.js';
 import { historyCopies } from './history-copies.js';
 import { householdMembers, households } from './households.js';
 
@@ -86,6 +87,11 @@ export const accounts = pgTable(
      */
     connectionId: uuid(),
     providerAccountId: text(),
+    /**
+     * The bank it's at, when its connection isn't one bank (#613): a SimpleFIN token covers
+     * several. Shown instead of the connection's; null uses the connection's.
+     */
+    institutionId: uuid().references(() => institutions.id, { onDelete: 'set null' }),
     /** The first day sync asks the provider for (D6): 90 days back, or before its history ends. */
     syncFrom: date({ mode: 'string' }),
     name: text().notNull(),

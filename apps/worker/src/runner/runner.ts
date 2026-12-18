@@ -80,6 +80,8 @@ export interface RunnerDeps {
   handlers: JobHandlers;
   /** How merchants' logos are fetched (#423); the platform's `fetch` by default. */
   fetchLogo?: typeof fetch;
+  /** Banks' icons from their own sites (#613); off when left out. */
+  bankIcons?: boolean;
   logger?: Pick<Logger, 'log' | 'warn' | 'error'>;
 }
 
@@ -310,6 +312,7 @@ export class Runner {
           crypto,
           providers,
           ...(this.#deps.fetchLogo ? { fetchLogo: this.#deps.fetchLogo } : {}),
+          ...(this.#deps.bankIcons ? { bankIcons: true } : {}),
         }),
       );
       if (outcome === 'done') {
