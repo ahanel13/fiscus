@@ -21,6 +21,8 @@ export interface RunnerModuleConfig {
   options?: Partial<RunnerOptions>;
   /** Defaults to `sync` and `remove`. */
   handlers?: JobHandler[];
+  /** Banks' icons from their own sites (#613); off when left out. */
+  bankIcons?: boolean;
 }
 
 /** Starts the runner with the app, and stops it (releasing leases) before the app shuts down. */
@@ -53,6 +55,7 @@ export class RunnerModule {
                 crypto: config.crypto,
                 providers: config.providers,
                 handlers: new JobHandlers(config.handlers ?? DEFAULT_JOB_HANDLERS),
+                ...(config.bankIcons ? { bankIcons: true } : {}),
               },
               config.options,
             ),

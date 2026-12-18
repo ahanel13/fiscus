@@ -955,7 +955,14 @@ async function banksOf(tx: Executor, claims: ClaimRow[]): Promise<Map<string, In
     })
     .from(accounts)
     .innerJoin(connections, eq(connections.id, accounts.connectionId))
-    .innerJoin(institutions, eq(institutions.id, connections.institutionId))
+    .innerJoin(
+      institutions,
+      eq(
+        institutions.id,
+        // The bank it's at (#613), else its connection's.
+        sql`coalesce(${accounts.institutionId}, ${connections.institutionId})`,
+      ),
+    )
     .where(inArray(accounts.id, ids))) {
     const { accountId, ...bank } = b;
     banks.set(accountId, bank);
@@ -989,7 +996,14 @@ async function debtsOf(tx: Executor, ids?: string[]): Promise<Map<string, Debt>>
     })
     .from(accounts)
     .leftJoin(connections, eq(connections.id, accounts.connectionId))
-    .leftJoin(institutions, eq(institutions.id, connections.institutionId))
+    .leftJoin(
+      institutions,
+      eq(
+        institutions.id,
+        // The bank it's at (#613), else its connection's.
+        sql`coalesce(${accounts.institutionId}, ${connections.institutionId})`,
+      ),
+    )
     .leftJoin(accountLiabilities, eq(accountLiabilities.accountId, accounts.id))
     .where(
       and(inArray(accounts.type, ['credit', 'loan']), ids ? inArray(accounts.id, ids) : undefined),

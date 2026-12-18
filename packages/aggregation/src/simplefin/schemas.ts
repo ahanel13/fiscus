@@ -24,6 +24,15 @@ export const simpleFinAccountSchema = z.object({
   id: z.string().min(1).max(500),
   name: z.string().max(500),
   conn_id: z.string().max(500).optional(),
+  /** The bank, in the protocol's first version; later ones name it on the connection. */
+  org: z
+    .object({
+      id: z.string().max(500).optional(),
+      name: z.string().max(500).optional(),
+      domain: z.string().max(500).optional(),
+      url: z.string().max(2000).optional(),
+    })
+    .optional(),
   /** ISO 4217, or a custom currency's URL (not supported). */
   currency: z.string().max(500),
   balance: numeric,

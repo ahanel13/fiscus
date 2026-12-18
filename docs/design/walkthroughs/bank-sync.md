@@ -61,6 +61,16 @@ URL. Fiscus claims it as soon as it's pasted, stores the resulting access URL en
 household key (like a Plaid access token), and never shows it again. A token that was already
 used gets a clear error: "This token has been used. Create a new one at the Bridge."
 
+*As built (#613):* one SimpleFIN token can cover several banks, so each account shows **the bank
+it's at** ("Fidelity Investments", from the Bridge's connection name), not "SimpleFIN Bridge";
+the connection itself, in Settings, stays the Bridge. SimpleFIN sends no logos, so the worker
+looks for each bank's icon **on the bank's own site** once a month: its home page's
+apple-touch-icon or PNG icon, over https, only on the bank's domain and at public addresses, a PNG
+of at most 64 KB, served from Fiscus like Plaid's logos. Never through a third-party icon service,
+which would learn which banks a household uses; the bank learns only that this server asked. A
+bank with no such icon keeps its initials. `INSTITUTION_LOGOS=off` stops it for a server that
+mustn't reach out.
+
 ---
 
 ## 2. Connecting

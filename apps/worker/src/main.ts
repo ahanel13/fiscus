@@ -61,6 +61,7 @@ const app = await NestFactory.createApplicationContext(
     crypto,
     providers,
     symbols: env.SYMBOL_DIRECTORY !== 'off',
+    bankIcons: env.INSTITUTION_LOGOS !== 'off',
     options: {
       pollMs: env.SYNC_POLL_SECONDS * 1000,
       intervalHours: env.SYNC_INTERVAL_HOURS,

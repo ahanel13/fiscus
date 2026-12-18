@@ -21,6 +21,7 @@ import {
 import type { AccessLevel } from '@fiscus/shared';
 import { and, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { bankChanges, type Namer, namer, providerColumns, type Row, rowKey } from './fields.js';
+import { linkAccountInstitutions } from './account-institutions.js';
 import {
   dropHolds,
   type Hold,
@@ -367,6 +368,8 @@ export async function advanceConnection(
   connectionId: string,
   page: SyncPage,
 ): Promise<void> {
+  // The bank each account is at, when the connection covers several (#613).
+  await linkAccountInstitutions(tx, connectionId, page.accounts);
   const cursor = page.mode === 'delta' && page.nextCursor !== null;
   const complete = page.historicalComplete || page.mode === 'window';
   let unchosen = false;

@@ -204,6 +204,36 @@ describe('connecting the SimpleFIN Bridge (#91)', () => {
     expect(listed).toMatchObject({ provider: 'simplefin', institutionName: 'SimpleFIN Bridge' });
   });
 
+  it('shows the bank an account is at, not the Bridge; the connection stays the Bridge (#613)', async () => {
+    // What a sync records: the bank behind the account (the worker's linkAccountInstitutions).
+    const bank = (
+      await db.query(
+        `INSERT INTO institutions (id, provider, provider_institution_id, name, url)
+         VALUES (gen_random_uuid(), 'simplefin', 'org-harbor', 'Harbor Credit Union',
+           'https://harborcu.example') RETURNING id`,
+      )
+    ).rows[0].id;
+    await db.query(
+      `UPDATE accounts SET institution_id = $1 WHERE connection_id = $2 AND provider_account_id = $3`,
+      [bank, connId, RIVERA.checking],
+    );
+    const accounts = (await A.get(url('/accounts'))).body.data as any[];
+    const checking =
+      accounts.find((a) => a.providerAccountId === RIVERA.checking) ??
+      accounts.find((a) => a.institution?.id === bank);
+    expect(checking.institution).toMatchObject({
+      id: bank,
+      name: 'Harbor Credit Union',
+      hasLogo: false,
+    });
+    // One with no bank of its own still shows its connection's.
+    expect(accounts.some((a) => a.institution?.name === 'SimpleFIN Bridge')).toBe(true);
+    const listed = ((await A.get(url('/connections'))).body.data as any[]).find(
+      (c) => c.id === connId,
+    );
+    expect(listed).toMatchObject({ institutionName: 'SimpleFIN Bridge' });
+  });
+
   it('choosing again, lists what it tracks that the Bridge left out, to keep or stop', async () => {
     // The Bridge stops sending an account it can't reach (MX can't sign in to that bank).
     await db.query(

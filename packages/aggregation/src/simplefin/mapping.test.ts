@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from 'vitest';
 import {
+  bankSite,
+  simpleFinInstitution,
   guessAccountType,
   simpleFinCurrency,
   simpleFinDate,
@@ -8,6 +10,7 @@ import {
   simpleFinProviderAccount,
   simpleFinProviderTransaction,
 } from './mapping.js';
+import type { SimpleFinAccount } from './schemas.js';
 
 describe('SimpleFIN mapping (#91)', () => {
   it('reads amounts by their digits, never through a float', () => {
@@ -96,5 +99,64 @@ describe('SimpleFIN mapping (#91)', () => {
       authorizedDate: '2026-10-20',
       description: 'CORNER COFFEE',
     });
+  });
+});
+
+describe('the bank behind each account (#613)', () => {
+  const account = (over: Partial<SimpleFinAccount>): SimpleFinAccount => ({
+    id: 'a1',
+    name: 'Checking',
+    currency: 'USD',
+    balance: '10.00',
+    'balance-date': 1_760_000_000,
+    ...over,
+  });
+
+  it('names each account’s bank from its connection, known by its org id', () => {
+    const banks = new Map([
+      [
+        'c1',
+        {
+          name: 'Fidelity Investments',
+          org_id: 'org-fid',
+          org_url: 'https://www.fidelity.example/x',
+        },
+      ],
+      ['c2', { name: 'Harbor CU', org_url: 'harbor.example' }],
+    ]);
+    expect(simpleFinProviderAccount(account({ conn_id: 'c1' }), banks)?.institution).toEqual({
+      id: 'org-fid',
+      name: 'Fidelity Investments',
+      url: 'https://www.fidelity.example',
+    });
+    // No org id: known by its site.
+    expect(simpleFinInstitution(account({ conn_id: 'c2' }), banks)).toEqual({
+      id: 'harbor.example',
+      name: 'Harbor CU',
+      url: 'https://harbor.example',
+    });
+  });
+
+  it('reads the first protocol’s org, and goes without when there’s nothing', () => {
+    expect(
+      simpleFinInstitution(
+        account({ org: { name: 'Old Bank', domain: 'oldbank.example' } }),
+        new Map(),
+      ),
+    ).toEqual({ id: 'oldbank.example', name: 'Old Bank', url: 'https://oldbank.example' });
+    expect(simpleFinInstitution(account({}), new Map())).toBeUndefined();
+  });
+
+  it('keeps only a plain public web address as the site', () => {
+    expect(bankSite('https://bank.example/login')).toBe('https://bank.example');
+    expect(bankSite('http://bank.example')).toBe('https://bank.example');
+    for (const bad of [
+      'https://10.0.0.1',
+      'https://localhost',
+      'ftp://bank.example',
+      'not a url',
+    ]) {
+      expect(bankSite(bad), bad).toBeNull();
+    }
   });
 });

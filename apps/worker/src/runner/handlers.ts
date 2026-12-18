@@ -13,6 +13,7 @@ import {
 import { guardActivity, type Actor } from '@fiscus/ledger';
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { refreshInstitution } from '../sync/institution.js';
+import { refreshBankIcons } from '../sync/bank-icons.js';
 import { fetchMerchantLogos } from '../sync/merchant-logos.js';
 import { readSyncState, syncConnection } from '../sync/sync.js';
 import { FAILURE, JobFailure, type JobContext, type JobHandler } from './jobs.js';
@@ -114,6 +115,8 @@ export const syncJob: JobHandler = {
     await fetchMerchantLogos(job.db, job.fetchLogo ? { fetchImpl: job.fetchLogo } : {}).catch(
       () => undefined,
     );
+    // A bank whose provider sends no logo, from its own site (#613): best effort too.
+    if (job.bankIcons) await refreshBankIcons(job).catch(() => undefined);
     return 'synced';
   },
 };

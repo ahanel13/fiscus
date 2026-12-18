@@ -44,6 +44,8 @@ export interface JobContext extends JobTarget {
   providers: ProviderRegistry;
   /** How merchants' logos are fetched (#423): the platform's, or a stand-in in tests. */
   fetchLogo?: typeof fetch;
+  /** Banks' icons from their own sites (#613): on unless the server turns them off. */
+  bankIcons?: boolean;
 }
 
 /**

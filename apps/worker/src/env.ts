@@ -32,6 +32,14 @@ export default defineEnv('worker', {
       'Base URL people use to reach Fiscus. Used in links (invites, password resets, notifications).',
     example: 'http://localhost:8080',
   },
+  INSTITUTION_LOGOS: {
+    schema: z.enum(['sites', 'off']).default('sites'),
+    description:
+      "Logos for banks whose provider sends none (SimpleFIN): 'sites' fetches each bank's icon " +
+      "once a month from the bank's own website, never through a third-party service, so the " +
+      "bank learns only that this server asked. 'off' for a server that must not reach out; " +
+      'those banks then show their initials.',
+  },
   SYMBOL_DIRECTORY: {
     schema: z.enum(['nasdaq', 'off']).default('nasdaq'),
     description:
