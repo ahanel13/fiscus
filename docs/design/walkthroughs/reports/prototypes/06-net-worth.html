@@ -1,0 +1,143 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Net worth · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="on">Reports</a><a class="">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <h1>Reports</h1>
+          <div class="row">
+            <span class="seg"
+              ><span class="">Mine</span><span class="">Sam</span><span class="">Ours</span
+              ><span class="on">All</span></span
+            ><span class="btn secondary sm">Export</span>
+          </div>
+        </div>
+        <div class="content wide">
+          <div class="tabsbar">
+            <span class="">Cash flow</span><span class="">Spending</span><span class="">Income</span
+            ><span class="on">Net worth</span><span class="">Saved</span>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <div>
+                <div class="muted">Net worth, visible to you</div>
+                <div class="big" style="font-size: 28px">$46,730.00</div>
+                <div class="small pos">+$19,430.00 over the year</div>
+              </div>
+              <span class="seg"
+                ><span class="">1M</span><span class="">3M</span><span class="">6M</span
+                ><span class="">YTD</span><span class="on">1Y</span><span class="">All</span></span
+              >
+            </div>
+            <svg
+              class="chart"
+              viewBox="0 0 960 240"
+              role="img"
+              aria-label="Net worth over the last year"
+            >
+              <line class="grid" x1="46" x2="960" y1="218.0" y2="218.0" />
+              <text x="38" y="222.0" text-anchor="end">$20k</text>
+              <line class="grid" x1="46" x2="960" y1="148.7" y2="148.7" />
+              <text x="38" y="152.7" text-anchor="end">$30k</text>
+              <line class="grid" x1="46" x2="960" y1="79.3" y2="79.3" />
+              <text x="38" y="83.3" text-anchor="end">$40k</text>
+              <line class="grid" x1="46" x2="960" y1="10.0" y2="10.0" />
+              <text x="38" y="14.0" text-anchor="end">$50k</text>
+              <polygon
+                class="area"
+                opacity=".6"
+                points="46.0,167.4 121.7,163.2 197.3,158.0 273.0,151.6 348.7,147.1 424.3,135.7 500.0,125.0 575.7,121.1 651.3,105.4 727.0,80.0 802.7,64.3 878.3,46.0 954.0,32.7 954.0,218 46,218"
+              />
+              <polyline
+                class="line"
+                points="46.0,167.4 121.7,163.2 197.3,158.0 273.0,151.6 348.7,147.1 424.3,135.7 500.0,125.0 575.7,121.1 651.3,105.4 727.0,80.0 802.7,64.3 878.3,46.0 954.0,32.7"
+              />
+              <text x="46.0" y="235" text-anchor="start">Oct 2025</text>
+              <text x="348.7" y="235" text-anchor="middle">Feb</text>
+              <text x="651.3" y="235" text-anchor="middle">Jun</text>
+              <text x="954.0" y="235" text-anchor="end">Today</text>
+            </svg>
+          </div>
+          <div class="grid2 top" style="grid-template-columns: 1.5fr 1fr">
+            <div class="card">
+              <h2>By type</h2>
+              <table class="tbl" style="margin: 0">
+                <tr>
+                  <th></th>
+                  <th class="amount">Oct 26, 2025</th>
+                  <th class="amount">Today</th>
+                  <th class="amount">Change</th>
+                </tr>
+                <tr>
+                  <td><b>Cash</b></td>
+                  <td class="amount">$17,920.00</td>
+                  <td class="amount"><b>$27,458.00</b></td>
+                  <td class="amount">+$9,538.00</td>
+                </tr>
+                <tr>
+                  <td><b>Investments</b></td>
+                  <td class="amount">$24,100.00</td>
+                  <td class="amount"><b>$31,500.00</b></td>
+                  <td class="amount">+$7,400.00</td>
+                </tr>
+                <tr>
+                  <td><b>Credit cards</b></td>
+                  <td class="amount">−$2,980.00</td>
+                  <td class="amount"><b>−$3,663.00</b></td>
+                  <td class="amount">−$683.00</td>
+                </tr>
+                <tr>
+                  <td><b>Loans</b></td>
+                  <td class="amount">−$11,740.00</td>
+                  <td class="amount"><b>−$8,565.00</b></td>
+                  <td class="amount">+$3,175.00</td>
+                </tr>
+                <tr>
+                  <td><b>Net worth</b></td>
+                  <td class="amount">$27,300.00</td>
+                  <td class="amount"><b>$46,730.00</b></td>
+                  <td class="amount">+$19,430.00</td>
+                </tr>
+              </table>
+            </div>
+            <div class="card">
+              <h2>By owner</h2>
+              <div class="kv"><span>Yours alone</span><span class="amount">$8,000.00</span></div>
+              <div class="kv"><span>Ours</span><span class="amount">$38,730.00</span></div>
+              <div class="kv">
+                <b>Together</b><span class="amount"><b>$46,730.00</b></span>
+              </div>
+              <p class="small muted" style="margin: 14px 0 0">
+                Your half of what’s ours is $19,365.00, so <b>Mine</b> shows $27,365.00.
+              </p>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#343), not the built app</div>
+  </body>
+</html>

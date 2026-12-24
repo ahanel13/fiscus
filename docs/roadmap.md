@@ -195,7 +195,7 @@ belongs to, or to the backlog.
 - [P2] Property and vehicle valuation: manual value plus appreciation/depreciation curve, with an optional pluggable valuation provider. Built (#152): a yearly change carried forward daily (a new car -15%), a home's encrypted address, and Server → Home values with RentCast first (none by default), whose estimate is a suggestion you can use. A home's page links to Zillow's page for its address (See it on Zillow), opened in the person's own browser. Next: follow the local market with Zillow's ZIP-level home value index, once Zillow's data terms are confirmed (its research pages refuse automated reading), or Redfin's Data Center files (investments walkthrough, open questions)
 
 ## M7 · Reporting & dashboards
-**Epic: Reports & graphs** (`area:reports`)
+**Epic: Reports & graphs** (`area:reports`). Designed in the [reports walkthrough](design/walkthroughs/reports.md) (#343), with the order it ships in
 - [P0] Dashboard: net worth, cash flow, budget summary, upcoming bills, recent transactions
 - [P0] All reports and the dashboard honor the lens. Net worth is shown per member, joint, and combined (respecting ownership shares and visibility)
 - [P0] Net worth over time (daily snapshots job)

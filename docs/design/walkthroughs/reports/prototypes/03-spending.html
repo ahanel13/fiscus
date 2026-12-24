@@ -1,0 +1,170 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spending · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="on">Reports</a><a class="">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <h1>Reports</h1>
+          <div class="row">
+            <span class="seg"
+              ><span class="">Mine</span><span class="">Sam</span><span class="on">Ours</span
+              ><span class="">All</span></span
+            ><span class="select fit">This month</span
+            ><span class="select fit">Compare: previous</span
+            ><span class="btn secondary sm">Export</span>
+          </div>
+        </div>
+        <div class="content wide">
+          <div class="tabsbar">
+            <span class="">Cash flow</span><span class="on">Spending</span
+            ><span class="">Income</span><span class="">Net worth</span><span class="">Saved</span>
+          </div>
+          <div class="row spread">
+            <span class="seg"
+              ><span class="on">Bars</span><span class="">Treemap</span
+              ><span class="">Over time</span></span
+            ><span class="row"
+              ><span class="select fit">By category</span
+              ><span class="btn secondary sm">Filters</span></span
+            >
+          </div>
+          <div class="summary three">
+            <div>
+              <div class="small muted">Spent, Oct 1–26</div>
+              <div class="big">$4,043.93</div>
+            </div>
+            <div>
+              <div class="small muted">Sep 1–26</div>
+              <div class="big">$3,690.22</div>
+            </div>
+            <div>
+              <div class="small muted">Difference</div>
+              <div class="big">+$353.71</div>
+              <div class="small muted">10% more, mostly Food</div>
+            </div>
+          </div>
+          <div class="grid2 top" style="grid-template-columns: 1.75fr 1fr">
+            <div class="card">
+              <div class="hbar wide" style="padding: 7px 0">
+                <span><span class="swatch" style="background: var(--c1)"></span><b>Home</b></span
+                ><span class="track"
+                  ><b style="width: 100%; background: var(--c1)"></b
+                  ><em style="width: 100.7%"></em></span
+                ><span class="amount">$2,409.22</span><span class="amount small">−$15.78</span>
+              </div>
+              <div class="hbar wide" style="padding: 7px 0">
+                <span><span class="swatch" style="background: var(--c2)"></span><b>Food</b></span
+                ><span class="track"
+                  ><b style="width: 38.5%; background: var(--c2)"></b
+                  ><em style="width: 31.5%"></em></span
+                ><span class="amount">$926.53</span><span class="amount small">+$168.48</span>
+              </div>
+              <div class="hbar wide" style="padding: 4px 0">
+                <span style="padding-left: 18px">Groceries</span
+                ><span class="track"
+                  ><b style="width: 25.4%; background: var(--c2); opacity: 0.55"></b
+                  ><em style="width: 21.6%"></em></span
+                ><span class="amount">$612.48</span><span class="amount small">+$91.13</span>
+              </div>
+              <div class="hbar wide" style="padding: 4px 0">
+                <span style="padding-left: 18px">Restaurants</span
+                ><span class="track"
+                  ><b style="width: 12.1%; background: var(--c2); opacity: 0.55"></b
+                  ><em style="width: 8.9%"></em></span
+                ><span class="amount">$291.30</span><span class="amount small">+$76.70</span>
+              </div>
+              <div class="hbar wide" style="padding: 4px 0">
+                <span style="padding-left: 18px">Coffee</span
+                ><span class="track"
+                  ><b style="width: 0.9%; background: var(--c2); opacity: 0.55"></b
+                  ><em style="width: 0.9%"></em></span
+                ><span class="amount">$22.75</span><span class="amount small">+$0.65</span>
+              </div>
+              <div class="hbar wide" style="padding: 7px 0">
+                <span
+                  ><span class="swatch" style="background: var(--c3)"></span
+                  ><b>Transportation</b></span
+                ><span class="track"
+                  ><b style="width: 10.8%; background: var(--c3)"></b
+                  ><em style="width: 10.8%"></em></span
+                ><span class="amount">$260.40</span><span class="amount small">−$0.50</span>
+              </div>
+              <div class="hbar wide" style="padding: 7px 0">
+                <span
+                  ><span class="swatch" style="background: var(--c5)"></span><b>Shopping</b></span
+                ><span class="track"
+                  ><b style="width: 6.1%; background: var(--c5)"></b
+                  ><em style="width: 3.7%"></em></span
+                ><span class="amount">$146.09</span><span class="amount small">+$57.89</span>
+              </div>
+              <div class="hbar wide" style="padding: 7px 0">
+                <span
+                  ><span class="swatch" style="background: var(--c4)"></span
+                  ><b>Family and pets</b></span
+                ><span class="track"
+                  ><b style="width: 5.5%; background: var(--c4)"></b
+                  ><em style="width: 3%"></em></span
+                ><span class="amount">$131.62</span><span class="amount small">+$59.52</span>
+              </div>
+              <div class="hbar wide" style="padding: 7px 0">
+                <span><span class="swatch" style="background: var(--c6)"></span><b>Fun</b></span
+                ><span class="track"
+                  ><b style="width: 3.6%; background: var(--c6)"></b
+                  ><em style="width: 3.6%"></em></span
+                ><span class="amount">$85.97</span
+                ><span class="amount small"><span class="muted">same</span></span>
+              </div>
+              <div class="hbar wide" style="padding: 7px 0">
+                <span
+                  ><span class="swatch" style="background: var(--c8)"></span
+                  ><b>Uncategorized</b></span
+                ><span class="track"
+                  ><b style="width: 3.5%; background: var(--c8)"></b
+                  ><em style="width: 0%"></em></span
+                ><span class="amount">$84.10</span
+                ><span class="amount small"><span class="muted">new</span></span>
+              </div>
+              <p class="small muted" style="margin: 12px 0 0">The thin line is September 1–26.</p>
+            </div>
+            <div class="card">
+              <h2>Groceries <span class="muted">Oct 1–26</span></h2>
+              <div class="big">$612.48</div>
+              <p class="small muted">+$91.13 on the same days in September</p>
+              <div class="kv"><span>Costco</span><span class="amount">$248.16</span></div>
+              <div class="kv"><span>Harvest Market</span><span class="amount">$201.72</span></div>
+              <div class="kv">
+                <span>Greenleaf Grocers</span><span class="amount">$121.40</span>
+              </div>
+              <div class="kv"><span>Corner Market</span><span class="amount">$41.20</span></div>
+              <p style="margin: 12px 0 0"><span class="link">See 11 transactions</span></p>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#343), not the built app</div>
+  </body>
+</html>

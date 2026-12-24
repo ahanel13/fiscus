@@ -1,0 +1,134 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spending treemap · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="on">Reports</a><a class="">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <h1>Reports</h1>
+          <div class="row">
+            <span class="seg"
+              ><span class="">Mine</span><span class="">Sam</span><span class="on">Ours</span
+              ><span class="">All</span></span
+            ><span class="select fit">This month</span
+            ><span class="select fit">Compare: previous</span
+            ><span class="btn secondary sm">Export</span>
+          </div>
+        </div>
+        <div class="content wide">
+          <div class="tabsbar">
+            <span class="">Cash flow</span><span class="on">Spending</span
+            ><span class="">Income</span><span class="">Net worth</span><span class="">Saved</span>
+          </div>
+          <div class="row spread">
+            <span class="seg"
+              ><span class="">Bars</span><span class="on">Treemap</span
+              ><span class="">Over time</span></span
+            ><span class="row"
+              ><span class="select fit">By category</span
+              ><span class="btn secondary sm">Filters</span></span
+            >
+          </div>
+          <div class="summary three">
+            <div>
+              <div class="small muted">Spent, Oct 1–26</div>
+              <div class="big">$4,043.93</div>
+            </div>
+            <div>
+              <div class="small muted">Sep 1–26</div>
+              <div class="big">$3,690.22</div>
+            </div>
+            <div>
+              <div class="small muted">Difference</div>
+              <div class="big">+$353.71</div>
+              <div class="small muted">10% more, mostly Food</div>
+            </div>
+          </div>
+          <div class="card">
+            <svg
+              class="chart"
+              viewBox="0 0 960 430"
+              role="img"
+              aria-label="Spending by category, sized by amount"
+            >
+              <rect x="1.0" y="1.0" width="569.9" height="381.7" rx="4" fill="var(--c1)" />
+              <text x="10.0" y="20.0" style="fill: #fff; font-weight: 600">Rent or mortgage</text>
+              <text x="10.0" y="35.0" style="fill: #fff">$2,150.00</text>
+              <rect x="1.0" y="384.7" width="360.3" height="44.3" rx="4" fill="var(--c1)" />
+              <text x="10.0" y="403.7" style="fill: #fff; font-weight: 600">Utilities</text>
+              <text x="10.0" y="418.7" style="fill: #fff">$164.22</text>
+              <rect x="363.3" y="384.7" width="207.6" height="44.3" rx="4" fill="var(--c1)" />
+              <text x="372.3" y="403.7" style="fill: #fff; font-weight: 600">
+                Internet and phone
+              </text>
+              <text x="372.3" y="418.7" style="fill: #fff">$95.00</text>
+              <rect x="572.9" y="1.0" width="254.5" height="241.7" rx="4" fill="var(--c2)" />
+              <text x="581.9" y="20.0" style="fill: #fff; font-weight: 600">Groceries</text>
+              <text x="581.9" y="35.0" style="fill: #fff">$612.48</text>
+              <rect x="829.5" y="1.0" width="129.5" height="224.1" rx="4" fill="var(--c2)" />
+              <text x="838.5" y="20.0" style="fill: #fff; font-weight: 600">Restaurants</text>
+              <text x="838.5" y="35.0" style="fill: #fff">$291.30</text>
+              <rect x="829.5" y="227.1" width="129.5" height="15.7" rx="4" fill="var(--c2)" />
+              <rect x="572.9" y="244.7" width="111.0" height="104.9" rx="4" fill="var(--c3)" />
+              <text x="581.9" y="263.7" style="fill: #fff; font-weight: 600">Gas</text>
+              <text x="581.9" y="278.7" style="fill: #fff">$118.40</text>
+              <rect x="686.0" y="244.7" width="133.6" height="104.9" rx="4" fill="var(--c3)" />
+              <text x="695.0" y="263.7" style="fill: #fff; font-weight: 600">Car insurance</text>
+              <text x="695.0" y="278.7" style="fill: #fff">$142.00</text>
+              <rect x="821.5" y="244.7" width="80.2" height="104.9" rx="4" fill="var(--c5)" />
+              <rect x="903.7" y="244.7" width="55.3" height="104.9" rx="4" fill="var(--c5)" />
+              <rect x="572.9" y="351.6" width="167.3" height="77.4" rx="4" fill="var(--c4)" />
+              <text x="581.9" y="370.6" style="fill: #fff; font-weight: 600">Pets</text>
+              <text x="581.9" y="385.6" style="fill: #fff">$131.62</text>
+              <rect x="742.2" y="351.6" width="57.1" height="77.4" rx="4" fill="var(--c6)" />
+              <rect x="801.4" y="351.6" width="49.5" height="77.4" rx="4" fill="var(--c6)" />
+              <rect x="852.8" y="351.6" width="106.2" height="77.4" rx="4" fill="var(--c8)" />
+              <text x="861.8" y="370.6" style="fill: #fff; font-weight: 600">Uncategorized</text>
+              <text x="861.8" y="385.6" style="fill: #fff">$84.10</text>
+            </svg>
+            <div class="legend" style="margin-top: 12px; flex-wrap: wrap">
+              <span><span class="swatch" style="background: var(--c1)"></span>Home $2,409.22</span
+              ><span><span class="swatch" style="background: var(--c2)"></span>Food $926.53</span
+              ><span
+                ><span class="swatch" style="background: var(--c3)"></span>Transportation
+                $260.40</span
+              ><span
+                ><span class="swatch" style="background: var(--c5)"></span>Shopping $146.09</span
+              ><span
+                ><span class="swatch" style="background: var(--c4)"></span>Family and pets
+                $131.62</span
+              ><span><span class="swatch" style="background: var(--c6)"></span>Fun $85.97</span
+              ><span
+                ><span class="swatch" style="background: var(--c8)"></span>Uncategorized
+                $84.10</span
+              >
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#343), not the built app</div>
+  </body>
+</html>
