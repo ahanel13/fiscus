@@ -15,10 +15,11 @@ statement (#259).
 Monarch is the reference: what to keep, and what Fiscus should do better. When the features ship,
 this is updated to match the built screens and becomes their user guide.
 
-**Status: draft for review.** Decisions are numbered **R1**, **R2**, … and collected
-[at the end](#decisions), with the issues they shape. The ones most worth a look are **R3** (what
-counts as income, which changes numbers already on the dashboard), **R4** (contributions) and
-**R11** (no chart library, which replaces ECharts in the plan).
+**Status: designed.** Decisions are numbered **R1**, **R2**, … and collected
+[at the end](#decisions), with the issues they shape. Settled in review: **R3** (what counts as
+income, which changes numbers already on the dashboard), **R4** (contributions), **R11** (no chart
+library, in place of ECharts) and **R12** (PDF by printing). The [open questions](#open-questions)
+each have a proposal.
 
 **About the screens.** They're static HTML prototypes in
 [`reports/prototypes/`](reports/prototypes/), styled with the app's tokens. Each is labeled as a
@@ -146,8 +147,8 @@ table below.
 
 **R6. Every number opens the transactions behind it, and they add up to it.** Any bar, block,
 band, row or total leads to Transactions with the same range, lens and filters, plus what was
-chosen. That page shows the total of what's listed, and a test for each report checks that it's the same to the
-cent. It's what makes a report believable.
+chosen. That page shows the total of what's listed, and a test for each report checks that it's
+the same to the cent. It's what makes a report believable.
 
 **R7. By tag, the rows can add up to more than the total, and the report says so.** A purchase
 tagged *Vacation* and *Kids* counts in full under each. The total counts it once, with "$310.00
@@ -197,9 +198,9 @@ their own split between what you put in and what the market did (investments I3)
 
 ## 5. How charts are drawn
 
-**R11. Charts are the app's own SVG, with no chart library.** The plan was ECharts (architecture,
-style guide §6). Since then, every chart built (balances, goals, payoff, performance, allocation)
-is a small React component drawing SVG. Carrying on that way:
+**R11. Charts are the app's own SVG, with no chart library.** The plan was ECharts. Since
+then, every chart built (balances, goals, payoff, performance, allocation) is a small React
+component drawing SVG. Carrying on that way:
 - **They follow the theme** through the CSS variables, dark mode included, with no second theme to
   keep in step.
 - **They can be used without a mouse or sight**: real elements that take focus and have names. A

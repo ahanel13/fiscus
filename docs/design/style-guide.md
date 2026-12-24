@@ -102,7 +102,8 @@ deficiencies), with separate light and dark variants, each ≥ 3:1 against the s
 - Always label series directly or with a legend. Never encode meaning in color alone.
 - Money in/out charts use `--positive` and `--muted`, not red/green, so spending doesn't look like an error.
 - Gridlines use `--border`; axis text uses `--muted` at 12 px.
-- The ECharts theme (M7) reads these CSS variables at runtime, so charts follow the theme.
+- Charts are the app's own SVG components, styled with these CSS variables, so they follow the
+  theme ([reports walkthrough](walkthroughs/reports.md) R11). No chart library.
 
 ## 7. Shape, space, depth, motion
 - **Spacing:** Tailwind's 4 px scale. Page padding 16 px on phones and 32 px on desktop; card
