@@ -119,6 +119,7 @@ describe('time ranges', () => {
         partial: false,
         incomeMinor: null,
         spendingMinor: null,
+        contributionsMinor: null,
         netMinor: null,
       },
       {
@@ -127,6 +128,7 @@ describe('time ranges', () => {
         partial: false,
         incomeMinor: 300000,
         spendingMinor: 100000,
+        contributionsMinor: 0,
         netMinor: 200000,
       },
       // The transfer and the excluded purchase don't count.
@@ -136,6 +138,7 @@ describe('time ranges', () => {
         partial: false,
         incomeMinor: 0,
         spendingMinor: 200000,
+        contributionsMinor: 0,
         netMinor: -200000,
       },
       {
@@ -144,12 +147,23 @@ describe('time ranges', () => {
         partial: true,
         incomeMinor: 0,
         spendingMinor: 40000,
+        contributionsMinor: 0,
         netMinor: -40000,
       },
     ]);
-    expect(flow.totals).toEqual({ incomeMinor: 300000, spendingMinor: 340000, netMinor: -40000 });
+    expect(flow.totals).toEqual({
+      incomeMinor: 300000,
+      spendingMinor: 340000,
+      contributionsMinor: 0,
+      netMinor: -40000,
+    });
     // Feb and Mar only: Jan has no data, Apr is cut off.
-    expect(flow.averages).toEqual({ incomeMinor: 150000, spendingMinor: 150000, netMinor: 0 });
+    expect(flow.averages).toEqual({
+      incomeMinor: 150000,
+      spendingMinor: 150000,
+      contributionsMinor: 0,
+      netMinor: 0,
+    });
   });
 
   it('compares with the previous period', async () => {
@@ -160,6 +174,7 @@ describe('time ranges', () => {
     expect(r.body.data.comparison).toEqual({
       incomeMinor: 300000,
       spendingMinor: 100000,
+      contributionsMinor: 0,
       netMinor: 200000,
     });
   });
@@ -173,7 +188,12 @@ describe('time ranges', () => {
         `/cash-flow?range=custom&from=2026-02-01&to=2026-02-28&lens=member:${(await B.get(url())).body.data.you.memberId}`,
       ),
     );
-    expect(beas.body.data.totals).toEqual({ incomeMinor: 0, spendingMinor: 0, netMinor: 0 });
+    expect(beas.body.data.totals).toEqual({
+      incomeMinor: 0,
+      spendingMinor: 0,
+      contributionsMinor: 0,
+      netMinor: 0,
+    });
   });
 
   it('values net worth at the end of each month', async () => {

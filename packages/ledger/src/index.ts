@@ -6,6 +6,8 @@ export * from './access.js';
 export * from './activity.js';
 export * from './balances.js';
 export * from './budget-activity.js';
+export * from './contributions.js';
+export * from './counting.js';
 export * from './engine.js';
 export * from './goal-lines.js';
 export * from './goal-spends.js';

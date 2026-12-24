@@ -14,6 +14,22 @@ export interface MemberContribution {
   amountMinor: number;
 }
 
+/** Whose account is on the other side of transfers whose other side you can't see (F1). */
+export async function transferCounterparts(
+  tx: Executor,
+  ids: readonly string[],
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (ids.length === 0) return out;
+  const { rows } = await tx.execute<{ transaction_id: string; member_id: string }>(
+    sql`SELECT transaction_id, member_id FROM fiscus_transfer_counterparts(${sql.param([...ids])}::uuid[])`,
+  );
+  for (const r of rows) {
+    out.set(r.transaction_id, [...(out.get(r.transaction_id) ?? []), r.member_id]);
+  }
+  return out;
+}
+
 /**
  * Contributions into `accountIds` from `from` on, by who made them (#113): transfers in whose
  * other side is an account one member owns alone. When that account is hidden from the caller,
@@ -67,18 +83,10 @@ export async function memberContributions(
     );
   const ownersOn = await ownersOnDates(tx, [...new Set(others.map((o) => o.accountId))]);
   const hidden = legs.filter((l) => !others.some((o) => o.group === l.group && o.id !== l.id));
-  const counterparts = new Map<string, string[]>();
-  if (hidden.length) {
-    const { rows } = await tx.execute<{ transaction_id: string; member_id: string }>(
-      sql`SELECT transaction_id, member_id FROM fiscus_transfer_counterparts(${sql.param(hidden.map((h) => h.id))}::uuid[])`,
-    );
-    for (const r of rows) {
-      counterparts.set(r.transaction_id, [
-        ...(counterparts.get(r.transaction_id) ?? []),
-        r.member_id,
-      ]);
-    }
-  }
+  const counterparts = await transferCounterparts(
+    tx,
+    hidden.map((h) => h.id),
+  );
   const out: MemberContribution[] = [];
   for (const leg of legs) {
     const other = others.find((o) => o.group === leg.group && o.id !== leg.id);

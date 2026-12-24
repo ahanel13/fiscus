@@ -23,6 +23,8 @@ import {
 } from '@fiscus/domain';
 import { budgetMonthOf, budgetMonthStart, type BudgetScope } from '@fiscus/shared';
 import { and, asc, eq, gte, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
+import { contributionMoves } from './contributions.js';
+import { countsInTotals, isMoneyIn } from './counting.js';
 import { budgetGoalLines, goalMoved } from './goal-lines.js';
 import { ownersOnDates } from './owners.js';
 import { budgetMonthSql, householdRanges, transactionDate } from './ranges.js';
@@ -57,7 +59,7 @@ export type BudgetDefinitionRows = Awaited<ReturnType<typeof loadBudgetDefinitio
 
 /**
  * What happened in a scope each month from `from` to `to` (D1): spending per category, net of
- * refunds, and income, in the household's currency. Months are budget months, from the
+ * refunds, and income, in the household's currency (an uncategorized deposit is income, R3). Months are budget months, from the
  * household's start day (#71). Transfers, settle-ups, excluded
  * transactions and split parents don't count; uncategorized ones count as Uncategorized.
  */
@@ -90,6 +92,7 @@ export async function budgetActivity(
     .select({
       month,
       categoryId: transactions.categoryId,
+      moneyIn: isMoneyIn,
       kind: categoryGroups.kind,
       goalId: goalSpends.goalId,
       total: sql<string>`sum(${transactions.amountMinor} + ${fromGoal})::text`,
@@ -101,17 +104,14 @@ export async function budgetActivity(
     .leftJoin(goalSpends, eq(goalSpends.transactionId, transactions.id))
     .where(
       and(
-        isNull(transactions.deletedAt),
-        eq(transactions.hasSplits, false),
-        eq(transactions.excluded, false),
+        countsInTotals(),
         eq(transactions.currency, h!.currency),
-        sql`coalesce(${categoryGroups.kind}::text, '') <> 'transfer'`,
         gte(date, first),
         sql`${date} < ${end}::date`,
         lens,
       ),
     )
-    .groupBy(sql`1`, transactions.categoryId, categoryGroups.kind, goalSpends.goalId);
+    .groupBy(sql`1`, transactions.categoryId, isMoneyIn, categoryGroups.kind, goalSpends.goalId);
   const out = new Map<
     string,
     {
@@ -130,7 +130,7 @@ export async function budgetActivity(
     };
     const total = Number(r.total);
     const fromGoal = Number(r.fromGoal);
-    if (r.goalId && fromGoal > 0 && r.kind !== 'income') {
+    if (r.goalId && fromGoal > 0 && !r.moneyIn) {
       const id = r.categoryId ?? uncategorized?.id;
       if (id) {
         const byGoal = m.fromGoalsMinor.get(id) ?? new Map<string, number>();
@@ -138,9 +138,10 @@ export async function budgetActivity(
         m.fromGoalsMinor.set(id, byGoal);
       }
     }
-    if (r.kind === 'income') {
+    if (r.moneyIn) {
       m.incomeMinor += total;
-      if (r.categoryId) {
+      // An uncategorized deposit is money in, but no category's.
+      if (r.categoryId && r.kind === 'income') {
         m.incomeByCategory.set(r.categoryId, (m.incomeByCategory.get(r.categoryId) ?? 0) + total);
       }
     } else {
@@ -149,7 +150,16 @@ export async function budgetActivity(
     }
     out.set(r.month, m);
   }
-  const contributed = await contributions(tx, ctx, scope, date, month, first, end, h!.currency);
+  const contributed = new Map<string, number>();
+  for (const c of await contributionMoves(tx, ctx.memberId, scope, {
+    date,
+    from: first,
+    end,
+    currency: h!.currency,
+  })) {
+    const m = budgetMonthOf(c.date, startDay);
+    contributed.set(m, (contributed.get(m) ?? 0) + c.amountMinor);
+  }
   const saved = await savingsMoved(tx, ctx, scope, date, month, first, end, h!.currency);
   const owner = scope === 'mine' ? ctx.memberId : null;
   const toGoals = await goalMoved(
@@ -183,80 +193,6 @@ export async function budgetActivity(
       },
     ]),
   );
-}
-
-/**
- * Contributions (D2), per month: money moved from a member's own account into a joint one (two
- * or more owners on its date). For the household's budget, what arrived in joint accounts from
- * accounts that aren't joint, including ones you can't see (someone else's own). For yours, what
- * left accounts you own alone for a joint one. Settle-ups aren't contributions.
- */
-async function contributions(
-  tx: Executor,
-  ctx: BudgetReader,
-  scope: BudgetScope,
-  date: ReturnType<typeof transactionDate>,
-  month: SQL<string>,
-  from: string,
-  end: string,
-  currency: string,
-): Promise<Map<string, number>> {
-  const legs = await tx
-    .select({
-      id: transactions.id,
-      accountId: transactions.accountId,
-      amountMinor: transactions.amountMinor,
-      group: transactions.transferGroupId,
-      effectiveDate: transactions.effectiveDate,
-      month,
-    })
-    .from(transactions)
-    .where(
-      and(
-        isNotNull(transactions.transferGroupId),
-        isNull(transactions.deletedAt),
-        eq(transactions.excluded, false),
-        eq(transactions.isSettlement, false),
-        eq(transactions.currency, currency),
-        gte(date, from),
-        sql`${date} < ${end}::date`,
-        scope === 'household'
-          ? sql`${transactions.amountMinor} > 0`
-          : sql`${transactions.amountMinor} < 0`,
-      ),
-    );
-  if (legs.length === 0) return new Map();
-  // The other side of each, if you can see it.
-  const others = await tx
-    .select({
-      id: transactions.id,
-      accountId: transactions.accountId,
-      group: transactions.transferGroupId,
-      effectiveDate: transactions.effectiveDate,
-    })
-    .from(transactions)
-    .where(
-      and(
-        inArray(transactions.transferGroupId, [...new Set(legs.map((l) => l.group!))]),
-        isNull(transactions.deletedAt),
-      ),
-    );
-  const ownersOn = await ownersOnDates(tx, [
-    ...new Set([...legs, ...others].map((r) => r.accountId)),
-  ]);
-  const joint = (r: { accountId: string; effectiveDate: string }) =>
-    ownersOn(r.accountId, r.effectiveDate).length >= 2;
-  const out = new Map<string, number>();
-  for (const leg of legs) {
-    const other = others.find((o) => o.group === leg.group && o.id !== leg.id);
-    const owners = ownersOn(leg.accountId, leg.effectiveDate);
-    const counts =
-      scope === 'household'
-        ? joint(leg) && (!other || !joint(other))
-        : owners.length === 1 && owners[0]!.memberId === ctx.memberId && !!other && joint(other);
-    if (counts) out.set(leg.month, (out.get(leg.month) ?? 0) + Math.abs(leg.amountMinor));
-  }
-  return out;
 }
 
 /** Savings and investment accounts: investment ones, and bank accounts for saving. */

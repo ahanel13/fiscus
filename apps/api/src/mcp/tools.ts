@@ -327,7 +327,8 @@ export class McpTools {
         title: 'Cash flow',
         description:
           'Income, spending and net over a range, by period, leaving out transfers and excluded ' +
-          'transactions. Default the last 6 months, by month.',
+          'transactions. Refunds lower spending. Contributions to joint accounts are separate, ' +
+          'and part of net, under a lens. Default the last 6 months, by month.',
         scope: 'read',
         input: {
           ...window,

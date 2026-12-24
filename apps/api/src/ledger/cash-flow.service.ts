@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { categories, categoryGroups, households, transactions } from '@fiscus/db';
-import { householdRanges, transactionDate } from '@fiscus/ledger';
+import { categories, categoryGroups, type Executor, households, transactions } from '@fiscus/db';
+import {
+  type ContributionMove,
+  contributionMoves,
+  countsInTotals,
+  householdRanges,
+  moneyInSum,
+  moneyOutSum,
+  transactionDate,
+} from '@fiscus/ledger';
 import {
   averageOf,
   buckets,
   type CashFlow,
   type CashFlowBucket,
   type cashFlowQuerySchema,
+  type CashFlowTotals,
 } from '@fiscus/shared';
 import { Injectable } from '@nestjs/common';
-import { and, eq, gte, inArray, isNull, lte, ne, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lte, ne, type SQL, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { HouseholdContext } from '../households/household-context.js';
 import { HouseholdScope } from '../households/household-scope.js';
@@ -18,10 +27,37 @@ import { spendingLensFilter } from '../visibility/visibility-scope.js';
 
 type Query = z.infer<typeof cashFlowQuerySchema>;
 
+/** Contributions under a lens, signed: in for Ours, out for one member, none for everything. */
+async function contributionsFor(
+  tx: Executor,
+  ctx: HouseholdContext,
+  lens: Query['lens'],
+  date: ReturnType<typeof transactionDate>,
+  currency: string,
+): Promise<ContributionMove[]> {
+  if (lens === 'all') return [];
+  if (lens === 'shared') {
+    return contributionMoves(tx, ctx.memberId, 'household', { date, currency });
+  }
+  const member = lens === 'me' ? ctx.memberId : lens.slice('member:'.length);
+  const out = await contributionMoves(tx, member, 'mine', { date, currency });
+  return out.map((m) => ({ ...m, amountMinor: -m.amountMinor }));
+}
+
+function byMember(moves: ContributionMove[]): CashFlow['contributors'] {
+  const sums = new Map<string | null, number>();
+  for (const m of moves) sums.set(m.memberId, (sums.get(m.memberId) ?? 0) + m.amountMinor);
+  return [...sums]
+    .map(([memberId, amountMinor]) => ({ memberId, amountMinor }))
+    .sort((a, b) => b.amountMinor - a.amountMinor);
+}
+
 /**
  * Income, spending, and net per period, "visible to you" (F3), under the spending lens (ADR 0006
  * §5) and the household's time settings (ADR 0011). Leaves out transfers (they move money, they
  * don't earn or spend it), excluded transactions, and split parents (their parts count instead).
+ * A refund lowers spending, as in budgets (reports walkthrough R3). Contributions to joint
+ * accounts are a line of their own under Ours and one member's lens (R4).
  */
 @Injectable()
 export class CashFlowService {
@@ -38,20 +74,20 @@ export class CashFlowService {
       const lens = await spendingLensFilter(tx, ctx, q.lens);
       const scope: (SQL | undefined)[] = [
         eq(transactions.householdId, ctx.householdId),
-        isNull(transactions.deletedAt),
-        eq(transactions.hasSplits, false),
-        eq(transactions.excluded, false),
-        sql`NOT EXISTS (
-          SELECT 1 FROM categories c JOIN category_groups g ON g.id = c.group_id
-          WHERE c.id = ${transactions.categoryId} AND g.kind = 'transfer')`,
+        countsInTotals(),
         lens,
       ];
+      const moves = await contributionsFor(tx, ctx, q.lens, date, h!.currency);
 
       const [first] = await tx
         .select({ d: sql<string | null>`min(${date})::text` })
         .from(transactions)
+        .leftJoin(categories, eq(categories.id, transactions.categoryId))
+        .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
         .where(and(...scope));
-      const earliest = first?.d ?? undefined;
+      const earliest = [first?.d, ...moves.map((m) => m.date)]
+        .filter((d) => d != null)
+        .reduce<string | undefined>((a, d) => (a === undefined || d < a ? d : a), undefined);
       const resolved = resolveParams(q, ranges, earliest)!;
 
       /** Income and spending per day in a range, in the household currency. */
@@ -59,10 +95,12 @@ export class CashFlowService {
         const rows = await tx
           .select({
             day: sql<string>`${date}::text`,
-            income: sql<string>`coalesce(sum(${transactions.amountMinor}) FILTER (WHERE ${transactions.amountMinor} > 0), 0)::text`,
-            spending: sql<string>`coalesce(-sum(${transactions.amountMinor}) FILTER (WHERE ${transactions.amountMinor} < 0), 0)::text`,
+            income: moneyInSum,
+            spending: moneyOutSum,
           })
           .from(transactions)
+          .leftJoin(categories, eq(categories.id, transactions.categoryId))
+          .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
           .where(
             and(...scope, eq(transactions.currency, h!.currency), gte(date, from), lte(date, to)),
           )
@@ -73,13 +111,22 @@ export class CashFlowService {
           spending: BigInt(r.spending),
         }));
       };
-      const totals = (days: { income: bigint; spending: bigint }[]) => {
-        const income = days.reduce((s, d) => s + d.income, 0n);
-        const spending = days.reduce((s, d) => s + d.spending, 0n);
+      const inRange = (from: string, to: string) =>
+        moves.filter((m) => m.date >= from && m.date <= to);
+      const totals = (
+        days: { day: string; income: bigint; spending: bigint }[],
+        from: string,
+        to: string,
+      ): CashFlowTotals => {
+        const within = days.filter((d) => d.day >= from && d.day <= to);
+        const income = within.reduce((s, d) => s + d.income, 0n);
+        const spending = within.reduce((s, d) => s + d.spending, 0n);
+        const contributed = inRange(from, to).reduce((s, m) => s + BigInt(m.amountMinor), 0n);
         return {
           incomeMinor: Number(income),
           spendingMinor: Number(spending),
-          netMinor: Number(income - spending),
+          contributionsMinor: Number(contributed),
+          netMinor: Number(income - spending + contributed),
         };
       };
 
@@ -92,14 +139,22 @@ export class CashFlowService {
       ).map((b) => {
         // Before the first transaction in view there's no data, which isn't the same as zero.
         if (!earliest || b.end < earliest) {
-          return { ...b, incomeMinor: null, spendingMinor: null, netMinor: null };
+          return {
+            ...b,
+            incomeMinor: null,
+            spendingMinor: null,
+            contributionsMinor: null,
+            netMinor: null,
+          };
         }
-        return { ...b, ...totals(days.filter((d) => d.day >= b.start && d.day <= b.end)) };
+        return { ...b, ...totals(days, b.start, b.end) };
       });
 
       const [other] = await tx
         .select({ n: sql<number>`count(*)::int`, currency: transactions.currency })
         .from(transactions)
+        .leftJoin(categories, eq(categories.id, transactions.categoryId))
+        .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
         .where(
           and(
             ...scope,
@@ -116,14 +171,21 @@ export class CashFlowService {
         currency: h!.currency,
         range: resolved.meta,
         buckets: out,
-        totals: totals(days),
+        totals: totals(days, resolved.range.from, resolved.range.to),
+        contributors:
+          q.lens === 'shared' ? byMember(inRange(resolved.range.from, resolved.range.to)) : [],
         averages: {
           incomeMinor: average((b) => b.incomeMinor),
           spendingMinor: average((b) => b.spendingMinor),
+          contributionsMinor: average((b) => b.contributionsMinor),
           netMinor: average((b) => b.netMinor),
         },
         comparison: resolved.comparison
-          ? totals(await daily(resolved.comparison.from, resolved.comparison.to))
+          ? totals(
+              await daily(resolved.comparison.from, resolved.comparison.to),
+              resolved.comparison.from,
+              resolved.comparison.to,
+            )
           : null,
         unconverted: other ? [{ currency: other.currency, transactions: other.n }] : [],
       };
@@ -161,18 +223,15 @@ export class CashFlowService {
       const resolved = resolveParams(q, ranges, undefined)!;
       const where = and(
         eq(transactions.householdId, ctx.householdId),
-        isNull(transactions.deletedAt),
-        eq(transactions.hasSplits, false),
-        eq(transactions.excluded, false),
-        sql`${categoryGroups.kind} IS DISTINCT FROM 'transfer'`,
+        countsInTotals(),
         await spendingLensFilter(tx, ctx, q.lens),
         eq(transactions.currency, h!.currency),
         gte(date, resolved.range.from),
         lte(date, resolved.range.to),
         q.categoryIds?.length ? inArray(transactions.categoryId, q.categoryIds) : undefined,
       );
-      const income = sql<string>`coalesce(sum(${transactions.amountMinor}) FILTER (WHERE ${transactions.amountMinor} > 0), 0)::text`;
-      const spending = sql<string>`coalesce(-sum(${transactions.amountMinor}) FILTER (WHERE ${transactions.amountMinor} < 0), 0)::text`;
+      const income = moneyInSum;
+      const spending = moneyOutSum;
       const count = sql<number>`count(*)::int`;
       const rows =
         q.by === 'category'

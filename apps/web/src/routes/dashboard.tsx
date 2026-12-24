@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tansta
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { CheckCircle2, Circle } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import { Fragment, type ReactNode, useEffect } from 'react';
 import { api } from '../api/client.js';
 import {
   accountsQuery,
@@ -50,7 +50,7 @@ export function DashboardPage() {
         <FirstRunChecklist household={household} members={members} />
         <BrokenConnections householdId={householdId} members={members} />
         <WeeklyRecapCard householdId={householdId} />
-        <CashFlowCard household={household} lens={lens} range={range} />
+        <CashFlowCard household={household} members={members} lens={lens} range={range} />
         <NetWorthCard household={household} lens={lens} range={range} />
       </div>
     </>
@@ -245,10 +245,12 @@ function FirstRunChecklist({
 
 function CashFlowCard({
   household,
+  members,
   lens,
   range,
 }: {
   household: Household;
+  members: HouseholdMember[];
   lens: Lens;
   range: ReturnType<typeof useRange>;
 }) {
@@ -272,7 +274,7 @@ function CashFlowCard({
       ) : query.isError ? (
         <Alert>Couldn’t load cash flow. Try again in a moment.</Alert>
       ) : (
-        <CashFlowBody flow={query.data} householdId={household.id} />
+        <CashFlowBody flow={query.data} householdId={household.id} members={members} lens={lens} />
       )}
     </Card>
   );
@@ -302,7 +304,26 @@ function Delta({
   );
 }
 
-function CashFlowBody({ flow, householdId }: { flow: CashFlow; householdId: string }) {
+interface Total {
+  label: string;
+  minor: number;
+  /** What a comparison goes by: a size, whichever way the money went. */
+  now: number;
+  before?: number;
+  lessIsBetter?: boolean;
+}
+
+function CashFlowBody({
+  flow,
+  householdId,
+  members,
+  lens,
+}: {
+  flow: CashFlow;
+  householdId: string;
+  members: HouseholdMember[];
+  lens: Lens;
+}) {
   const c = flow.currency;
   const withData = flow.buckets.filter((b) => b.incomeMinor !== null);
   if (withData.length === 0) {
@@ -316,32 +337,98 @@ function CashFlowBody({ flow, householdId }: { flow: CashFlow; householdId: stri
       </p>
     );
   }
-  const max = Math.max(1, ...withData.flatMap((b) => [b.incomeMinor ?? 0, b.spendingMinor ?? 0]));
-  const totals: [string, number, number | undefined, boolean][] = [
-    ['Money in', flow.totals.incomeMinor, flow.comparison?.incomeMinor, false],
-    ['Money out', flow.totals.spendingMinor, flow.comparison?.spendingMinor, true],
-    ['Net', flow.totals.netMinor, flow.comparison?.netMinor, false],
+  const max = Math.max(
+    1,
+    ...withData.flatMap((b) => [
+      b.incomeMinor ?? 0,
+      b.spendingMinor ?? 0,
+      Math.abs(b.contributionsMinor ?? 0),
+    ]),
+  );
+  // Money moved between own and joint accounts, on a line of its own (reports walkthrough R4).
+  const contributed =
+    flow.buckets.some((b) => (b.contributionsMinor ?? 0) !== 0) ||
+    (flow.comparison?.contributionsMinor ?? 0) !== 0
+      ? lens === 'shared'
+        ? 'Contributions'
+        : 'To Ours'
+      : null;
+  const nameOf = (id: string | null) => {
+    const m = members.find((x) => x.id === id);
+    return m ? (m.isYou ? 'you' : m.displayName) : 'someone else';
+  };
+  // Under one person's lens it left for Ours, so it follows money out; under Ours it came in.
+  const toOurs = contributed !== null && lens !== 'shared';
+  const moved: Total[] = contributed
+    ? [
+        {
+          label: contributed,
+          minor: flow.totals.contributionsMinor,
+          now: Math.abs(flow.totals.contributionsMinor),
+          before: flow.comparison ? Math.abs(flow.comparison.contributionsMinor) : undefined,
+        },
+      ]
+    : [];
+  const totals: Total[] = [
+    {
+      label: 'Money in',
+      minor: flow.totals.incomeMinor,
+      now: flow.totals.incomeMinor,
+      before: flow.comparison?.incomeMinor,
+    },
+    ...(toOurs ? [] : moved),
+    {
+      label: 'Money out',
+      minor: -flow.totals.spendingMinor,
+      now: flow.totals.spendingMinor,
+      before: flow.comparison?.spendingMinor,
+      lessIsBetter: true,
+    },
+    ...(toOurs ? moved : []),
+    {
+      label: 'Net',
+      minor: flow.totals.netMinor,
+      now: flow.totals.netMinor,
+      before: flow.comparison?.netMinor,
+    },
   ];
   return (
     <div className="space-y-5">
-      <dl className="grid gap-4 sm:grid-cols-3">
-        {totals.map(([label, value, before, lessIsBetter]) => (
+      <dl
+        className={clsx(
+          'grid gap-4',
+          contributed ? 'grid-cols-2 sm:grid-cols-4' : 'sm:grid-cols-3',
+        )}
+      >
+        {totals.map(({ label, minor, now, before, lessIsBetter }) => (
           <div key={label}>
             <dt className="text-sm text-muted">{label}</dt>
             <dd className="space-y-0.5">
               <Amount
-                minor={label === 'Money out' ? -value : value}
+                minor={minor}
                 currency={c}
-                kind={label === 'Net' ? 'balance' : 'flow'}
+                kind={label === 'Net' || (label === contributed && !toOurs) ? 'balance' : 'flow'}
                 className="block text-xl font-semibold"
               />
               {before !== undefined ? (
-                <Delta now={value} before={before} lessIsBetter={lessIsBetter} />
+                <Delta now={now} before={before} lessIsBetter={lessIsBetter} />
               ) : null}
             </dd>
           </div>
         ))}
       </dl>
+      {flow.contributors.length ? (
+        <p className="text-xs text-muted">
+          Contributions:{' '}
+          {flow.contributors.map((x, i) => (
+            <Fragment key={x.memberId ?? 'other'}>
+              {i ? ', ' : ''}
+              <Amount minor={x.amountMinor} currency={c} kind="balance" /> from {nameOf(x.memberId)}
+            </Fragment>
+          ))}
+          .
+        </p>
+      ) : null}
 
       <table className="w-full text-sm">
         <caption className="sr-only">Money in and out per period</caption>
@@ -356,15 +443,31 @@ function CashFlowBody({ flow, householdId }: { flow: CashFlow; householdId: stri
             <th scope="col" className="w-28 pb-2 text-right font-medium">
               In
             </th>
+            {contributed && !toOurs ? (
+              <th scope="col" className="w-28 pb-2 text-right font-medium">
+                {contributed}
+              </th>
+            ) : null}
             <th scope="col" className="w-28 pb-2 text-right font-medium">
               Out
             </th>
+            {toOurs ? (
+              <th scope="col" className="w-28 pb-2 text-right font-medium">
+                {contributed}
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
           {/* From the first period with data: earlier ones would only say "No data". */}
           {flow.buckets.slice(Math.max(0, flow.buckets.indexOf(withData[0]!))).map((b) => (
-            <BucketRow key={b.start} b={b} max={max} currency={c} />
+            <BucketRow
+              key={b.start}
+              b={b}
+              max={max}
+              currency={c}
+              moved={contributed === null ? null : toOurs ? 'out' : 'in'}
+            />
           ))}
         </tbody>
       </table>
@@ -390,8 +493,29 @@ const hatch = {
     'repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in oklab, var(--surface) 55%, transparent) 4px 7px)',
 };
 
-function BucketRow({ b, max, currency }: { b: CashFlowBucket; max: number; currency: string }) {
+function BucketRow({
+  b,
+  max,
+  currency,
+  moved,
+}: {
+  b: CashFlowBucket;
+  max: number;
+  currency: string;
+  /** Contributions, where shown: with money in (Ours), or after money out (one person's). */
+  moved: 'in' | 'out' | null;
+}) {
   const empty = b.incomeMinor === null;
+  const contribution = (
+    <td className="py-1.5 text-right">
+      {empty ? (
+        '—'
+      ) : (
+        <Amount minor={Math.abs(b.contributionsMinor ?? 0)} currency={currency} kind="balance" />
+      )}
+    </td>
+  );
+  const contributionBar = ['bg-(--chart-1)', Math.abs(b.contributionsMinor ?? 0)] as const;
   return (
     <tr className="border-t border-border">
       <th scope="row" className="py-1.5 pr-2 text-left font-normal">
@@ -406,7 +530,9 @@ function BucketRow({ b, max, currency }: { b: CashFlowBucket; max: number; curre
             {(
               [
                 ['bg-positive', b.incomeMinor ?? 0],
+                ...(moved === 'in' ? [contributionBar] : []),
                 ['bg-muted', b.spendingMinor ?? 0],
+                ...(moved === 'out' ? [contributionBar] : []),
               ] as const
             ).map(([color, value]) => (
               <div
@@ -424,9 +550,11 @@ function BucketRow({ b, max, currency }: { b: CashFlowBucket; max: number; curre
       <td className="py-1.5 text-right">
         {empty ? '—' : <Amount minor={b.incomeMinor ?? 0} currency={currency} kind="balance" />}
       </td>
+      {moved === 'in' ? contribution : null}
       <td className="py-1.5 text-right">
         {empty ? '—' : <Amount minor={b.spendingMinor ?? 0} currency={currency} kind="balance" />}
       </td>
+      {moved === 'out' ? contribution : null}
     </tr>
   );
 }

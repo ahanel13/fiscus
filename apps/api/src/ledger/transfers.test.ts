@@ -95,7 +95,12 @@ describe('transfers and the review queue', { timeout: 20_000 }, () => {
     expect(i.transfer?.transactionId).toBe(out);
 
     const flow = await A.get(url(`/cash-flow?range=custom&from=${m}-01&to=${m}-28`));
-    expect(flow.body.data.totals).toEqual({ incomeMinor: 0, spendingMinor: 0, netMinor: 0 });
+    expect(flow.body.data.totals).toEqual({
+      incomeMinor: 0,
+      spendingMinor: 0,
+      contributionsMinor: 0,
+      netMinor: 0,
+    });
   });
 
   it('leaves ambiguous, categorized, distant, and same-account pairs alone', async () => {

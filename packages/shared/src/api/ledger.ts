@@ -513,18 +513,36 @@ export interface CashFlowBucket {
   partial: boolean;
   /** Null before the first transaction in view: no data, not zero. */
   incomeMinor: number | null;
+  /** Net of refunds, so below zero when more came back than was spent. */
   spendingMinor: number | null;
+  /** Moved between own and joint accounts: in under `shared`, out (negative) under one member's
+   * lens, 0 under `all` (reports walkthrough R4). */
+  contributionsMinor: number | null;
+  /** Income, less spending, plus contributions. */
   netMinor: number | null;
 }
 
+export interface CashFlowTotals {
+  incomeMinor: number;
+  spendingMinor: number;
+  contributionsMinor: number;
+  netMinor: number;
+}
+
+/**
+ * Income is what's in income categories, and uncategorized deposits; a refund lowers spending,
+ * as in budgets (reports walkthrough R3).
+ */
 export interface CashFlow {
   currency: string;
   range: RangeMeta;
   buckets: CashFlowBucket[];
-  totals: { incomeMinor: number; spendingMinor: number; netMinor: number };
+  totals: CashFlowTotals;
+  /** Under `shared`: who contributed over the range, most first (null: not one person). */
+  contributors: { memberId: string | null; amountMinor: number }[];
   /** Per bucket, over complete buckets with data only. */
-  averages: { incomeMinor: number | null; spendingMinor: number | null; netMinor: number | null };
-  comparison: { incomeMinor: number; spendingMinor: number; netMinor: number } | null;
+  averages: { [K in keyof CashFlowTotals]: number | null };
+  comparison: CashFlowTotals | null;
   /** Transactions left out because they're in another currency (#43). */
   unconverted: { currency: string; transactions: number }[];
 }

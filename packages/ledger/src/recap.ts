@@ -4,6 +4,7 @@ import {
   accounts,
   budgets,
   categories,
+  categoryGroups,
   type Executor,
   householdMembers,
   householdProof,
@@ -29,6 +30,7 @@ import {
 import { and, asc, eq, gte, inArray, isNull, lt, lte, sql } from 'drizzle-orm';
 import { accessLevels } from './access.js';
 import { budgetActivity, budgetsInWindow, loadBudgetDefinition } from './budget-activity.js';
+import { countsInTotals, isMoneyIn } from './counting.js';
 import { householdRanges, transactionDate } from './ranges.js';
 import { cardStatements, seriesOccurrences } from './recurring.js';
 import { waitingForReview } from './review.js';
@@ -91,21 +93,18 @@ export async function buildWeeklyRecap(
   const date = transactionDate(ranges.dateBasis);
   const levels = await accessLevels(tx);
 
-  // ── Spending: money out, not transfers, excluded ones or split parents (as cash flow counts it).
+  // ── Spending, net of refunds, as cash flow and budgets count it (reports walkthrough R3).
   const spending = and(
-    isNull(transactions.deletedAt),
-    eq(transactions.hasSplits, false),
-    eq(transactions.excluded, false),
+    countsInTotals(),
     eq(transactions.currency, currency),
-    lt(transactions.amountMinor, 0),
-    sql`NOT EXISTS (
-      SELECT 1 FROM categories c JOIN category_groups g ON g.id = c.group_id
-      WHERE c.id = ${transactions.categoryId} AND g.kind = 'transfer')`,
+    sql`NOT ${isMoneyIn}`,
   );
   const spentBetween = async (from: string, to: string) => {
     const [row] = await tx
       .select({ total: sql<string>`coalesce(-sum(${transactions.amountMinor}), 0)::text` })
       .from(transactions)
+      .leftJoin(categories, eq(categories.id, transactions.categoryId))
+      .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
       .where(and(spending, gte(date, from), lte(date, to)));
     return Number(row?.total ?? 0);
   };
@@ -113,6 +112,8 @@ export async function buildWeeklyRecap(
   const [first] = await tx
     .select({ d: sql<string | null>`min(${date})::text` })
     .from(transactions)
+    .leftJoin(categories, eq(categories.id, transactions.categoryId))
+    .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
     .where(spending);
   const usualFrom = addDays(weekStart, -28);
   const usualMinor =
@@ -255,7 +256,9 @@ export async function buildWeeklyRecap(
       date: sql<string>`${date}::text`,
     })
     .from(transactions)
-    .where(and(spending, gte(date, weekStart), lte(date, weekEnd)))
+    .leftJoin(categories, eq(categories.id, transactions.categoryId))
+    .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
+    .where(and(spending, lt(transactions.amountMinor, 0), gte(date, weekStart), lte(date, weekEnd)))
     .orderBy(asc(transactions.amountMinor))
     .limit(1);
   if (biggest) {

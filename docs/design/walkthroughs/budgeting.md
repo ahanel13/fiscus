@@ -52,6 +52,9 @@ A **budget** belongs to a **scope** and runs a **strategy**:
   of them, count in Ours. A split's parts count separately, so a Costco trip can be partly Ours
   and partly Alex's.
 - **Never counted:** transfers, settle-ups (§9), and transactions marked excluded.
+- **A refund** lowers its category's spending; it isn't income. An **uncategorized deposit** is
+  money in until someone says what it is. Cash flow and the weekly recap count the same way, from
+  the same code (`packages/ledger/src/counting.ts`).
 - An attributed transaction is shared with everyone it's attributed to (ADR 0006 F1). So in a
   two-person household, both see the same Ours budget.
 
