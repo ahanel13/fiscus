@@ -1,0 +1,175 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dashboard on a phone · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="phone">
+      <div class="topbar">
+        <span>Dashboard <span class="muted">· All ▾</span></span>
+      </div>
+      <div class="content stack">
+        <div class="alert info row spread small" style="padding: 10px 12px">
+          <b>4 to review</b><span class="btn sm">Review</span>
+        </div>
+        <div class="card" style="padding: 14px">
+          <div class="small muted">Net worth, visible to you</div>
+          <div class="big">$46,730.00</div>
+          <div class="small pos">+$13,320.00 in 6 months</div>
+          <svg
+            class="chart"
+            viewBox="0 0 330 110"
+            role="img"
+            aria-label="Net worth over the last 6 months"
+          >
+            <line class="grid" x1="46" x2="330" y1="88.0" y2="88.0" />
+            <text x="38" y="92.0" text-anchor="end">$20k</text>
+            <line class="grid" x1="46" x2="330" y1="62.0" y2="62.0" />
+            <text x="38" y="66.0" text-anchor="end">$30k</text>
+            <line class="grid" x1="46" x2="330" y1="36.0" y2="36.0" />
+            <text x="38" y="40.0" text-anchor="end">$40k</text>
+            <line class="grid" x1="46" x2="330" y1="10.0" y2="10.0" />
+            <text x="38" y="14.0" text-anchor="end">$50k</text>
+            <polygon
+              class="area"
+              opacity=".6"
+              points="46.0,53.1 92.3,51.7 138.7,45.8 185.0,36.3 231.3,30.4 277.7,23.5 324.0,18.5 324.0,88 46,88"
+            />
+            <polyline
+              class="line"
+              points="46.0,53.1 92.3,51.7 138.7,45.8 185.0,36.3 231.3,30.4 277.7,23.5 324.0,18.5"
+            />
+            <text x="46.0" y="105" text-anchor="start">Apr</text>
+            <text x="185.0" y="105" text-anchor="middle">Jul</text>
+            <text x="324.0" y="105" text-anchor="end">Today</text>
+          </svg>
+        </div>
+        <div class="card" style="padding: 14px">
+          <h2>Budget <span class="muted">Ours · October</span></h2>
+          <div class="kv">
+            <span>Spent</span><span class="amount"><b>$4,043.93</b></span>
+          </div>
+          <div class="kv"><span>Left in your budgets</span><span class="amount">$207.36</span></div>
+          <div class="kv">
+            <span>Over: Pets, Restaurants, Subscriptions</span
+            ><span class="amount neg">$83.89</span>
+          </div>
+        </div>
+        <div class="card" style="padding: 14px">
+          <h2>Cash flow <span class="muted">last 6 months</span></h2>
+          <svg
+            class="chart bars"
+            viewBox="0 0 330 140"
+            role="img"
+            aria-label="Money in and out by month, May to October"
+          >
+            <defs>
+              <pattern
+                id="h"
+                width="6"
+                height="6"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect width="3" height="6" fill="#fff" opacity=".55" />
+              </pattern>
+            </defs>
+            <line class="grid" x1="46" x2="330" y1="116.0" y2="116.0" />
+            <text x="38" y="120.0" text-anchor="end">$0</text>
+            <line class="grid" x1="46" x2="330" y1="81.3" y2="81.3" />
+            <text x="38" y="85.3" text-anchor="end">$4k</text>
+            <line class="grid" x1="46" x2="330" y1="46.7" y2="46.7" />
+            <text x="38" y="50.7" text-anchor="end">$8k</text>
+            <line class="grid" x1="46" x2="330" y1="12.0" y2="12.0" />
+            <text x="38" y="16.0" text-anchor="end">$12k</text>
+            <rect class="in" x="55.4" y="39.9" width="12.3" height="76.1" rx="2" />
+            <rect class="out" x="71.7" y="76.7" width="12.3" height="39.3" rx="2" />
+            <text x="69.7" y="134" text-anchor="middle">May</text>
+            <rect class="in" x="102.7" y="39.9" width="12.3" height="76.1" rx="2" />
+            <rect class="out" x="119.0" y="76.1" width="12.3" height="39.9" rx="2" />
+            <text x="117.0" y="134" text-anchor="middle">Jun</text>
+            <rect class="in" x="150.0" y="19.0" width="12.3" height="97.0" rx="2" />
+            <rect class="out" x="166.3" y="70.7" width="12.3" height="45.3" rx="2" />
+            <text x="164.3" y="134" text-anchor="middle">Jul</text>
+            <rect class="in" x="197.4" y="39.9" width="12.3" height="76.1" rx="2" />
+            <rect class="out" x="213.7" y="76.4" width="12.3" height="39.6" rx="2" />
+            <text x="211.7" y="134" text-anchor="middle">Aug</text>
+            <rect class="in" x="244.7" y="39.9" width="12.3" height="76.1" rx="2" />
+            <rect class="out" x="261.0" y="76.9" width="12.3" height="39.1" rx="2" />
+            <text x="259.0" y="134" text-anchor="middle">Sep</text>
+            <rect class="in" x="292.0" y="57.0" width="12.3" height="59.0" rx="2" />
+            <rect x="292.0" y="57.0" width="12.3" height="59.0" rx="2" fill="url(#h)" />
+            <rect class="out" x="308.3" y="75.6" width="12.3" height="40.4" rx="2" />
+            <rect x="308.3" y="75.6" width="12.3" height="40.4" rx="2" fill="url(#h)" />
+            <text x="306.3" y="134" text-anchor="middle">Oct</text>
+            <polyline
+              class="net"
+              points="69.7,79.2 117.0,79.8 164.3,64.2 211.7,79.5 259.0,79.0 306.3,97.4"
+            />
+            <circle
+              cx="69.7"
+              cy="79.2"
+              r="3.5"
+              fill="var(--surface)"
+              stroke="var(--fg)"
+              stroke-width="2"
+            />
+            <circle
+              cx="117.0"
+              cy="79.8"
+              r="3.5"
+              fill="var(--surface)"
+              stroke="var(--fg)"
+              stroke-width="2"
+            />
+            <circle
+              cx="164.3"
+              cy="64.2"
+              r="3.5"
+              fill="var(--surface)"
+              stroke="var(--fg)"
+              stroke-width="2"
+            />
+            <circle
+              cx="211.7"
+              cy="79.5"
+              r="3.5"
+              fill="var(--surface)"
+              stroke="var(--fg)"
+              stroke-width="2"
+            />
+            <circle
+              cx="259.0"
+              cy="79.0"
+              r="3.5"
+              fill="var(--surface)"
+              stroke="var(--fg)"
+              stroke-width="2"
+            />
+            <circle
+              cx="306.3"
+              cy="97.4"
+              r="3.5"
+              fill="var(--surface)"
+              stroke="var(--fg)"
+              stroke-width="2"
+            />
+          </svg>
+        </div>
+        <div style="height: 70px"></div>
+      </div>
+      <div class="tabs">
+        <div class="on">Dashboard</div>
+        <div class="">Transactions</div>
+        <div class="">Budget</div>
+        <div class="">Accounts</div>
+        <div class="">More</div>
+      </div>
+    </div>
+    <div class="proto">Prototype (#343), not the built app</div>
+  </body>
+</html>

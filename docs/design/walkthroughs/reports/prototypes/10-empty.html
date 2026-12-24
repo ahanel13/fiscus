@@ -1,0 +1,70 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Empty states · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="on">Reports</a><a class="">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <h1>Reports</h1>
+          <div class="row">
+            <span class="seg"
+              ><span class="">Mine</span><span class="">Sam</span><span class="">Ours</span
+              ><span class="on">All</span></span
+            >
+          </div>
+        </div>
+        <div class="content wide">
+          <div class="tabsbar">
+            <span class="on">Cash flow</span><span class="">Spending</span
+            ><span class="">Income</span><span class="">Net worth</span><span class="">Saved</span>
+          </div>
+          <div class="card" style="text-align: center; padding: 36px">
+            <h2>Nothing to report yet</h2>
+            <p class="muted">
+              Reports are made from your transactions. Add an account or import a file, and they
+              fill in.
+            </p>
+            <span class="btn">Add an account</span> <span class="btn secondary">Import a file</span>
+          </div>
+          <div class="card">
+            <h2>No spending in this range</h2>
+            <p class="muted">Your transactions start on March 2, 2026.</p>
+            <span class="btn secondary sm">Show all time</span>
+          </div>
+          <div class="alert bad row spread">
+            <span
+              ><b>Couldn’t load this report.</b> Nothing is shown rather than a wrong number.</span
+            ><span class="btn secondary sm">Try again</span>
+          </div>
+          <div class="alert info">
+            3 transactions in EUR aren’t included: there’s no exchange rate for them yet.
+            <span class="link">See them</span>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#343), not the built app</div>
+  </body>
+</html>

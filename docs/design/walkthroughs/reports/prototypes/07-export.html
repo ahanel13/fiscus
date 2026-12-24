@@ -1,0 +1,92 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Export a report · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="on">Reports</a><a class="">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <h1>Reports</h1>
+          <div class="row">
+            <span class="seg"
+              ><span class="">Mine</span><span class="">Sam</span><span class="on">Ours</span
+              ><span class="">All</span></span
+            ><span class="select fit">This month</span
+            ><span class="select fit">Compare: previous</span
+            ><span class="btn secondary sm">Export</span>
+          </div>
+        </div>
+        <div class="content wide">
+          <div class="tabsbar">
+            <span class="">Cash flow</span><span class="on">Spending</span
+            ><span class="">Income</span><span class="">Net worth</span><span class="">Saved</span>
+          </div>
+          <div class="summary three">
+            <div>
+              <div class="small muted">Spent, Oct 1–26</div>
+              <div class="big">$4,043.93</div>
+            </div>
+            <div>
+              <div class="small muted">Sep 1–26</div>
+              <div class="big">$3,690.22</div>
+            </div>
+            <div>
+              <div class="small muted">Difference</div>
+              <div class="big">+$353.71</div>
+              <div class="small muted">10% more, mostly Food</div>
+            </div>
+          </div>
+          <div style="height: 460px"></div>
+        </div>
+      </main>
+    </div>
+    <div class="overlay">
+      <div class="dialog" style="max-width: 520px">
+        <h2>Export this report</h2>
+        <p class="muted">Spending by category · Ours · Oct 1–26, compared with Sep 1–26</p>
+        <div class="stack">
+          <div class="choice on">
+            <span class="radio on"></span><b>Spreadsheet (XLSX)</b>
+            <div class="small muted">The report, and its 58 transactions on a second sheet</div>
+          </div>
+          <div class="choice">
+            <span class="radio"></span><b>CSV</b>
+            <div class="small muted">The report’s table, or its transactions</div>
+          </div>
+          <div class="choice">
+            <span class="radio"></span><b>Print or save as PDF</b>
+            <div class="small muted">Opens your browser’s print window, laid out for paper</div>
+          </div>
+        </div>
+        <div class="alert warn small" style="margin-top: 14px">
+          The file isn’t protected once it’s downloaded. It has only what you can see.
+        </div>
+        <div class="actions">
+          <span class="btn secondary">Cancel</span><span class="btn">Download</span>
+        </div>
+      </div>
+    </div>
+    <div class="proto">Prototype (#343), not the built app</div>
+  </body>
+</html>

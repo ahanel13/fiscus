@@ -1,0 +1,284 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dashboard · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="on">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="">Reports</a><a class="">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <h1>Dashboard</h1>
+          <div class="row">
+            <span class="seg"
+              ><span class="">Mine</span><span class="">Sam</span><span class="">Ours</span
+              ><span class="on">All</span></span
+            ><span class="select fit">Last 6 months</span
+            ><span class="btn secondary sm">Arrange</span>
+          </div>
+        </div>
+        <div class="content wide">
+          <div class="alert info row spread">
+            <span><b>4 transactions to review</b> · about a minute</span
+            ><span class="btn sm">Review</span>
+          </div>
+          <div class="grid2 top">
+            <div class="card">
+              <div class="row spread">
+                <h2>Net worth <span class="muted">visible to you</span></h2>
+                <span class="link small">Report</span>
+              </div>
+              <div class="big" style="font-size: 28px">$46,730.00</div>
+              <div class="small pos">+$13,320.00 in the last 6 months</div>
+              <svg
+                class="chart"
+                viewBox="0 0 500 170"
+                role="img"
+                aria-label="Net worth over the last 6 months"
+              >
+                <line class="grid" x1="46" x2="500" y1="148.0" y2="148.0" />
+                <text x="38" y="152.0" text-anchor="end">$20k</text>
+                <line class="grid" x1="46" x2="500" y1="102.0" y2="102.0" />
+                <text x="38" y="106.0" text-anchor="end">$30k</text>
+                <line class="grid" x1="46" x2="500" y1="56.0" y2="56.0" />
+                <text x="38" y="60.0" text-anchor="end">$40k</text>
+                <line class="grid" x1="46" x2="500" y1="10.0" y2="10.0" />
+                <text x="38" y="14.0" text-anchor="end">$50k</text>
+                <polygon
+                  class="area"
+                  opacity=".6"
+                  points="46.0,86.3 120.7,83.7 195.3,73.3 270.0,56.5 344.7,46.0 419.3,33.9 494.0,25.0 494.0,148 46,148"
+                />
+                <polyline
+                  class="line"
+                  points="46.0,86.3 120.7,83.7 195.3,73.3 270.0,56.5 344.7,46.0 419.3,33.9 494.0,25.0"
+                />
+                <text x="46.0" y="165" text-anchor="start">Apr</text>
+                <text x="270.0" y="165" text-anchor="middle">Jul</text>
+                <text x="494.0" y="165" text-anchor="end">Today</text>
+              </svg>
+            </div>
+            <div class="card">
+              <div class="row spread">
+                <h2>Budget <span class="muted">Ours · October, 5 days to go</span></h2>
+                <span class="link small">Budget</span>
+              </div>
+              <div class="kv">
+                <span>Spent</span><span class="amount"><b>$4,043.93</b></span>
+              </div>
+              <div class="kv">
+                <span>Left in your budgets</span><span class="amount">$207.36</span>
+              </div>
+              <div class="kv">
+                <span>Over: Pets, Restaurants, Subscriptions</span
+                ><span class="amount neg">$83.89</span>
+              </div>
+              <h2 style="margin-top: 18px">Goals</h2>
+              <div class="kv">
+                <span>House down payment <span class="badge ok">On track</span></span
+                ><span class="amount">44%</span>
+              </div>
+              <div class="kv">
+                <span>Japan trip <span class="badge warn">At risk</span></span
+                ><span class="amount">53%</span>
+              </div>
+            </div>
+          </div>
+          <div class="grid2 top">
+            <div class="card">
+              <div class="row spread">
+                <h2>Cash flow <span class="muted">last 6 months</span></h2>
+                <span class="link small">Report</span>
+              </div>
+              <svg
+                class="chart bars"
+                viewBox="0 0 500 190"
+                role="img"
+                aria-label="Money in and out by month, May to October"
+              >
+                <defs>
+                  <pattern
+                    id="h"
+                    width="6"
+                    height="6"
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(45)"
+                  >
+                    <rect width="3" height="6" fill="#fff" opacity=".55" />
+                  </pattern>
+                </defs>
+                <line class="grid" x1="46" x2="500" y1="166.0" y2="166.0" />
+                <text x="38" y="170.0" text-anchor="end">$0</text>
+                <line class="grid" x1="46" x2="500" y1="114.7" y2="114.7" />
+                <text x="38" y="118.7" text-anchor="end">$4k</text>
+                <line class="grid" x1="46" x2="500" y1="63.3" y2="63.3" />
+                <text x="38" y="67.3" text-anchor="end">$8k</text>
+                <line class="grid" x1="46" x2="500" y1="12.0" y2="12.0" />
+                <text x="38" y="16.0" text-anchor="end">$12k</text>
+                <rect class="in" x="62.2" y="53.3" width="19.7" height="112.7" rx="2" />
+                <rect class="out" x="85.8" y="107.7" width="19.7" height="58.3" rx="2" />
+                <text x="83.8" y="184" text-anchor="middle">May</text>
+                <rect class="in" x="137.8" y="53.3" width="19.7" height="112.7" rx="2" />
+                <rect class="out" x="161.5" y="106.9" width="19.7" height="59.1" rx="2" />
+                <text x="159.5" y="184" text-anchor="middle">Jun</text>
+                <rect class="in" x="213.5" y="22.3" width="19.7" height="143.7" rx="2" />
+                <rect class="out" x="237.2" y="98.9" width="19.7" height="67.1" rx="2" />
+                <text x="235.2" y="184" text-anchor="middle">Jul</text>
+                <rect class="in" x="289.2" y="53.3" width="19.7" height="112.7" rx="2" />
+                <rect class="out" x="312.8" y="107.3" width="19.7" height="58.7" rx="2" />
+                <text x="310.8" y="184" text-anchor="middle">Aug</text>
+                <rect class="in" x="364.8" y="53.3" width="19.7" height="112.7" rx="2" />
+                <rect class="out" x="388.5" y="108.1" width="19.7" height="57.9" rx="2" />
+                <text x="386.5" y="184" text-anchor="middle">Sep</text>
+                <rect class="in" x="440.5" y="78.7" width="19.7" height="87.3" rx="2" />
+                <rect x="440.5" y="78.7" width="19.7" height="87.3" rx="2" fill="url(#h)" />
+                <rect class="out" x="464.2" y="106.2" width="19.7" height="59.8" rx="2" />
+                <rect x="464.2" y="106.2" width="19.7" height="59.8" rx="2" fill="url(#h)" />
+                <text x="462.2" y="184" text-anchor="middle">Oct so far</text>
+                <polyline
+                  class="net"
+                  points="83.8,111.5 159.5,112.4 235.2,89.4 310.8,111.9 386.5,111.1 462.2,138.4"
+                />
+                <circle
+                  cx="83.8"
+                  cy="111.5"
+                  r="3.5"
+                  fill="var(--surface)"
+                  stroke="var(--fg)"
+                  stroke-width="2"
+                />
+                <circle
+                  cx="159.5"
+                  cy="112.4"
+                  r="3.5"
+                  fill="var(--surface)"
+                  stroke="var(--fg)"
+                  stroke-width="2"
+                />
+                <circle
+                  cx="235.2"
+                  cy="89.4"
+                  r="3.5"
+                  fill="var(--surface)"
+                  stroke="var(--fg)"
+                  stroke-width="2"
+                />
+                <circle
+                  cx="310.8"
+                  cy="111.9"
+                  r="3.5"
+                  fill="var(--surface)"
+                  stroke="var(--fg)"
+                  stroke-width="2"
+                />
+                <circle
+                  cx="386.5"
+                  cy="111.1"
+                  r="3.5"
+                  fill="var(--surface)"
+                  stroke="var(--fg)"
+                  stroke-width="2"
+                />
+                <circle
+                  cx="462.2"
+                  cy="138.4"
+                  r="3.5"
+                  fill="var(--surface)"
+                  stroke="var(--fg)"
+                  stroke-width="2"
+                />
+              </svg>
+              <div class="legend">
+                <span><span class="swatch" style="background: var(--positive)"></span>Money in</span
+                ><span><span class="swatch" style="background: var(--muted)"></span>Money out</span
+                ><span><i style="border-color: var(--fg)"></i>Net</span>
+              </div>
+              <p class="small muted" style="margin: 10px 0 0">
+                October so far: $6,804.72 in, $4,656.08 out.
+              </p>
+            </div>
+            <div class="card">
+              <div class="row spread">
+                <h2>Coming up <span class="muted">next 14 days</span></h2>
+                <span class="link small">Bills</span>
+              </div>
+              <div class="kv">
+                <span>County Schools payroll<br /><span class="small muted">Fri, Oct 30</span></span
+                ><span class="amount pos">+$1,980.00</span>
+              </div>
+              <div class="kv">
+                <span
+                  >Mortgage<br /><span class="small muted"
+                    >Sun, Nov 1 · you look after it</span
+                  ></span
+                ><span class="amount">−$2,140.00</span>
+              </div>
+              <div class="kv">
+                <span
+                  >To Harbor Savings<br /><span class="small muted"
+                    >Thu, Nov 5 · house down payment</span
+                  ></span
+                ><span class="amount">−$1,300.00</span>
+              </div>
+              <div class="kv">
+                <span>Brightline Labs payroll<br /><span class="small muted">Fri, Nov 6</span></span
+                ><span class="amount pos">+$2,412.36</span>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="row spread">
+              <h2>Recent transactions</h2>
+              <span class="link small">All transactions</span>
+            </div>
+            <div class="kv">
+              <span>Costco <span class="small muted">Groceries · Ours</span></span
+              ><span class="row"
+                ><span class="small muted">Oct 25</span><span class="amount">−$94.18</span></span
+              >
+            </div>
+            <div class="kv">
+              <span>Brightline Labs <span class="small muted">Paycheck · Yours</span></span
+              ><span class="row"
+                ><span class="small muted">Oct 23</span
+                ><span class="amount pos">+$2,412.36</span></span
+              >
+            </div>
+            <div class="kv">
+              <span>Lakeside Power <span class="small muted">Utilities · Ours</span></span
+              ><span class="row"
+                ><span class="small muted">Oct 23</span><span class="amount">−$100.22</span></span
+              >
+            </div>
+            <div class="kv">
+              <span>Pine Street Books <span class="small muted">Books · Yours</span></span
+              ><span class="row"
+                ><span class="small muted">Oct 22</span><span class="amount">−$31.50</span></span
+              >
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#343), not the built app</div>
+  </body>
+</html>

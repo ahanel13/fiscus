@@ -1,0 +1,167 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cash flow as a flow · prototype</title>
+    <link rel="stylesheet" href="prototype.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="hh">Rivera Home</div>
+        <div class="search">Search</div>
+        <a class="">Dashboard</a>
+        <div class="label">MONEY</div>
+        <a class="">Accounts</a><a class="">Transactions</a><a class="">Bills &amp; recurring</a>
+        <div class="label">PLAN</div>
+        <a class="">Budget</a><a class="">Goals</a><a class="">Planning</a>
+        <div class="label">ANALYZE</div>
+        <a class="on">Reports</a><a class="">Investments</a>
+        <div class="label">TOGETHER</div>
+        <a class="">Shared costs</a>
+        <div style="margin-top: 28px; border-top: 1px solid var(--border); padding-top: 12px">
+          <a>Household settings</a><a>Alex</a>
+        </div>
+      </aside>
+      <main class="main">
+        <div class="header">
+          <h1>Reports</h1>
+          <div class="row">
+            <span class="seg"
+              ><span class="">Mine</span><span class="">Sam</span><span class="on">Ours</span
+              ><span class="">All</span></span
+            ><span class="select fit">This month</span><span class="select fit">Compare: off</span
+            ><span class="btn secondary sm">Export</span>
+          </div>
+        </div>
+        <div class="content wide">
+          <div class="tabsbar">
+            <span class="on">Cash flow</span><span class="">Spending</span
+            ><span class="">Income</span><span class="">Net worth</span><span class="">Saved</span>
+          </div>
+          <div class="row spread">
+            <span class="seg"><span class="">Bars</span><span class="on">Flow</span></span
+            ><span class="select fit">Groups</span>
+          </div>
+          <div class="card">
+            <svg
+              class="chart flow"
+              viewBox="0 0 960 440"
+              role="img"
+              aria-label="Where October’s shared money came from and went"
+            >
+              <path
+                d="M142,62.0 C286.0,62.0 286.0,69.0 430,69.0 L430,239.7 C286.0,239.7 286.0,232.7 142,232.7 Z"
+                fill="var(--accent)"
+                opacity=".28"
+              />
+              <rect x="130" y="62.0" width="12" height="170.7" rx="2" fill="var(--accent)" />
+              <text x="120" y="147.3" text-anchor="end">From Alex</text>
+              <text class="sub" x="120" y="163.3" text-anchor="end">$2,600.00</text>
+              <path
+                d="M142,246.7 C286.0,246.7 286.0,239.7 430,239.7 L430,371.0 C286.0,371.0 286.0,378.0 142,378.0 Z"
+                fill="var(--accent)"
+                opacity=".28"
+              />
+              <rect x="130" y="246.7" width="12" height="131.3" rx="2" fill="var(--accent)" />
+              <text x="120" y="312.3" text-anchor="end">From Sam</text>
+              <text class="sub" x="120" y="328.3" text-anchor="end">$2,000.00</text>
+              <rect x="430" y="69.0" width="12" height="302.0" rx="2" fill="var(--fg)" />
+              <text x="436" y="51.0" text-anchor="middle" font-weight="600">
+                Ours, October so far
+              </text>
+              <text class="sub" x="436" y="65.0" text-anchor="middle">$4,600.00</text>
+              <path
+                d="M442,69.0 C591.0,69.0 591.0,20.0 740,20.0 L740,178.2 C591.0,178.2 591.0,227.2 442,227.2 Z"
+                fill="var(--c1)"
+                opacity=".28"
+              />
+              <rect x="740" y="20.0" width="12" height="158.2" rx="2" fill="var(--c1)" />
+              <text x="762" y="103.1">
+                Home
+                <tspan fill="var(--muted)">$2,409.22 · 52%</tspan>
+              </text>
+              <path
+                d="M442,227.2 C591.0,227.2 591.0,192.2 740,192.2 L740,253.0 C591.0,253.0 591.0,288.0 442,288.0 Z"
+                fill="var(--c2)"
+                opacity=".28"
+              />
+              <rect x="740" y="192.2" width="12" height="60.8" rx="2" fill="var(--c2)" />
+              <text x="762" y="226.6">
+                Food
+                <tspan fill="var(--muted)">$926.53 · 20%</tspan>
+              </text>
+              <path
+                d="M442,288.0 C591.0,288.0 591.0,267.0 740,267.0 L740,284.1 C591.0,284.1 591.0,305.1 442,305.1 Z"
+                fill="var(--c3)"
+                opacity=".28"
+              />
+              <rect x="740" y="267.0" width="12" height="17.1" rx="2" fill="var(--c3)" />
+              <text x="762" y="279.5">
+                Transportation
+                <tspan fill="var(--muted)">$260.40 · 6%</tspan>
+              </text>
+              <path
+                d="M442,305.1 C591.0,305.1 591.0,298.1 740,298.1 L740,307.7 C591.0,307.7 591.0,314.7 442,314.7 Z"
+                fill="var(--c5)"
+                opacity=".28"
+              />
+              <rect x="740" y="298.1" width="12" height="9.6" rx="2" fill="var(--c5)" />
+              <text x="762" y="306.9">
+                Shopping
+                <tspan fill="var(--muted)">$146.09 · 3%</tspan>
+              </text>
+              <path
+                d="M442,314.7 C591.0,314.7 591.0,321.7 740,321.7 L740,330.3 C591.0,330.3 591.0,323.3 442,323.3 Z"
+                fill="var(--c4)"
+                opacity=".28"
+              />
+              <rect x="740" y="321.7" width="12" height="8.6" rx="2" fill="var(--c4)" />
+              <text x="762" y="330.0">
+                Family and pets
+                <tspan fill="var(--muted)">$131.62 · 3%</tspan>
+              </text>
+              <path
+                d="M442,323.3 C591.0,323.3 591.0,344.3 740,344.3 L740,350.0 C591.0,350.0 591.0,329.0 442,329.0 Z"
+                fill="var(--c6)"
+                opacity=".28"
+              />
+              <rect x="740" y="344.3" width="12" height="5.6" rx="2" fill="var(--c6)" />
+              <text x="762" y="351.1">
+                Fun
+                <tspan fill="var(--muted)">$85.97 · 2%</tspan>
+              </text>
+              <path
+                d="M442,329.0 C591.0,329.0 591.0,364.0 740,364.0 L740,369.5 C591.0,369.5 591.0,334.5 442,334.5 Z"
+                fill="var(--c8)"
+                opacity=".28"
+              />
+              <rect x="740" y="364.0" width="12" height="5.5" rx="2" fill="var(--c8)" />
+              <text x="762" y="370.7">
+                Uncategorized
+                <tspan fill="var(--muted)">$84.10 · 2%</tspan>
+              </text>
+              <path
+                d="M442,334.5 C591.0,334.5 591.0,383.5 740,383.5 L740,420.0 C591.0,420.0 591.0,371.0 442,371.0 Z"
+                fill="var(--positive)"
+                opacity=".28"
+              />
+              <rect x="740" y="383.5" width="12" height="36.5" rx="2" fill="var(--positive)" />
+              <text x="762" y="405.7">
+                Left over
+                <tspan fill="var(--muted)">$556.07 · 12%</tspan>
+              </text>
+            </svg>
+          </div>
+          <p class="muted small">
+            Contributions are what each of you moved into joint accounts. In All they’re neither
+            money in nor out. Open a group to see its categories.
+          </p>
+        </div>
+      </main>
+    </div>
+    <div class="proto">Prototype (#343), not the built app</div>
+  </body>
+</html>
