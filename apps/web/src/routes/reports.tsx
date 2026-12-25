@@ -362,9 +362,13 @@ function PeriodDetail({
   const spending = rows.filter((r) => r.spendingMinor !== 0);
   const shown = all ? spending : spending.slice(0, TOP);
   const total = (label: string, minor: number, flow: 'in' | 'out') => (
-    <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
+    <div className="flex items-center justify-between gap-3 text-sm font-semibold">
       <h3>{label}</h3>
-      <Link to={to} search={open(flow)} className="hover:underline">
+      <Link
+        to={to}
+        search={open(flow)}
+        className="inline-flex min-h-9 items-center hover:underline"
+      >
         <Amount minor={minor} currency={currency} />
       </Link>
     </div>
@@ -397,7 +401,7 @@ function PeriodDetail({
             <ul>{income.map((r) => line(r, r.incomeMinor, 'in'))}</ul>
           </div>
           {contributionsLabel ? (
-            <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
+            <div className="flex min-h-9 items-center justify-between gap-3 text-sm font-semibold">
               <h3>{contributionsLabel}</h3>
               <Amount
                 minor={period.contributionsMinor ?? 0}
@@ -418,7 +422,7 @@ function PeriodDetail({
           <Link
             to={to}
             search={open('any')}
-            className="inline-block text-sm font-medium text-accent-text underline"
+            className="inline-flex min-h-9 items-center text-sm font-medium text-accent-text underline"
           >
             See these transactions
           </Link>

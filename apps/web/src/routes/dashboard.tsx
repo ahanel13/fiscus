@@ -271,7 +271,7 @@ function CashFlowCard({
             ...Object.fromEntries(rangeParams(range.selection, range.granularity)),
             ...(lens !== 'all' ? { lens } : {}),
           }}
-          className="text-sm font-medium text-accent-text underline"
+          className="inline-flex min-h-9 items-center text-sm font-medium text-accent-text underline"
         >
           Report
         </Link>
