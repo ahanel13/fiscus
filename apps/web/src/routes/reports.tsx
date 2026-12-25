@@ -1,0 +1,429 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { CashFlow, CashFlowBucket, HouseholdMember } from '@fiscus/shared';
+import { keepPreviousData, useQuery, useSuspenseQuery } from '@tanstack/react-query';
+import { Link, Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { clsx } from 'clsx';
+import { BarChart3 } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
+import {
+  accountsQuery,
+  cashFlowBreakdownQuery,
+  cashFlowQuery,
+  householdQuery,
+  membersQuery,
+} from '../api/queries.js';
+import { Amount } from '../components/Amount.js';
+import { CashFlowChart } from '../components/CashFlowChart.js';
+import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
+import { EmptyState } from '../components/EmptyState.js';
+import { PageHeader } from '../components/PageHeader.js';
+import { CompareSelect, GranularityToggle, PeriodStepper } from '../components/RangeControls.js';
+import { Alert, Button, ButtonLink, Card, LoadingRegion, Skeleton } from '../components/ui.js';
+import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
+import { bucketLabel, formatSpan, rangeParams } from '../lib/ranges.js';
+import { useRange } from '../lib/use-range.js';
+
+// Reports (M7, reports walkthrough §2). Cash flow first; spending, income and net worth join it.
+
+/** /reports opens the first report, keeping the range and lens it was opened with. */
+export function ReportsIndex() {
+  const { householdId } = useParams({ strict: false }) as { householdId: string };
+  return <Navigate to={`/h/${householdId}/reports/cash-flow`} search={(s: object) => s} replace />;
+}
+
+/** Money in, out and net by period, what made a period up, and the transactions behind it (R6). */
+export function CashFlowReportPage() {
+  const { householdId } = useParams({ strict: false }) as { householdId: string };
+  const household = useSuspenseQuery(householdQuery(householdId)).data;
+  const members = useQuery(membersQuery(householdId)).data ?? [];
+  const accounts = useQuery(accountsQuery(householdId, 'all')).data;
+  const search = useSearch({ strict: false }) as { lens?: string };
+  const showLens = lensVisible(household, members.length);
+  const lens: Lens = showLens ? parseLens(search.lens) : 'all';
+  const range = useRange(household, 'reports', 'last_6m');
+  const query = useQuery({
+    ...cashFlowQuery(householdId, lens, rangeParams(range.selection, range.granularity)),
+    placeholderData: keepPreviousData,
+  });
+
+  return (
+    <>
+      <PageHeader title="Cash flow" range={range} showLens={showLens} members={members} />
+      <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 md:px-8">
+        {accounts?.length === 0 ? (
+          <EmptyState icon={BarChart3} title="Nothing to report yet">
+            <p>
+              Reports are made from your transactions. Add an account or import a file, and they
+              fill in.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <ButtonLink to="/h/$householdId/accounts" params={{ householdId }}>
+                Add an account
+              </ButtonLink>
+              <ButtonLink variant="secondary" to="/h/$householdId/import" params={{ householdId }}>
+                Import a file
+              </ButtonLink>
+            </div>
+          </EmptyState>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="mr-auto text-sm text-muted">What’s visible to you</p>
+              <PeriodStepper state={range} />
+              <GranularityToggle state={range} />
+              <CompareSelect state={range} />
+            </div>
+            {query.isPending ? (
+              <LoadingRegion label="Loading cash flow">
+                <Skeleton className="h-96" />
+              </LoadingRegion>
+            ) : query.isError ? (
+              <Alert>
+                <span className="mr-3">Couldn’t load this report.</span>
+                <Button size="sm" variant="secondary" onPress={() => void query.refetch()}>
+                  Try again
+                </Button>
+              </Alert>
+            ) : (
+              // The old numbers stay, dimmed, until the new range's are here.
+              <div
+                aria-busy={query.isPlaceholderData}
+                className={clsx('space-y-5', query.isPlaceholderData && 'opacity-60')}
+              >
+                <CashFlowReport
+                  flow={query.data}
+                  householdId={householdId}
+                  members={members}
+                  lens={lens}
+                  onAllTime={
+                    range.selection.range === 'all_time' ? null : () => range.setRange('all_time')
+                  }
+                />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function CashFlowReport({
+  flow,
+  householdId,
+  members,
+  lens,
+  onAllTime,
+}: {
+  flow: CashFlow;
+  householdId: string;
+  members: HouseholdMember[];
+  lens: Lens;
+  onAllTime: (() => void) | null;
+}) {
+  const search = useSearch({ strict: false }) as { period?: string };
+  const navigate = useNavigate();
+  const { label: contributed, toOurs } = contributionLine(flow, lens);
+  const contributions = contributed === null ? null : toOurs ? 'out' : 'in';
+  const withData = flow.buckets.filter((b) => b.incomeMinor !== null);
+  if (withData.length === 0) {
+    return (
+      <Card className="space-y-3 text-sm">
+        <h2 className="text-base font-semibold">Nothing in this range</h2>
+        <p className="text-muted">
+          No money came in or went out in {formatSpan(flow.range.from, flow.range.to)}.
+        </p>
+        {onAllTime ? (
+          <Button size="sm" variant="secondary" onPress={onAllTime}>
+            Show all time
+          </Button>
+        ) : null}
+      </Card>
+    );
+  }
+  // The period up close is in the URL, so Back from its transactions returns to it.
+  // Opens on the latest one with money in it: a quiet day has nothing to show.
+  const period =
+    withData.find((b) => b.start === search.period) ??
+    withData.findLast((b) => b.incomeMinor || b.spendingMinor || b.contributionsMinor) ??
+    withData.at(-1)!;
+  const select = (start: string) =>
+    void navigate({
+      to: '.',
+      search: (prev: Record<string, unknown>) => ({ ...prev, period: start }),
+      replace: true,
+      resetScroll: false,
+    });
+  return (
+    <>
+      <Card>
+        <CashFlowTotalsRow flow={flow} members={members} lens={lens} />
+        {flow.range.comparison ? (
+          <p className="mt-3 text-xs text-muted">
+            {formatSpan(flow.range.from, flow.range.to)}, compared with{' '}
+            {formatSpan(flow.range.comparison.from, flow.range.comparison.to)}.
+          </p>
+        ) : null}
+      </Card>
+      <Card>
+        <CashFlowChart
+          flow={flow}
+          selected={period.start}
+          onSelect={select}
+          contributions={contributions}
+          contributionsLabel={contributed}
+        />
+      </Card>
+      <div className="grid items-start gap-5 lg:grid-cols-[1.25fr_1fr]">
+        <Card>
+          <PeriodTable
+            flow={flow}
+            periods={withData}
+            selected={period.start}
+            onSelect={select}
+            contributions={contributions}
+            contributionsLabel={contributed}
+          />
+        </Card>
+        <Card>
+          <PeriodDetail
+            householdId={householdId}
+            period={period}
+            lens={lens}
+            contributionsLabel={contributed}
+          />
+        </Card>
+      </div>
+      {flow.unconverted.length ? (
+        <p className="text-xs text-muted">
+          Not included yet:{' '}
+          {flow.unconverted
+            .map(
+              (u) =>
+                `${u.transactions.toLocaleString()} ${u.transactions === 1 ? 'transaction' : 'transactions'} in ${u.currency}`,
+            )
+            .join(', ')}
+          .
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+/** The chart's numbers, newest first. Choosing a period shows what made it up. */
+function PeriodTable({
+  flow,
+  periods,
+  selected,
+  onSelect,
+  contributions,
+  contributionsLabel,
+}: {
+  flow: CashFlow;
+  periods: CashFlowBucket[];
+  selected: string;
+  onSelect: (start: string) => void;
+  contributions: 'in' | 'out' | null;
+  contributionsLabel: string | null;
+}) {
+  const money = (minor: number | null) =>
+    minor === null ? '—' : <Amount minor={minor} currency={flow.currency} kind="balance" />;
+  const num = 'py-2 pl-3 text-right last:pr-1';
+  const moved = (cell: ReactNode, side: 'in' | 'out', head = false) =>
+    contributions !== side ? null : head ? (
+      // On a phone there's no room; the totals above and the period's own panel have it.
+      <th scope="col" className={clsx(num, 'font-medium max-sm:hidden')}>
+        {cell}
+      </th>
+    ) : (
+      <td className={clsx(num, 'max-sm:hidden')}>{cell}</td>
+    );
+  const row = (
+    label: ReactNode,
+    t: {
+      incomeMinor: number | null;
+      spendingMinor: number | null;
+      contributionsMinor: number | null;
+      netMinor: number | null;
+    },
+  ) => {
+    const c = t.contributionsMinor === null ? null : Math.abs(t.contributionsMinor);
+    return (
+      <>
+        {label}
+        <td className={num}>{money(t.incomeMinor)}</td>
+        {moved(money(c), 'in')}
+        <td className={num}>{money(t.spendingMinor)}</td>
+        {moved(money(c), 'out')}
+        <td className={num}>{money(t.netMinor)}</td>
+      </>
+    );
+  };
+  return (
+    <>
+      <table className="w-full text-sm">
+        <caption className="sr-only">Money in and out per period</caption>
+        <thead>
+          <tr className="text-xs text-muted">
+            <th scope="col" className="py-2 pl-1 text-left font-medium">
+              Period
+            </th>
+            <th scope="col" className={clsx(num, 'font-medium')}>
+              In
+            </th>
+            {moved(contributionsLabel, 'in', true)}
+            <th scope="col" className={clsx(num, 'font-medium')}>
+              Out
+            </th>
+            {moved(contributionsLabel, 'out', true)}
+            <th scope="col" className={clsx(num, 'font-medium')}>
+              Net
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {[...periods].reverse().map((b) => (
+            <tr
+              key={b.start}
+              className={clsx('border-t border-border', b.start === selected && 'bg-accent/10')}
+            >
+              {row(
+                <th scope="row" className="py-1 text-left font-normal">
+                  <button
+                    type="button"
+                    aria-pressed={b.start === selected}
+                    onClick={() => onSelect(b.start)}
+                    className="min-h-9 w-full rounded-sm px-1 text-left underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    {bucketLabel(b.start, b.end)}
+                    {b.partial ? <span className="block text-xs text-muted">so far</span> : null}
+                  </button>
+                </th>,
+                b,
+              )}
+            </tr>
+          ))}
+        </tbody>
+        {flow.averages.netMinor !== null && periods.length > 1 ? (
+          <tfoot>
+            <tr className="border-t border-border-strong text-muted">
+              {row(
+                <th scope="row" className="py-2 pl-1 text-left font-normal">
+                  Average
+                </th>,
+                flow.averages,
+              )}
+            </tr>
+          </tfoot>
+        ) : null}
+      </table>
+      {periods.some((b) => b.partial) && periods.length > 1 ? (
+        <p className="mt-2 text-xs text-muted">Averages leave out periods that aren’t over yet.</p>
+      ) : null}
+    </>
+  );
+}
+
+/** How many categories show before "Show all". */
+const TOP = 8;
+
+/** One period up close: what came in and what it went on, each opening its transactions (R6). */
+function PeriodDetail({
+  householdId,
+  period,
+  lens,
+  contributionsLabel,
+}: {
+  householdId: string;
+  period: CashFlowBucket;
+  lens: Lens;
+  contributionsLabel: string | null;
+}) {
+  const [all, setAll] = useState(false);
+  const query = useQuery({
+    ...cashFlowBreakdownQuery(householdId, lens, period.start, period.end),
+    placeholderData: keepPreviousData,
+  });
+  const name = `${bucketLabel(period.start, period.end)}${period.partial ? ' so far' : ''}`;
+  const open = (flow: 'in' | 'out' | 'any', category?: string) => ({
+    range: 'custom',
+    from: period.start,
+    to: period.end,
+    flow,
+    ...(lens !== 'all' ? { lens } : {}),
+    ...(category ? { category } : {}),
+  });
+  const to = `/h/${householdId}/transactions`;
+  const rows = query.data?.rows ?? [];
+  const currency = query.data?.currency ?? 'USD';
+  const income = rows
+    .filter((r) => r.incomeMinor !== 0)
+    .sort((a, b) => b.incomeMinor - a.incomeMinor);
+  const spending = rows.filter((r) => r.spendingMinor !== 0);
+  const shown = all ? spending : spending.slice(0, TOP);
+  const total = (label: string, minor: number, flow: 'in' | 'out') => (
+    <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
+      <h3>{label}</h3>
+      <Link to={to} search={open(flow)} className="hover:underline">
+        <Amount minor={minor} currency={currency} />
+      </Link>
+    </div>
+  );
+  const line = (r: (typeof rows)[number], minor: number, flow: 'in' | 'out') => (
+    <li key={r.categoryId} className="border-t border-border first:border-0">
+      <Link
+        to={to}
+        search={open(flow, r.categoryId ?? undefined)}
+        className="flex min-h-9 items-center justify-between gap-3 py-1.5 text-sm hover:underline"
+      >
+        <span className="min-w-0 truncate">{r.name}</span>
+        <Amount minor={minor} currency={currency} />
+      </Link>
+    </li>
+  );
+  return (
+    <section aria-label={name} className="space-y-4">
+      <h2 className="font-semibold">{name}</h2>
+      {query.isPending ? (
+        <LoadingRegion label="Loading what made it up">
+          <Skeleton className="h-48" />
+        </LoadingRegion>
+      ) : query.isError ? (
+        <Alert>Couldn’t load what made it up. Try again in a moment.</Alert>
+      ) : (
+        <div className={clsx('space-y-4', query.isPlaceholderData && 'opacity-60')}>
+          <div>
+            {total('Money in', period.incomeMinor ?? 0, 'in')}
+            <ul>{income.map((r) => line(r, r.incomeMinor, 'in'))}</ul>
+          </div>
+          {contributionsLabel ? (
+            <div className="flex items-baseline justify-between gap-3 text-sm font-semibold">
+              <h3>{contributionsLabel}</h3>
+              <Amount
+                minor={period.contributionsMinor ?? 0}
+                currency={currency}
+                className="text-fg!"
+              />
+            </div>
+          ) : null}
+          <div>
+            {total('Money out', -(period.spendingMinor ?? 0), 'out')}
+            <ul>{shown.map((r) => line(r, -r.spendingMinor, 'out'))}</ul>
+            {spending.length > TOP ? (
+              <Button size="sm" variant="ghost" onPress={() => setAll(!all)}>
+                {all ? 'Show fewer' : `Show all ${spending.length} categories`}
+              </Button>
+            ) : null}
+          </div>
+          <Link
+            to={to}
+            search={open('any')}
+            className="inline-block text-sm font-medium text-accent-text underline"
+          >
+            See these transactions
+          </Link>
+        </div>
+      )}
+    </section>
+  );
+}

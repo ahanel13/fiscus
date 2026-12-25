@@ -13,6 +13,7 @@ import {
   averageOf,
   buckets,
   type CashFlow,
+  type CashFlowBreakdown,
   type CashFlowBucket,
   type cashFlowQuerySchema,
   type CashFlowTotals,
@@ -200,19 +201,7 @@ export class CashFlowService {
   async breakdown(
     ctx: HouseholdContext,
     q: Query & { by: 'category' | 'merchant'; categoryIds?: string[] },
-  ): Promise<{
-    currency: string;
-    from: string;
-    to: string;
-    rows: {
-      categoryId: string | null;
-      name: string;
-      group: string | null;
-      incomeMinor: number;
-      spendingMinor: number;
-      transactions: number;
-    }[];
-  }> {
+  ): Promise<CashFlowBreakdown> {
     return this.scope.run(ctx, async (tx) => {
       const ranges = await householdRanges(tx, ctx.householdId);
       const [h] = await tx
@@ -220,7 +209,11 @@ export class CashFlowService {
         .from(households)
         .where(eq(households.id, ctx.householdId));
       const date = transactionDate(ranges.dateBasis);
-      const resolved = resolveParams(q, ranges, undefined)!;
+      const [first] =
+        q.range === 'all_time'
+          ? await tx.select({ d: sql<string | null>`min(${date})::text` }).from(transactions)
+          : [];
+      const resolved = resolveParams(q, ranges, first?.d ?? undefined)!;
       const where = and(
         eq(transactions.householdId, ctx.householdId),
         countsInTotals(),
@@ -230,6 +223,10 @@ export class CashFlowService {
         lte(date, resolved.range.to),
         q.categoryIds?.length ? inArray(transactions.categoryId, q.categoryIds) : undefined,
       );
+      const [uncategorized] = await tx
+        .select({ id: categories.id, name: categories.name })
+        .from(categories)
+        .where(eq(categories.systemKey, 'uncategorized'));
       const income = moneyInSum;
       const spending = moneyOutSum;
       const count = sql<number>`count(*)::int`;
@@ -237,9 +234,14 @@ export class CashFlowService {
         q.by === 'category'
           ? await tx
               .select({
-                categoryId: transactions.categoryId,
-                name: sql<string>`coalesce(${categories.name}, 'Uncategorized')`,
-                group: categoryGroups.name,
+                // No category and the Uncategorized one are the same thing: one row.
+                categoryId: sql<
+                  string | null
+                >`coalesce(${transactions.categoryId}, ${uncategorized?.id ?? null}::uuid)`,
+                name: sql<string>`coalesce(${categories.name}, ${uncategorized?.name ?? 'Uncategorized'})`,
+                group: sql<
+                  string | null
+                >`CASE WHEN ${categories.systemKey} IS DISTINCT FROM 'uncategorized' THEN ${categoryGroups.name} END`,
                 income,
                 spending,
                 count,
@@ -248,7 +250,7 @@ export class CashFlowService {
               .leftJoin(categories, eq(categories.id, transactions.categoryId))
               .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
               .where(where)
-              .groupBy(transactions.categoryId, categories.name, categoryGroups.name)
+              .groupBy(sql`1`, sql`2`, sql`3`)
           : await tx
               .select({
                 categoryId: sql<string | null>`NULL`,

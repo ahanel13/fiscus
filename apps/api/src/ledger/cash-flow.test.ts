@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { startTestDatabase, type TestDatabase } from '@fiscus/db/testing';
-import type { CashFlow, WeeklyRecap } from '@fiscus/shared';
+import type { CashFlow, CashFlowBreakdown, FlowTotals, WeeklyRecap } from '@fiscus/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, TestClient } from '../testing/test-app.js';
@@ -169,6 +169,52 @@ describe('cash flow: what counts', () => {
       contributors: [],
       totals: { contributionsMinor: 0, netMinor: 459_700 - 90_000 },
     });
+  });
+
+  it('opens the transactions behind every number, adding up to it to the cent (R6)', async () => {
+    const list = async (c: TestClient, query: string) => {
+      const r = await c.get(url(`/transactions?range=this_month&${query}`));
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body as { data: { amountMinor: number }[]; meta: { totals?: FlowTotals } };
+    };
+    for (const c of [A, B]) {
+      for (const lens of ['me', 'shared', 'all']) {
+        const { totals } = await flow(c, lens);
+        const inn = (await list(c, `lens=${lens}&flow=in`)).meta.totals!;
+        const out = (await list(c, `lens=${lens}&flow=out`)).meta.totals!;
+        expect(inn.amountMinor).toBe(totals.incomeMinor);
+        expect(0 - out.amountMinor).toBe(totals.spendingMinor);
+        expect((await list(c, `lens=${lens}&flow=any`)).meta.totals!.count).toBe(
+          inn.count + out.count,
+        );
+
+        const r = await c.get(url(`/cash-flow/breakdown?range=this_month&lens=${lens}`));
+        expect(r.status, JSON.stringify(r.body)).toBe(200);
+        const { rows } = r.body.data as CashFlowBreakdown;
+        const sum = (k: 'incomeMinor' | 'spendingMinor') => rows.reduce((s, x) => s + x[k], 0);
+        expect([sum('incomeMinor'), sum('spendingMinor')]).toEqual([
+          totals.incomeMinor,
+          totals.spendingMinor,
+        ]);
+        // Each row too. Uncategorized is one row, however it came to have no category.
+        expect(new Set(rows.map((x) => x.categoryId)).size).toBe(rows.length);
+        for (const x of rows) {
+          const of = `lens=${lens}&categories=${x.categoryId}`;
+          const i = (await list(c, `${of}&flow=in`)).meta.totals!;
+          const o = (await list(c, `${of}&flow=out`)).meta.totals!;
+          expect([i.amountMinor, 0 - o.amountMinor, i.count + o.count], x.name).toEqual([
+            x.incomeMinor,
+            x.spendingMinor,
+            x.transactions,
+          ]);
+        }
+      }
+    }
+    // The total is the whole list's, not the page's; other lists don't carry one.
+    const page = await list(A, 'lens=me&flow=any&limit=1');
+    expect(page.data).toHaveLength(1);
+    expect(page.meta.totals!.count).toBeGreaterThan(1);
+    expect((await list(A, 'lens=me')).meta.totals).toBeUndefined();
   });
 
   it('nets refunds in the weekly recap, whose biggest purchase is still a purchase', async () => {

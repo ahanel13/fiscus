@@ -4,7 +4,10 @@ import {
   type BulkUpdateResult,
   bulkUpdateTransactionsSchema,
   type CashFlow,
+  type CashFlowBreakdown,
+  cashFlowBreakdownQuerySchema,
   cashFlowQuerySchema,
+  type FlowTotals,
   type Category,
   type CategoryGroup,
   correctionsQuerySchema,
@@ -216,10 +219,18 @@ export class TransactionsController {
     @Query(new ZodPipe(transactionsQuerySchema)) query: z.infer<typeof transactionsQuerySchema>,
   ): Promise<{
     data: Transaction[];
-    meta: { nextCursor: string | null; scope: 'visible_to_you'; range: RangeMeta | null };
+    meta: {
+      nextCursor: string | null;
+      scope: 'visible_to_you';
+      range: RangeMeta | null;
+      totals?: FlowTotals;
+    };
   }> {
-    const { data, nextCursor, range } = await this.transactions.list(ctx, query);
-    return { data, meta: { nextCursor, scope: 'visible_to_you', range } };
+    const { data, nextCursor, range, totals } = await this.transactions.list(ctx, query);
+    return {
+      data,
+      meta: { nextCursor, scope: 'visible_to_you', range, ...(totals ? { totals } : {}) },
+    };
   }
 
   @Post()
@@ -512,5 +523,15 @@ export class CashFlowController {
     @Query(new ZodPipe(cashFlowQuerySchema)) query: z.infer<typeof cashFlowQuerySchema>,
   ): Promise<{ data: CashFlow; meta: { scope: 'visible_to_you' } }> {
     return { data: await this.cashFlow.get(ctx, query), meta: { scope: 'visible_to_you' } };
+  }
+
+  /** What made it up, by category or merchant (reports walkthrough §2). */
+  @Get('breakdown')
+  async breakdown(
+    @Household() ctx: HouseholdContext,
+    @Query(new ZodPipe(cashFlowBreakdownQuerySchema))
+    query: z.infer<typeof cashFlowBreakdownQuerySchema>,
+  ): Promise<{ data: CashFlowBreakdown; meta: { scope: 'visible_to_you' } }> {
+    return { data: await this.cashFlow.breakdown(ctx, query), meta: { scope: 'visible_to_you' } };
   }
 }

@@ -3,6 +3,7 @@ import { FieldCrypto } from '@fiscus/crypto';
 import {
   accounts,
   categories,
+  categoryGroups,
   type Executor,
   goals,
   householdMembers,
@@ -18,12 +19,14 @@ import {
 import {
   accessLevels,
   businessDaysApart,
+  countsInTotals,
   detectAround,
   detectTransfers,
   goalSpendRefusal,
   goalSpendsOf,
   type HouseholdRanges,
   householdRanges,
+  isMoneyIn,
   linkable,
   linkTransfers,
   ownersOnDates,
@@ -47,6 +50,7 @@ import type {
   BulkUpdateResult,
   bulkUpdateTransactionsSchema,
   createTransactionSchema,
+  FlowTotals,
   GoalSpendPreview,
   goalSpendSchema,
   linkTransferPairsSchema,
@@ -159,6 +163,49 @@ const ZERO_PERMISSIONS: Permissions = {
   writeSharedNote: false,
   transfer: false,
 };
+
+/**
+ * What cash flow counts (reports walkthrough R6), and which way, in the household's currency: the
+ * same conditions as its totals, so the rows behind a number add up to it.
+ */
+const flowFilter = (tx: Executor, ctx: HouseholdContext, flow: NonNullable<Query['flow']>): SQL =>
+  inArray(
+    transactions.id,
+    tx
+      .select({ id: transactions.id })
+      .from(transactions)
+      .innerJoin(households, eq(households.id, transactions.householdId))
+      .leftJoin(categories, eq(categories.id, transactions.categoryId))
+      .leftJoin(categoryGroups, eq(categoryGroups.id, categories.groupId))
+      .where(
+        and(
+          eq(transactions.householdId, ctx.householdId),
+          eq(transactions.currency, households.baseCurrency),
+          countsInTotals(),
+          flow === 'any' ? undefined : flow === 'in' ? isMoneyIn : sql`NOT ${isMoneyIn}`,
+        ),
+      ),
+  );
+
+/** How many a `flow` list holds and what they come to, whichever page is asked for. */
+async function flowTotals(
+  tx: Executor,
+  ctx: HouseholdContext,
+  where: SQL | undefined,
+): Promise<FlowTotals> {
+  const [h] = await tx
+    .select({ currency: households.baseCurrency })
+    .from(households)
+    .where(eq(households.id, ctx.householdId));
+  const [row] = await tx
+    .select({
+      count: sql<number>`count(*)::int`,
+      sum: sql<string>`coalesce(sum(${transactions.amountMinor}), 0)::text`,
+    })
+    .from(transactions)
+    .where(where);
+  return { count: row!.count, amountMinor: Number(row!.sum), currency: h!.currency };
+}
 
 const forbidden = (detail: string) => problems.forbidden(detail);
 
@@ -287,7 +334,12 @@ export class TransactionsService {
   async list(
     ctx: HouseholdContext,
     q: Query,
-  ): Promise<{ data: Transaction[]; nextCursor: string | null; range: RangeMeta | null }> {
+  ): Promise<{
+    data: Transaction[];
+    nextCursor: string | null;
+    range: RangeMeta | null;
+    totals?: FlowTotals;
+  }> {
     return this.scope.run(ctx, async (tx) => {
       const access = await this.#access(tx, ctx);
       const dateColumn = transactionDate(access.dateBasis);
@@ -301,7 +353,18 @@ export class TransactionsService {
         // Split parents are represented by their parts, so totals and lists agree.
         eq(transactions.hasSplits, false),
         q.accounts ? inArray(transactions.accountId, q.accounts) : undefined,
-        q.categories ? inArray(transactions.categoryId, q.categories) : undefined,
+        q.categories
+          ? or(
+              inArray(transactions.categoryId, q.categories),
+              // Having no category is being Uncategorized.
+              and(
+                isNull(transactions.categoryId),
+                sql`EXISTS (SELECT 1 FROM categories c WHERE c.system_key = 'uncategorized'
+                            AND c.id = ANY(${sql.param(q.categories)}::uuid[]))`,
+              ),
+            )
+          : undefined,
+        q.flow ? flowFilter(tx, ctx, q.flow) : undefined,
         q.tags
           ? sql`EXISTS (SELECT 1 FROM transaction_tags tt WHERE tt.transaction_id = ${transactions.id}
                         AND tt.tag_id = ANY(${sql.param(q.tags)}::uuid[]))`
@@ -325,12 +388,14 @@ export class TransactionsService {
         q.includeExcluded === 'false' ? eq(transactions.excluded, false) : undefined,
         await spendingLensFilter(tx, ctx, q.lens),
       ];
+      const totals = q.flow && !q.cursor ? await flowTotals(tx, ctx, and(...where)) : undefined;
       if (q.sort !== 'date') {
         const sorted = await this.#sortedPage(tx, ctx, access, q, where, dateColumn);
         return {
           data: await this.#present(tx, ctx, access, sorted.page),
           nextCursor: sorted.nextCursor,
           range: resolved?.meta ?? null,
+          ...(totals ? { totals } : {}),
         };
       }
       const oldest = (q.direction ?? (q.order === 'oldest' ? 'asc' : 'desc')) === 'asc';
@@ -362,6 +427,7 @@ export class TransactionsService {
               )
             : null,
         range: resolved?.meta ?? null,
+        ...(totals ? { totals } : {}),
       };
     });
   }

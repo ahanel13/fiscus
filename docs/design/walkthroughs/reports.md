@@ -86,6 +86,11 @@ Money in, money out and net for each period, as bars with a line for net, then a
 same numbers. Choosing a period, in the chart or the table, shows what made it up beside it.
 October is hatched and says "so far", and averages leave it out (ADR 0011 §3).
 
+*As built (#157):* `/reports/cash-flow`, linked from the dashboard's card with its range and lens.
+The totals, the bars with net, the table, and the chosen period's categories (`GET
+cash-flow/breakdown`), each opening Transactions. The chart is one tab stop: the arrow keys move
+between periods. Reports remember their own range. The tabs come with the second report.
+
 **R3. Every report counts as budgets do: a refund lowers its category, it isn't income.** Today
 cash flow goes by the sign: any deposit that isn't a transfer is money in. So an $89 refund from a
 shoe shop adds $89 to income and leaves $89 too much in Shopping, while the budget (budgeting D1)
@@ -149,6 +154,10 @@ table below.
 band, row or total leads to Transactions with the same range, lens and filters, plus what was
 chosen. That page shows the total of what's listed, and a test for each report checks that it's
 the same to the cent. It's what makes a report believable.
+
+*As built (#157):* Transactions takes `flow` (`in`, `out` or `any`): only what cash flow counts,
+with how many there are and what they come to. Contributions don't open anything yet: they're
+transfers, which the list can't filter to.
 
 **R7. By tag, the rows can add up to more than the total, and the report says so.** A purchase
 tagged *Vacation* and *Kids* counts in full under each. The total counts it once, with "$310.00
@@ -323,8 +332,8 @@ One PR each, in this order. **R3 goes first**: every later screen shows its numb
 
 | Step | What | Issues |
 |---|---|---|
-| 1 | One way to count: refunds and uncategorized (R3), contributions (R4), for the api, the recap and the MCP | #157, #155 |
-| 2 | The Reports page and Cash flow: bars, table, a period up close, links to transactions (R2, R6), with the shared chart parts (R11) | #157 |
+| 1 (built, #618) | One way to count: refunds and uncategorized (R3), contributions (R4), for the api, the recap and the MCP | #157, #155 |
+| 2 (built) | The Reports page and Cash flow: bars, table, a period up close, links to transactions (R2, R6), with the shared chart parts (R11) | #157 |
 | 3 | Spending and Income by category, merchant, tag and person, filters, comparison (R7, R8) | #158 |
 | 4 | Net worth by type and by owner (R9, R10) | #156, #155 |
 | 5 | The dashboard's new cards (R1) | #154 |
