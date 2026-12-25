@@ -41,6 +41,7 @@ import { ImportPage } from './routes/import.js';
 import { ReviewPage } from './routes/review.js';
 import { BudgetPage } from './routes/budget.js';
 import { GoalsPage } from './routes/goals.js';
+import { CashFlowReportPage, ReportsIndex } from './routes/reports.js';
 import { InvestmentsPage } from './routes/investments.js';
 import { RecurringPage } from './routes/recurring.js';
 import { RulesSettings } from './routes/rules.js';
@@ -245,6 +246,7 @@ const SECTION_PAGES: Partial<Record<SectionId, () => React.JSX.Element>> = {
   goals: GoalsPage,
   recurring: RecurringPage,
   investments: InvestmentsPage,
+  reports: ReportsIndex,
   shared: SharedCostsPage,
 };
 
@@ -259,6 +261,11 @@ const accountDetailRoute = createRoute({
   getParentRoute: () => householdRoute,
   path: '/accounts/$accountId',
   component: AccountDetailPage,
+});
+const cashFlowReportRoute = createRoute({
+  getParentRoute: () => householdRoute,
+  path: '/reports/cash-flow',
+  component: CashFlowReportPage,
 });
 const importRoute = createRoute({
   getParentRoute: () => householdRoute,
@@ -320,6 +327,7 @@ const routeTree = rootRoute.addChildren([
     householdRoute.addChildren([
       ...sectionRoutes,
       accountDetailRoute,
+      cashFlowReportRoute,
       importRoute,
       reviewRoute,
       rulesRoute,

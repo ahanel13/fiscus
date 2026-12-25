@@ -99,7 +99,7 @@ Milestones refer to [roadmap.md](roadmap.md).
 ## Reports & dashboard
 | Monarch | Fiscus | Status | Where |
 |---|---|---|---|
-| Cash flow, spending/income breakdowns, stacked bars | Planned | ✅ | M7 |
+| Cash flow, spending/income breakdowns, stacked bars | Cash flow built, breakdowns next | ✅ | M7 |
 | Sankey | Planned | ✅ | M7 |
 | Treemap with drill-down | Planned | ✅ | M7 |
 | Ownership grouping in reports | Lens | ✅ | M7 |

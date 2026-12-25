@@ -598,6 +598,26 @@ test('the dashboard shows cash flow by period, and ranges are remembered', async
   await expect(page.getByRole('button', { name: /Time range/ })).toContainText('This month');
 });
 
+test('the cash flow report opens the transactions behind a number, adding up to it', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto(`${householdUrl}/reports`);
+  await expect(page).toHaveURL(/\/reports\/cash-flow/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Cash flow' })).toBeVisible();
+  const chart = page.getByRole('group', { name: 'Money in and out by period' });
+  await expect(chart.getByRole('button', { pressed: true })).toHaveCount(1);
+  expect(await axeViolations(page)).toEqual([]);
+
+  const out = page.getByRole('heading', { level: 3, name: 'Money out' }).locator('..');
+  const amount = await out.getByRole('link').innerText();
+  await out.getByRole('link').click();
+  await expect(page).toHaveURL(/flow=out/);
+  await expect(page.getByRole('status').filter({ hasText: 'coming to' })).toContainText(amount);
+  await page.goBack();
+  await expect(page.getByRole('heading', { level: 1, name: 'Cash flow' })).toBeVisible();
+});
+
 test('links a transfer between accounts, and works through the review queue by keyboard', async ({
   page,
 }) => {

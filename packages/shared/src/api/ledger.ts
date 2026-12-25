@@ -236,6 +236,11 @@ export const transactionsQuerySchema = z.object({
   /** Only accounts you review (#45): those with you as reviewer, or no reviewer. */
   reviewer: z.enum(['me']).optional(),
   includeExcluded: z.enum(['true', 'false']).default('true'),
+  /**
+   * Only what cash flow counts (reports walkthrough R6): money in, money out, or both (`any`), in
+   * the household's currency. The first page then says how many there are and what they come to.
+   */
+  flow: z.enum(['in', 'out', 'any']).optional(),
   /** Newest first, or oldest first (the review queue). With `sort`, `direction` overrides it. */
   order: z.enum(['newest', 'oldest']).default('newest'),
   /** Ties go newest first. */
@@ -545,6 +550,34 @@ export interface CashFlow {
   comparison: CashFlowTotals | null;
   /** Transactions left out because they're in another currency (#43). */
   unconverted: { currency: string; transactions: number }[];
+}
+
+export const cashFlowBreakdownQuerySchema = cashFlowQuerySchema.and(
+  z.object({ by: z.enum(['category', 'merchant']).default('category') }),
+);
+
+/** What made up a range's money in and out, most spent first; the rows add up to cash flow's. */
+export interface CashFlowBreakdown {
+  currency: string;
+  from: string;
+  to: string;
+  rows: {
+    /** Null by merchant. Uncategorized is one row, with its own id. */
+    categoryId: string | null;
+    name: string;
+    group: string | null;
+    incomeMinor: number;
+    /** Net of refunds. */
+    spendingMinor: number;
+    transactions: number;
+  }[];
+}
+
+/** What a list filtered by `flow` comes to, over every page. */
+export interface FlowTotals {
+  count: number;
+  amountMinor: number;
+  currency: string;
 }
 
 export const preferenceKeySchema = z

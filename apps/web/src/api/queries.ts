@@ -15,6 +15,8 @@ import type {
   GoalContributions,
   GoalsOverview,
   CashFlow,
+  CashFlowBreakdown,
+  FlowTotals,
   CategoryGroup,
   Connection,
   ConnectionSetup,
@@ -342,6 +344,8 @@ export interface TransactionFilters {
   categories?: string[];
   q?: string;
   review?: 'needs_review' | 'reviewed';
+  /** Only what cash flow counts: money in, out, or both. */
+  flow?: 'in' | 'out' | 'any';
   /** Only accounts you review (#45). */
   reviewer?: 'me';
   /** Newest first unless `oldest` (the review queue). */
@@ -364,12 +368,13 @@ export const transactionsQuery = (id: string, filters: TransactionFilters) =>
       if (filters.categories?.length) params.set('categories', filters.categories.join(','));
       if (filters.q) params.set('q', filters.q);
       if (filters.review) params.set('review', filters.review);
+      if (filters.flow) params.set('flow', filters.flow);
       if (filters.reviewer) params.set('reviewer', filters.reviewer);
       if (filters.order) params.set('order', filters.order);
       if (filters.sort) params.set('sort', filters.sort);
       if (filters.direction) params.set('direction', filters.direction);
       if (pageParam) params.set('cursor', pageParam);
-      return api<{ data: Transaction[]; meta: { nextCursor: string | null } }>(
+      return api<{ data: Transaction[]; meta: { nextCursor: string | null; totals?: FlowTotals } }>(
         'GET',
         `${hh(id)}/transactions?${params}`,
       );
@@ -439,6 +444,19 @@ export const cashFlowQuery = (id: string, lens: Lens, params: URLSearchParams) =
         await api<Data<CashFlow>>(
           'GET',
           `${hh(id)}/cash-flow?lens=${encodeURIComponent(lens)}&${params}`,
+        )
+      ).data,
+  });
+
+/** What made up a period's money in and out, by category. */
+export const cashFlowBreakdownQuery = (id: string, lens: Lens, from: string, to: string) =>
+  queryOptions({
+    queryKey: ['households', id, 'cash-flow', 'breakdown', { lens, from, to }],
+    queryFn: async () =>
+      (
+        await api<Data<CashFlowBreakdown>>(
+          'GET',
+          `${hh(id)}/cash-flow/breakdown?${new URLSearchParams({ lens, range: 'custom', from, to })}`,
         )
       ).data,
   });

@@ -128,7 +128,7 @@ export function useInvalidateLedger(householdId: string) {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      ['transactions', 'accounts', 'net-worth'].map((k) =>
+      ['transactions', 'accounts', 'net-worth', 'cash-flow'].map((k) =>
         queryClient.invalidateQueries({ queryKey: ['households', householdId, k] }),
       ),
     );
@@ -566,6 +566,28 @@ export function TransactionList({
   );
 }
 
+const FLOW_LABELS = { in: 'Money in', out: 'Money out', any: 'Counted in cash flow' };
+const parseFlow = (v: unknown): TransactionFilters['flow'] =>
+  v === 'in' || v === 'out' || v === 'any' ? v : undefined;
+
+/** What the list comes to: the number in the report that opened it. */
+function FlowTotal({ householdId, filters }: { householdId: string; filters: TransactionFilters }) {
+  const totals = useInfiniteQuery(transactionsQuery(householdId, filters)).data?.pages[0]?.meta
+    .totals;
+  if (!totals) return null;
+  return (
+    <p className="text-sm text-muted" role="status">
+      {totals.count.toLocaleString()} {totals.count === 1 ? 'transaction' : 'transactions'}, coming
+      to{' '}
+      <Amount
+        minor={totals.amountMinor}
+        currency={totals.currency}
+        className="font-semibold text-fg"
+      />
+    </p>
+  );
+}
+
 // ── Page ─────────────────────────────────────────────────────────────────────────────────────
 
 export function TransactionsPage() {
@@ -578,6 +600,7 @@ export function TransactionsPage() {
     lens?: string;
     review?: string;
     category?: string;
+    flow?: string;
   };
   const showLens = lensVisible(household, members.length);
   const lens = showLens ? parseLens(search.lens) : 'all';
@@ -595,6 +618,8 @@ export function TransactionsPage() {
   const [review, setReview] = useState(search.review === 'needs_review');
   // ?category=<id> opens the list on one category (a budget category's "Open in Transactions").
   const [category, setCategory] = useState<string | null>(search.category ?? null);
+  // ?flow=in|out|any opens the list on what a report's number counted (reports walkthrough R6).
+  const [flow, setFlow] = useState(parseFlow(search.flow));
   const filters: TransactionFilters = {
     lens,
     range: rangeParams(range.selection).toString(),
@@ -602,17 +627,20 @@ export function TransactionsPage() {
     ...(account !== ALL ? { accounts: [account] } : {}),
     ...(review ? { review: 'needs_review' as const } : {}),
     ...(category ? { categories: [category] } : {}),
+    ...(flow ? { flow } : {}),
   };
   const activeFilters =
     Number(range.selection.range !== 'all_time') +
     Number(account !== ALL) +
     Number(review) +
-    Number(category !== null);
+    Number(category !== null) +
+    Number(flow !== undefined);
   const clearFilters = () => {
     range.setRange('all_time');
     setAccount(ALL);
     setReview(false);
     setCategory(null);
+    setFlow(undefined);
   };
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // A phone shows checkboxes only after "Select" (bulk edits are rarer than a glance).
@@ -849,8 +877,12 @@ export function TransactionsPage() {
                       onRemove={() => setCategory(null)}
                     />
                   ) : null}
+                  {flow ? (
+                    <FilterChip label={FLOW_LABELS[flow]} onRemove={() => setFlow(undefined)} />
+                  ) : null}
                 </div>
               ) : null}
+              {flow ? <FlowTotal householdId={householdId} filters={filters} /> : null}
             </div>
 
             {suggestion ? (

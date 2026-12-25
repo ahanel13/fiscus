@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tansta
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { CheckCircle2, Circle } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect } from 'react';
 import { api } from '../api/client.js';
 import {
   accountsQuery,
@@ -16,6 +16,8 @@ import {
 } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
 import { BankConnections } from '../components/BankConnections.js';
+import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
+import { hatch } from '../components/CashFlowChart.js';
 import { PageHeader } from '../components/PageHeader.js';
 import { WeeklyRecapCard } from '../components/WeeklyRecapCard.js';
 import { CompareSelect, GranularityToggle, PeriodStepper } from '../components/RangeControls.js';
@@ -33,7 +35,7 @@ import { useRange } from '../lib/use-range.js';
 import { NetWorthCard } from './accounts.js';
 import { invitesQueryKey } from './invites.js';
 
-/** Where you stand (IA): cash flow over the chosen range, and net worth. Reports come in M7. */
+/** Where you stand (IA): cash flow over the chosen range, and net worth, each with its report. */
 export function DashboardPage() {
   const { householdId } = useParams({ strict: false }) as { householdId: string };
   const household = useSuspenseQuery(householdQuery(householdId)).data;
@@ -263,6 +265,16 @@ function CashFlowCard({
         <h2 className="mr-auto font-semibold">
           Cash flow <span className="text-sm font-normal text-muted">(visible to you)</span>
         </h2>
+        <Link
+          to={`/h/${household.id}/reports/cash-flow`}
+          search={{
+            ...Object.fromEntries(rangeParams(range.selection, range.granularity)),
+            ...(lens !== 'all' ? { lens } : {}),
+          }}
+          className="inline-flex min-h-9 items-center text-sm font-medium text-accent-text underline"
+        >
+          Report
+        </Link>
         <PeriodStepper state={range} />
         <GranularityToggle state={range} />
         <CompareSelect state={range} />
@@ -278,39 +290,6 @@ function CashFlowCard({
       )}
     </Card>
   );
-}
-
-const pct = (now: number, before: number) =>
-  before === 0 ? null : Math.round(((now - before) / Math.abs(before)) * 100);
-
-function Delta({
-  now,
-  before,
-  lessIsBetter,
-}: {
-  now: number;
-  before: number;
-  lessIsBetter?: boolean;
-}) {
-  const p = pct(now, before);
-  if (p === null) return null;
-  const better = lessIsBetter ? p < 0 : p > 0;
-  return (
-    <span
-      className={clsx('text-xs', p === 0 ? 'text-muted' : better ? 'text-positive' : 'text-muted')}
-    >
-      {p === 0 ? 'Same as before' : `${Math.abs(p)}% ${p > 0 ? 'more' : 'less'} than before`}
-    </span>
-  );
-}
-
-interface Total {
-  label: string;
-  minor: number;
-  /** What a comparison goes by: a size, whichever way the money went. */
-  now: number;
-  before?: number;
-  lessIsBetter?: boolean;
 }
 
 function CashFlowBody({
@@ -345,90 +324,10 @@ function CashFlowBody({
       Math.abs(b.contributionsMinor ?? 0),
     ]),
   );
-  // Money moved between own and joint accounts, on a line of its own (reports walkthrough R4).
-  const contributed =
-    flow.buckets.some((b) => (b.contributionsMinor ?? 0) !== 0) ||
-    (flow.comparison?.contributionsMinor ?? 0) !== 0
-      ? lens === 'shared'
-        ? 'Contributions'
-        : 'To Ours'
-      : null;
-  const nameOf = (id: string | null) => {
-    const m = members.find((x) => x.id === id);
-    return m ? (m.isYou ? 'you' : m.displayName) : 'someone else';
-  };
-  // Under one person's lens it left for Ours, so it follows money out; under Ours it came in.
-  const toOurs = contributed !== null && lens !== 'shared';
-  const moved: Total[] = contributed
-    ? [
-        {
-          label: contributed,
-          minor: flow.totals.contributionsMinor,
-          now: Math.abs(flow.totals.contributionsMinor),
-          before: flow.comparison ? Math.abs(flow.comparison.contributionsMinor) : undefined,
-        },
-      ]
-    : [];
-  const totals: Total[] = [
-    {
-      label: 'Money in',
-      minor: flow.totals.incomeMinor,
-      now: flow.totals.incomeMinor,
-      before: flow.comparison?.incomeMinor,
-    },
-    ...(toOurs ? [] : moved),
-    {
-      label: 'Money out',
-      minor: -flow.totals.spendingMinor,
-      now: flow.totals.spendingMinor,
-      before: flow.comparison?.spendingMinor,
-      lessIsBetter: true,
-    },
-    ...(toOurs ? moved : []),
-    {
-      label: 'Net',
-      minor: flow.totals.netMinor,
-      now: flow.totals.netMinor,
-      before: flow.comparison?.netMinor,
-    },
-  ];
+  const { label: contributed, toOurs } = contributionLine(flow, lens);
   return (
     <div className="space-y-5">
-      <dl
-        className={clsx(
-          'grid gap-4',
-          contributed ? 'grid-cols-2 sm:grid-cols-4' : 'sm:grid-cols-3',
-        )}
-      >
-        {totals.map(({ label, minor, now, before, lessIsBetter }) => (
-          <div key={label}>
-            <dt className="text-sm text-muted">{label}</dt>
-            <dd className="space-y-0.5">
-              <Amount
-                minor={minor}
-                currency={c}
-                kind={label === 'Net' || (label === contributed && !toOurs) ? 'balance' : 'flow'}
-                className="block text-xl font-semibold"
-              />
-              {before !== undefined ? (
-                <Delta now={now} before={before} lessIsBetter={lessIsBetter} />
-              ) : null}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {flow.contributors.length ? (
-        <p className="text-xs text-muted">
-          Contributions:{' '}
-          {flow.contributors.map((x, i) => (
-            <Fragment key={x.memberId ?? 'other'}>
-              {i ? ', ' : ''}
-              <Amount minor={x.amountMinor} currency={c} kind="balance" /> from {nameOf(x.memberId)}
-            </Fragment>
-          ))}
-          .
-        </p>
-      ) : null}
+      <CashFlowTotalsRow flow={flow} members={members} lens={lens} />
 
       <table className="w-full text-sm">
         <caption className="sr-only">Money in and out per period</caption>
@@ -487,11 +386,6 @@ function CashFlowBody({
     </div>
   );
 }
-
-const hatch = {
-  backgroundImage:
-    'repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in oklab, var(--surface) 55%, transparent) 4px 7px)',
-};
 
 function BucketRow({
   b,
