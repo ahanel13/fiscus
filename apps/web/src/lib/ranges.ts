@@ -114,6 +114,13 @@ export function effectiveGranularity(s: RangeSelection, r: ResolvedRange): Granu
     : autoGranularity(r.from, r.to);
 }
 
+/**
+ * The granularity to ask the API for. How long "all time" is depends on the data, which only the
+ * server knows: ask for the chosen one, if any, and it answers with the one it used.
+ */
+export const granularityToAsk = (s: RangeSelection, effective: Granularity) =>
+  s.range === 'all_time' ? s.granularity : effective;
+
 /** Query-string parameters for the API (ADR 0011 §1). */
 export function rangeParams(s: RangeSelection, granularity?: Granularity): URLSearchParams {
   const p = new URLSearchParams({ range: s.range });
@@ -168,6 +175,27 @@ const monthYear = new Intl.DateTimeFormat(undefined, {
   year: 'numeric',
   timeZone: 'UTC',
 });
+
+/**
+ * A period in a report: "December" even while it isn't over (its page says "so far"), "2026", or
+ * its dates, "Dec 21 – 27" within a month.
+ */
+export function periodLabel(
+  { start, end }: { start: string; end: string },
+  granularity: Granularity,
+  { cutOff = false, thisYear = new Date().getUTCFullYear() } = {},
+): string {
+  if (!cutOff && start.endsWith('-01')) {
+    if (granularity === 'year' && start.slice(5, 7) === '01') return start.slice(0, 4);
+    if (granularity === 'month') {
+      return (Number(start.slice(0, 4)) === thisYear ? monthOnly : monthYear).format(at(start));
+    }
+  }
+  const label = bucketLabel(start, end, thisYear);
+  return start !== end && start.slice(0, 7) === end.slice(0, 7) && label.includes(' – ')
+    ? (Number(end.slice(0, 4)) === thisYear ? dates : datesWithYear).formatRange(at(start), at(end))
+    : label;
+}
 
 /** A bucket's label: "May" for a whole month (with the year if not this year), else its dates. */
 export function bucketLabel(

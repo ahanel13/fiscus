@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { CashFlow, HouseholdMember } from '@fiscus/shared';
+import type {
+  CashFlow,
+  CashFlowBucket,
+  CashFlowTotals,
+  Granularity,
+  HouseholdMember,
+} from '@fiscus/shared';
 import { clsx } from 'clsx';
 import { Fragment } from 'react';
 import type { Lens } from '../lib/lens.js';
+import { formatSpan } from '../lib/ranges.js';
 import { Amount } from './Amount.js';
+import { partialNote, periodName } from './CashFlowChart.js';
+import { useToday } from './ui.js';
 
 /**
  * Money moved between own and joint accounts, on a line of its own (reports walkthrough R4), when
@@ -43,100 +52,184 @@ function Delta({
 }
 
 interface Total {
+  key: 'income' | 'contributions' | 'spending' | 'net';
   label: string;
   minor: number;
+  kind: 'flow' | 'balance' | 'liability';
   /** What a comparison goes by: a size, whichever way the money went. */
   now: number;
   before?: number;
   lessIsBetter?: boolean;
 }
 
-/** Cash flow's totals, how they compare, and who contributed: on the dashboard and in its report. */
-export function CashFlowTotalsRow({
-  flow,
-  members,
-  lens,
-}: {
-  flow: CashFlow;
-  members: HouseholdMember[];
-  lens: Lens;
-}) {
-  const c = flow.currency;
-  const { label: contributed, toOurs } = contributionLine(flow, lens);
-  const nameOf = (id: string | null) => {
-    const m = members.find((x) => x.id === id);
-    return m ? (m.isYou ? 'you' : m.displayName) : 'someone else';
-  };
+type Amounts = { [K in keyof CashFlowTotals]: number | null };
+
+/** Money in, out and net, with contributions beside whichever way they went (R4). */
+function totalsOf(
+  t: Amounts,
+  before: CashFlowTotals | null,
+  { label: contributed, toOurs }: ReturnType<typeof contributionLine>,
+): Total[] {
   const moved: Total[] = contributed
     ? [
         {
+          key: 'contributions',
           label: contributed,
-          minor: flow.totals.contributionsMinor,
-          now: Math.abs(flow.totals.contributionsMinor),
-          before: flow.comparison ? Math.abs(flow.comparison.contributionsMinor) : undefined,
+          minor: t.contributionsMinor ?? 0,
+          kind: toOurs ? 'flow' : 'balance',
+          now: Math.abs(t.contributionsMinor ?? 0),
+          before: before ? Math.abs(before.contributionsMinor) : undefined,
         },
       ]
     : [];
-  const totals: Total[] = [
+  return [
     {
+      key: 'income',
       label: 'Money in',
-      minor: flow.totals.incomeMinor,
-      now: flow.totals.incomeMinor,
-      before: flow.comparison?.incomeMinor,
+      minor: t.incomeMinor ?? 0,
+      kind: 'flow',
+      now: t.incomeMinor ?? 0,
+      before: before?.incomeMinor,
     },
     ...(toOurs ? [] : moved),
     {
+      key: 'spending',
       label: 'Money out',
-      minor: -flow.totals.spendingMinor,
-      now: flow.totals.spendingMinor,
-      before: flow.comparison?.spendingMinor,
+      minor: -(t.spendingMinor ?? 0),
+      kind: 'flow',
+      now: t.spendingMinor ?? 0,
+      before: before?.spendingMinor,
       lessIsBetter: true,
     },
     ...(toOurs ? moved : []),
     {
+      key: 'net',
       label: 'Net',
-      minor: flow.totals.netMinor,
-      now: flow.totals.netMinor,
-      before: flow.comparison?.netMinor,
+      minor: t.netMinor ?? 0,
+      // Not red: a week with no paycheck in it is below zero, and nothing's wrong.
+      kind: 'liability',
+      now: t.netMinor ?? 0,
+      before: before?.netMinor,
     },
   ];
-  return (
-    <div className="space-y-3">
-      <dl
-        className={clsx(
-          'grid gap-4',
-          contributed ? 'grid-cols-2 sm:grid-cols-4' : 'sm:grid-cols-3',
-        )}
-      >
-        {totals.map(({ label, minor, now, before, lessIsBetter }) => (
-          <div key={label}>
-            <dt className="text-sm text-muted">{label}</dt>
+}
+
+const EACH: Record<Granularity, string> = {
+  day: 'a day',
+  week: 'a week',
+  month: 'a month',
+  quarter: 'a quarter',
+  year: 'a year',
+};
+
+/**
+ * Cash flow's totals. In the report they're the open period's (this week, month or quarter, or
+ * the one chosen), each with the average per period, and the whole range's below. On the
+ * dashboard, with no period open, they're the range's.
+ */
+export function CashFlowTotalsRow({
+  flow,
+  members,
+  lens,
+  period,
+}: {
+  flow: CashFlow;
+  members: HouseholdMember[];
+  lens: Lens;
+  period?: CashFlowBucket;
+}) {
+  const c = flow.currency;
+  const today = useToday();
+  const line = contributionLine(flow, lens);
+  const nameOf = (id: string | null) => {
+    const m = members.find((x) => x.id === id);
+    return m ? (m.isYou ? 'you' : m.displayName) : 'someone else';
+  };
+  const grid = clsx(
+    'grid gap-4',
+    line.label ? 'grid-cols-2 sm:grid-cols-4' : period ? 'grid-cols-3' : 'sm:grid-cols-3',
+  );
+  const range = totalsOf(flow.totals, flow.comparison, line);
+  const averages =
+    flow.averages.netMinor === null
+      ? null
+      : new Map(totalsOf(flow.averages, null, line).map((t) => [t.key, t]));
+  const figures = (totals: Total[], small: boolean) => (
+    <dl className={small ? grid : clsx(grid, period && !line.label && 'max-sm:grid-cols-1')}>
+      {totals.map(({ key, label, minor, kind, now, before, lessIsBetter }) => {
+        const average = small || !period ? undefined : averages?.get(key);
+        return (
+          <div key={key}>
+            <dt className={clsx('text-muted', small ? 'text-xs' : 'text-sm')}>{label}</dt>
             <dd className="space-y-0.5">
               <Amount
                 minor={minor}
                 currency={c}
-                kind={label === 'Net' || (label === contributed && !toOurs) ? 'balance' : 'flow'}
-                className="block text-xl font-semibold"
+                kind={kind}
+                className={clsx('block', small ? 'text-sm font-medium' : 'text-xl font-semibold')}
               />
               {before !== undefined ? (
                 <Delta now={now} before={before} lessIsBetter={lessIsBetter} />
               ) : null}
+              {average ? (
+                <span className="block text-xs text-muted">
+                  Average{' '}
+                  <Amount
+                    minor={average.minor}
+                    currency={c}
+                    kind="liability"
+                    className="text-muted"
+                  />{' '}
+                  {EACH[flow.range.granularity ?? 'month']}
+                </span>
+              ) : null}
             </dd>
           </div>
-        ))}
-      </dl>
-      {flow.contributors.length ? (
-        <p className="text-xs text-muted">
-          Contributions:{' '}
-          {flow.contributors.map((x, i) => (
-            <Fragment key={x.memberId ?? 'other'}>
-              {i ? ', ' : ''}
-              <Amount minor={x.amountMinor} currency={c} kind="balance" /> from {nameOf(x.memberId)}
-            </Fragment>
-          ))}
-          .
-        </p>
-      ) : null}
+        );
+      })}
+    </dl>
+  );
+  const contributors = flow.contributors.length ? (
+    <p className="text-xs text-muted">
+      Contributions:{' '}
+      {flow.contributors.map((x, i) => (
+        <Fragment key={x.memberId ?? 'other'}>
+          {i ? ', ' : ''}
+          <Amount minor={x.amountMinor} currency={c} kind="balance" /> from {nameOf(x.memberId)}
+        </Fragment>
+      ))}
+      .
+    </p>
+  ) : null;
+  if (!period) {
+    return (
+      <div className="space-y-3">
+        {figures(range, false)}
+        {contributors}
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      <section aria-label="This period" className="space-y-3">
+        <h2 className="font-semibold">
+          {periodName(period, flow.range.granularity ?? 'month', today)}
+          {period.partial ? (
+            <span className="font-normal text-muted"> {partialNote(period, today)}</span>
+          ) : null}
+        </h2>
+        {figures(totalsOf(period, null, line), false)}
+      </section>
+      <section aria-label="The whole range" className="space-y-2 border-t border-border pt-4">
+        <h3 className="text-xs text-muted">
+          All of {formatSpan(flow.range.from, flow.range.to)}
+          {flow.range.comparison
+            ? `, compared with ${formatSpan(flow.range.comparison.from, flow.range.comparison.to)}`
+            : ''}
+        </h3>
+        {figures(range, true)}
+        {contributors}
+      </section>
     </div>
   );
 }

@@ -90,6 +90,10 @@ October is hatched and says "so far", and averages leave it out (ADR 0011 §3).
 The totals, the bars with net, the table, and the chosen period's categories (`GET
 cash-flow/breakdown`), each opening Transactions. The chart is one tab stop: the arrow keys move
 between periods. Reports remember their own range. The tabs come with the second report.
+The big numbers are the open period's: the latest week, month or quarter, or the one chosen, each
+with the average per period. The whole range's are below them, and are what a comparison compares.
+A period the range cuts into says "part of it", not "so far". Nothing here is red: a refund, or a
+week with no paycheck, is below zero and nothing's wrong.
 
 **R3. Every report counts as budgets do: a refund lowers its category, it isn't income.** Today
 cash flow goes by the sign: any deposit that isn't a transfer is money in. So an $89 refund from a

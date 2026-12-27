@@ -13,14 +13,23 @@ import {
   membersQuery,
 } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
-import { CashFlowChart } from '../components/CashFlowChart.js';
+import { CashFlowChart, partialNote, periodName } from '../components/CashFlowChart.js';
 import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { PageHeader } from '../components/PageHeader.js';
 import { CompareSelect, GranularityToggle, PeriodStepper } from '../components/RangeControls.js';
-import { Alert, Button, ButtonLink, Card, LoadingRegion, Skeleton } from '../components/ui.js';
+import {
+  Alert,
+  Button,
+  ButtonLink,
+  Card,
+  LoadingRegion,
+  Skeleton,
+  useToday,
+} from '../components/ui.js';
 import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
-import { bucketLabel, formatSpan, rangeParams } from '../lib/ranges.js';
+import { formatSpan, granularityToAsk, rangeParams } from '../lib/ranges.js';
+import { SMALL, useMediaQuery } from '../lib/media.js';
 import { useRange } from '../lib/use-range.js';
 
 // Reports (M7, reports walkthrough §2). Cash flow first; spending, income and net worth join it.
@@ -42,7 +51,11 @@ export function CashFlowReportPage() {
   const lens: Lens = showLens ? parseLens(search.lens) : 'all';
   const range = useRange(household, 'reports', 'last_6m');
   const query = useQuery({
-    ...cashFlowQuery(householdId, lens, rangeParams(range.selection, range.granularity)),
+    ...cashFlowQuery(
+      householdId,
+      lens,
+      rangeParams(range.selection, granularityToAsk(range.selection, range.granularity)),
+    ),
     placeholderData: keepPreviousData,
   });
 
@@ -70,7 +83,7 @@ export function CashFlowReportPage() {
             <div className="flex flex-wrap items-center gap-3">
               <p className="mr-auto text-sm text-muted">What’s visible to you</p>
               <PeriodStepper state={range} />
-              <GranularityToggle state={range} />
+              <GranularityToggle state={range} answered={query.data?.range} />
               <CompareSelect state={range} />
             </div>
             {query.isPending ? (
@@ -123,6 +136,8 @@ function CashFlowReport({
 }) {
   const search = useSearch({ strict: false }) as { period?: string };
   const navigate = useNavigate();
+  const today = useToday();
+  const granularity = flow.range.granularity ?? 'month';
   const { label: contributed, toOurs } = contributionLine(flow, lens);
   const contributions = contributed === null ? null : toOurs ? 'out' : 'in';
   const withData = flow.buckets.filter((b) => b.incomeMinor !== null);
@@ -142,11 +157,12 @@ function CashFlowReport({
     );
   }
   // The period up close is in the URL, so Back from its transactions returns to it.
-  // Opens on the latest one with money in it: a quiet day has nothing to show.
-  const period =
-    withData.find((b) => b.start === search.period) ??
-    withData.findLast((b) => b.incomeMinor || b.spendingMinor || b.contributionsMinor) ??
-    withData.at(-1)!;
+  // Opens on the current one; by day, on the latest with money in it, as banks run a day behind.
+  const latest =
+    granularity === 'day'
+      ? withData.findLast((b) => b.incomeMinor || b.spendingMinor || b.contributionsMinor)
+      : undefined;
+  const period = withData.find((b) => b.start === search.period) ?? latest ?? withData.at(-1)!;
   const select = (start: string) =>
     void navigate({
       to: '.',
@@ -157,13 +173,7 @@ function CashFlowReport({
   return (
     <>
       <Card>
-        <CashFlowTotalsRow flow={flow} members={members} lens={lens} />
-        {flow.range.comparison ? (
-          <p className="mt-3 text-xs text-muted">
-            {formatSpan(flow.range.from, flow.range.to)}, compared with{' '}
-            {formatSpan(flow.range.comparison.from, flow.range.comparison.to)}.
-          </p>
-        ) : null}
+        <CashFlowTotalsRow flow={flow} members={members} lens={lens} period={period} />
       </Card>
       <Card>
         <CashFlowChart
@@ -172,10 +182,11 @@ function CashFlowReport({
           onSelect={select}
           contributions={contributions}
           contributionsLabel={contributed}
+          today={today}
         />
       </Card>
       <div className="grid items-start gap-5 lg:grid-cols-[1.25fr_1fr]">
-        <Card>
+        <Card className="min-w-0">
           <PeriodTable
             flow={flow}
             periods={withData}
@@ -183,12 +194,15 @@ function CashFlowReport({
             onSelect={select}
             contributions={contributions}
             contributionsLabel={contributed}
+            today={today}
           />
         </Card>
-        <Card>
+        {/* On a phone, above the table: what's chosen shows without scrolling past every row. */}
+        <Card className="min-w-0 max-lg:order-first">
           <PeriodDetail
             householdId={householdId}
             period={period}
+            name={`${periodName(period, granularity, today)}${period.partial ? ` ${partialNote(period, today)}` : ''}`}
             lens={lens}
             contributionsLabel={contributed}
           />
@@ -218,6 +232,7 @@ function PeriodTable({
   onSelect,
   contributions,
   contributionsLabel,
+  today,
 }: {
   flow: CashFlow;
   periods: CashFlowBucket[];
@@ -225,9 +240,18 @@ function PeriodTable({
   onSelect: (start: string) => void;
   contributions: 'in' | 'out' | null;
   contributionsLabel: string | null;
+  today: string;
 }) {
+  // Whole units on a phone, so four columns fit; the period up close has the cents.
+  const whole = !useMediaQuery(SMALL);
+  const granularity = flow.range.granularity ?? 'month';
   const money = (minor: number | null) =>
-    minor === null ? '—' : <Amount minor={minor} currency={flow.currency} kind="balance" />;
+    minor === null ? (
+      '—'
+    ) : (
+      // Never red: a refund, or a week without a paycheck, is below zero and nothing's wrong.
+      <Amount minor={minor} currency={flow.currency} kind="liability" whole={whole} />
+    );
   const num = 'py-2 pl-3 text-right last:pr-1';
   const moved = (cell: ReactNode, side: 'in' | 'out', head = false) =>
     contributions !== side ? null : head ? (
@@ -295,8 +319,10 @@ function PeriodTable({
                     onClick={() => onSelect(b.start)}
                     className="min-h-9 w-full rounded-sm px-1 text-left underline-offset-2 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-accent"
                   >
-                    {bucketLabel(b.start, b.end)}
-                    {b.partial ? <span className="block text-xs text-muted">so far</span> : null}
+                    {periodName(b, granularity, today)}
+                    {b.partial ? (
+                      <span className="block text-xs text-muted">{partialNote(b, today)}</span>
+                    ) : null}
                   </button>
                 </th>,
                 b,
@@ -318,7 +344,9 @@ function PeriodTable({
         ) : null}
       </table>
       {periods.some((b) => b.partial) && periods.length > 1 ? (
-        <p className="mt-2 text-xs text-muted">Averages leave out periods that aren’t over yet.</p>
+        <p className="mt-2 text-xs text-muted">
+          Averages leave out any {granularity} that isn’t whole.
+        </p>
       ) : null}
     </>
   );
@@ -331,11 +359,13 @@ const TOP = 8;
 function PeriodDetail({
   householdId,
   period,
+  name,
   lens,
   contributionsLabel,
 }: {
   householdId: string;
   period: CashFlowBucket;
+  name: string;
   lens: Lens;
   contributionsLabel: string | null;
 }) {
@@ -344,7 +374,6 @@ function PeriodDetail({
     ...cashFlowBreakdownQuery(householdId, lens, period.start, period.end),
     placeholderData: keepPreviousData,
   });
-  const name = `${bucketLabel(period.start, period.end)}${period.partial ? ' so far' : ''}`;
   const open = (flow: 'in' | 'out' | 'any', category?: string) => ({
     range: 'custom',
     from: period.start,

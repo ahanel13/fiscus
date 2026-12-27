@@ -127,14 +127,27 @@ export function RangeChips({
 }
 
 /** Daily · Weekly · Monthly …: only the granularities that suit the range are offered. */
-export function GranularityToggle({ state }: { state: RangeState }) {
-  const allowed = allowedGranularities(state.resolved.from, state.resolved.to);
+export function GranularityToggle({
+  state,
+  answered,
+}: {
+  state: RangeState;
+  /** What the API resolved "all time" to: only it knows how far back the data goes. */
+  answered?: { from: string; to: string; granularity?: Granularity } | undefined;
+}) {
+  const known = state.selection.range === 'all_time' ? answered : state.resolved;
+  if (!known) return null;
+  const allowed = allowedGranularities(known.from, known.to);
   if (allowed.length < 2) return null;
   return (
     <SegmentedControl
       aria-label="Group by"
       options={allowed.map((g) => ({ value: g, label: GRANULARITY_LABELS[g] }))}
-      value={state.granularity}
+      value={
+        state.selection.range === 'all_time'
+          ? (answered?.granularity ?? state.granularity)
+          : state.granularity
+      }
       onChange={(g: Granularity) => state.setGranularity(g)}
     />
   );
