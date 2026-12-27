@@ -161,6 +161,37 @@ export const netWorthQuerySchema = z
   .object({ lens: lensSchema.default('all'), ...optionalRangeFields })
   .and(dateWindowSchema);
 
+/** Net worth period by period, account by account (reports walkthrough §4). */
+export const netWorthReportQuerySchema = z
+  .object({ lens: lensSchema.default('all'), ...optionalRangeFields })
+  .extend({
+    range: optionalRangeFields.range.default('last_12m'),
+    from: isoDateSchema.optional(),
+    to: isoDateSchema.optional(),
+  })
+  .refine((q) => q.range !== 'custom' || (q.from && q.to), 'A custom range needs "from" and "to"');
+
+export interface NetWorthReport {
+  currency: string;
+  range: RangeMeta;
+  periods: { start: string; end: string; partial: boolean }[];
+  /** Accounts that count toward net worth, weighted as the lens has them. Owing is negative. */
+  accounts: {
+    id: string;
+    name: string;
+    type: AccountType;
+    /** The one member who owns it, or `shared`; null when no one does. */
+    owner: string | null;
+    yourShareBps: number;
+    /** When its first balance is, if that's inside the range. */
+    addedOn: string | null;
+    /** The day before the range, and at the end of each period; null when it wasn't there. */
+    beforeMinor: number | null;
+    valuesMinor: (number | null)[];
+  }[];
+  unconverted: { currency: string; accounts: number }[];
+}
+
 export const balancesQuerySchema = z
   .object({
     ...optionalRangeFields,

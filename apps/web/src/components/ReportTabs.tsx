@@ -5,6 +5,7 @@ const REPORTS = [
   ['cash-flow', 'Cash flow'],
   ['spending', 'Spending'],
   ['income', 'Income'],
+  ['net-worth', 'Net worth'],
 ] as const;
 
 /** What moves with you from one report to the next: when, and whose money. */

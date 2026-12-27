@@ -198,7 +198,7 @@ belongs to, or to the backlog.
 **Epic: Reports & graphs** (`area:reports`). Designed in the [reports walkthrough](design/walkthroughs/reports.md) (#343), with the order it ships in
 - [P0] Dashboard: net worth, cash flow, budget summary, upcoming bills, recent transactions
 - [P0] All reports and the dashboard honor the lens. Net worth is shown per member, joint, and combined (respecting ownership shares and visibility)
-- [P0] Net worth over time (daily snapshots job)
+- [P0] Net worth over time (daily snapshots job). Built (#156): the net worth report, by type and by owner, period by period
 - [P0] Cash flow report (income vs expense, by month, drill-down). Built (#157): money in, out and net by period, contributions under Ours and Mine, a period's categories, and the transactions behind each number
 - [P1] Spending by category/merchant/tag over any range, with period comparison. Built (#158): the Spending and Income reports, by category, merchant, tag or who it's for, with filters and the transactions behind each number
 - [P1] Sankey income → spending flow

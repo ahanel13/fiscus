@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { startTestDatabase, type TestDatabase } from '@fiscus/db/testing';
+import type { NetWorthReport } from '@fiscus/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -251,6 +252,27 @@ describe('cross-member visibility (generated)', () => {
         expect(before).toMatchObject({ date: '2025-12-31', netWorthMinor: 0 });
         expect(onDay).toMatchObject({ date: '2026-01-01', netWorthMinor: expected });
         expect(rest.at(-1)?.netWorthMinor ?? expected).toBe(expected); // carried forward to today
+
+        // The report has the same accounts, one by one, and nothing about the others.
+        const report = await client[actor].get(
+          `${base()}/net-worth/report?lens=${lensParam}&range=custom&from=2025-12-30&to=2026-01-31&granularity=month`,
+        );
+        expect(report.status, JSON.stringify(report.body)).toBe(200);
+        expect(leaks(actor, report.body)).toEqual([]);
+        const { periods, accounts } = report.body.data as NetWorthReport;
+        expect(periods.map((p) => p.end)).toEqual(['2025-12-31', '2026-01-31']);
+        const at = (i: number) => accounts.reduce((s, a) => s + (a.valuesMinor[i] ?? 0), 0);
+        expect([at(0), at(1)]).toEqual([0, expected]);
+        for (const a of accounts) {
+          const f = fixtures.find((x) => x.id === a.id)!;
+          expect(expectedLevel(actor, f)).toBeTruthy();
+          expect(a).toMatchObject({
+            owner: f.owners.length > 1 ? 'shared' : expect.any(String),
+            yourShareBps: share(f, actor),
+            addedOn: '2026-01-01',
+            beforeMinor: null,
+          });
+        }
       },
     );
 

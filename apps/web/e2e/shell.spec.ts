@@ -644,6 +644,20 @@ test('the spending report breaks it down, and a line opens its transactions', as
   await expect(page.getByRole('status').filter({ hasText: 'coming to' })).toContainText(amount);
 });
 
+test('the net worth report adds up by type and opens to accounts', async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${householdUrl}/reports/net-worth`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Net worth' })).toBeVisible();
+  const table = page.getByRole('table', { name: 'By type' });
+  const total = table.locator('tfoot td').first();
+  await expect(page.getByRole('region', { name: 'This period' })).toContainText(
+    await total.innerText(),
+  );
+  await table.getByRole('button', { name: 'Cash' }).click();
+  await expect(table.getByRole('link', { name: 'Everyday checking' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+});
+
 test('links a transfer between accounts, and works through the review queue by keyboard', async ({
   page,
 }) => {

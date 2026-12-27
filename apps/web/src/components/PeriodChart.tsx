@@ -57,6 +57,7 @@ export function PeriodChart<P extends Period>({
   bars: (p: P) => ReactNode;
   /** Drawn over the bars; `center` is a period's middle, 0–100 from the left. */
   overlay?: (center: (i: number) => number) => ReactNode;
+  /** What the bars' colors are; null for a chart without bars, where nothing's striped. */
   legend: ReactNode;
 }) {
   const { locale } = useLocale();
@@ -168,7 +169,9 @@ export function PeriodChart<P extends Period>({
       </div>
       <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
         {legend}
-        {periods.some((p) => p.partial) ? <span>Striped: not a whole {granularity}</span> : null}
+        {legend !== null && periods.some((p) => p.partial) ? (
+          <span>Striped: not a whole {granularity}</span>
+        ) : null}
       </figcaption>
     </figure>
   );

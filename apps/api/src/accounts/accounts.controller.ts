@@ -13,6 +13,8 @@ import {
   makeJointSchema,
   type NetWorth,
   netWorthQuerySchema,
+  type NetWorthReport,
+  netWorthReportQuerySchema,
   setBalanceSchema,
   setOwnersSchema,
   type SetValuation,
@@ -46,6 +48,7 @@ import {
 } from '../households/household-context.js';
 import { AccountLayoutService } from './account-layout.service.js';
 import { AccountsService } from './accounts.service.js';
+import { NetWorthReportService } from './net-worth-report.service.js';
 import { ValuationService } from './valuation.service.js';
 
 /**
@@ -59,6 +62,7 @@ export class AccountsController {
     private readonly accounts: AccountsService,
     private readonly layout: AccountLayoutService,
     private readonly valuations: ValuationService,
+    private readonly netWorthReports: NetWorthReportService,
   ) {}
 
   /** A home or car valued by hand (#152): its trend, a home's address and estimate. */
@@ -239,6 +243,15 @@ export class AccountsController {
     @Body(new ZodPipe(setBalanceSchema)) body: z.infer<typeof setBalanceSchema>,
   ): Promise<{ data: BalancePoint }> {
     return { data: await this.accounts.setBalance(ctx, accountId, date, body) };
+  }
+
+  /** The net worth report: each account at the end of every period. */
+  @Get('net-worth/report')
+  async netWorthReport(
+    @Household() ctx: HouseholdContext,
+    @Query(new ZodPipe(netWorthReportQuerySchema)) query: z.infer<typeof netWorthReportQuerySchema>,
+  ): Promise<{ data: NetWorthReport; meta: { scope: 'visible_to_you' } }> {
+    return { data: await this.netWorthReports.get(ctx, query), meta: { scope: 'visible_to_you' } };
   }
 
   /** Net worth "visible to you" (F3): never includes accounts hidden from the caller. */
