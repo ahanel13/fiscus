@@ -17,7 +17,7 @@ import {
 import { Amount } from '../components/Amount.js';
 import { BankConnections } from '../components/BankConnections.js';
 import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
-import { hatch } from '../components/CashFlowChart.js';
+import { hatch } from '../components/PeriodChart.js';
 import { PageHeader } from '../components/PageHeader.js';
 import { WeeklyRecapCard } from '../components/WeeklyRecapCard.js';
 import { CompareSelect, GranularityToggle, PeriodStepper } from '../components/RangeControls.js';

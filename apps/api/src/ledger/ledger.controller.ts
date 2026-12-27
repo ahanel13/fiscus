@@ -7,6 +7,8 @@ import {
   type CashFlowBreakdown,
   cashFlowBreakdownQuerySchema,
   cashFlowQuerySchema,
+  type FlowReport,
+  flowReportQuerySchema,
   type FlowTotals,
   type Category,
   type CategoryGroup,
@@ -72,6 +74,7 @@ import {
   HouseholdRoles,
 } from '../households/household-context.js';
 import { CashFlowService } from './cash-flow.service.js';
+import { FlowReportService } from './flow-report.service.js';
 import { CategoriesService } from './categories.service.js';
 import { CorrectionsService } from './corrections.service.js';
 import { DuplicatesService } from './duplicates.service.js';
@@ -515,7 +518,10 @@ export class TransactionsController {
 @Controller('api/v1/households/:householdId/cash-flow')
 @UseGuards(HouseholdGuard)
 export class CashFlowController {
-  constructor(private readonly cashFlow: CashFlowService) {}
+  constructor(
+    private readonly cashFlow: CashFlowService,
+    private readonly flowReports: FlowReportService,
+  ) {}
 
   @Get()
   async get(
@@ -523,6 +529,15 @@ export class CashFlowController {
     @Query(new ZodPipe(cashFlowQuerySchema)) query: z.infer<typeof cashFlowQuerySchema>,
   ): Promise<{ data: CashFlow; meta: { scope: 'visible_to_you' } }> {
     return { data: await this.cashFlow.get(ctx, query), meta: { scope: 'visible_to_you' } };
+  }
+
+  /** Spending or income, by category, merchant, tag or person, and period by period. */
+  @Get('report')
+  async report(
+    @Household() ctx: HouseholdContext,
+    @Query(new ZodPipe(flowReportQuerySchema)) query: z.infer<typeof flowReportQuerySchema>,
+  ): Promise<{ data: FlowReport; meta: { scope: 'visible_to_you' } }> {
+    return { data: await this.flowReports.get(ctx, query), meta: { scope: 'visible_to_you' } };
   }
 
   /** What made it up, by category or merchant (reports walkthrough §2). */

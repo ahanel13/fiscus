@@ -618,6 +618,32 @@ test('the cash flow report opens the transactions behind a number, adding up to 
   await expect(page.getByRole('heading', { level: 1, name: 'Cash flow' })).toBeVisible();
 });
 
+test('the spending report breaks it down, and a line opens its transactions', async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${householdUrl}/reports/cash-flow`);
+  await page
+    .getByRole('navigation', { name: 'Reports' })
+    .getByRole('link', { name: 'Spending' })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Spending' })).toBeVisible();
+  const table = page.getByRole('table', { name: /By category/ });
+  await expect(table).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.getByRole('button', { name: /Break down by/ }).click();
+  await page.getByRole('option', { name: 'By merchant' }).click();
+  await expect(page).toHaveURL(/by=merchant/);
+  const first = page
+    .getByRole('table', { name: /By merchant/ })
+    .locator('tbody tr')
+    .first();
+  const name = await first.getByRole('rowheader').innerText();
+  const amount = await first.getByRole('link').first().innerText();
+  await first.getByRole('link').first().click();
+  await expect(page.getByRole('group', { name: 'Filters on' })).toContainText(name.trim());
+  await expect(page.getByRole('status').filter({ hasText: 'coming to' })).toContainText(amount);
+});
+
 test('links a transfer between accounts, and works through the review queue by keyboard', async ({
   page,
 }) => {
