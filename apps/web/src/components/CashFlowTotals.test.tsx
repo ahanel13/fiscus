@@ -36,7 +36,15 @@ const flow: CashFlow = {
 
 describe('cash flow totals', () => {
   it('leads with the open period and its average, with the range below', () => {
-    render(<CashFlowTotalsRow flow={flow} members={[]} lens="all" period={week} />);
+    render(
+      <CashFlowTotalsRow
+        flow={flow}
+        members={[]}
+        lens="all"
+        period={week}
+        rangeLabel="This year so far"
+      />,
+    );
     const period = within(screen.getByRole('region', { name: 'This period' }));
     expect(period.getByText('+$1,200.00')).toBeInTheDocument();
     expect(period.getByText('−$450.00')).toBeInTheDocument();
@@ -46,6 +54,7 @@ describe('cash flow totals', () => {
     expect(period.queryByText('+$9,000.00')).toBeNull();
     const range = within(screen.getByRole('region', { name: 'The whole range' }));
     expect(range.getByText('+$9,000.00')).toBeInTheDocument();
+    expect(range.getByRole('heading')).toHaveTextContent('This year so far · Nov 1');
   });
 
   it('is the range’s with no period open, as on the dashboard', () => {

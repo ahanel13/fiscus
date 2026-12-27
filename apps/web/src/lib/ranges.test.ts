@@ -5,6 +5,7 @@ import {
   formatSpan,
   granularityToAsk,
   periodLabel,
+  rangeName,
   rangeParams,
   readSelection,
 } from './ranges.js';
@@ -79,6 +80,12 @@ describe('report periods', () => {
   it('says the month once for a week inside it', () => {
     expect(name('2026-12-21', '2026-12-27', 'week')).toBe('Dec 21 – 27');
     expect(name('2026-11-30', '2026-12-06', 'week')).toBe('Nov 30 – Dec 6');
+  });
+
+  it('calls a range by its name, and says when it isn’t over', () => {
+    expect(rangeName({ range: 'this_year', compare: 'none' }, true)).toBe('This year so far');
+    expect(rangeName({ range: 'this_year', compare: 'none' }, false)).toBe('This year');
+    expect(rangeName({ range: 'last_6m', compare: 'none' }, true)).toBe('Last 6 months');
   });
 
   it('asks for all time in the chosen granularity only, not one guessed without the data', () => {

@@ -17,7 +17,7 @@ import { CashFlowChart, partialNote, periodName } from '../components/CashFlowCh
 import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { PageHeader } from '../components/PageHeader.js';
-import { CompareSelect, GranularityToggle, PeriodStepper } from '../components/RangeControls.js';
+import { ReportControls } from '../components/ReportControls.js';
 import {
   Alert,
   Button,
@@ -28,7 +28,7 @@ import {
   useToday,
 } from '../components/ui.js';
 import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
-import { formatSpan, granularityToAsk, rangeParams } from '../lib/ranges.js';
+import { formatSpan, granularityToAsk, rangeName, rangeParams } from '../lib/ranges.js';
 import { SMALL, useMediaQuery } from '../lib/media.js';
 import { useRange } from '../lib/use-range.js';
 
@@ -61,7 +61,7 @@ export function CashFlowReportPage() {
 
   return (
     <>
-      <PageHeader title="Cash flow" range={range} showLens={showLens} members={members} />
+      <PageHeader title="Cash flow" showLens={showLens} members={members} />
       <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 md:px-8">
         {accounts?.length === 0 ? (
           <EmptyState icon={BarChart3} title="Nothing to report yet">
@@ -80,12 +80,7 @@ export function CashFlowReportPage() {
           </EmptyState>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-3">
-              <p className="mr-auto text-sm text-muted">What’s visible to you</p>
-              <PeriodStepper state={range} />
-              <GranularityToggle state={range} answered={query.data?.range} />
-              <CompareSelect state={range} />
-            </div>
+            <ReportControls state={range} answered={query.data?.range} />
             {query.isPending ? (
               <LoadingRegion label="Loading cash flow">
                 <Skeleton className="h-96" />
@@ -108,6 +103,7 @@ export function CashFlowReportPage() {
                   householdId={householdId}
                   members={members}
                   lens={lens}
+                  rangeLabel={rangeName(range.selection, query.data.range.partial)}
                   onAllTime={
                     range.selection.range === 'all_time' ? null : () => range.setRange('all_time')
                   }
@@ -126,12 +122,14 @@ function CashFlowReport({
   householdId,
   members,
   lens,
+  rangeLabel,
   onAllTime,
 }: {
   flow: CashFlow;
   householdId: string;
   members: HouseholdMember[];
   lens: Lens;
+  rangeLabel: string;
   onAllTime: (() => void) | null;
 }) {
   const search = useSearch({ strict: false }) as { period?: string };
@@ -173,7 +171,13 @@ function CashFlowReport({
   return (
     <>
       <Card>
-        <CashFlowTotalsRow flow={flow} members={members} lens={lens} period={period} />
+        <CashFlowTotalsRow
+          flow={flow}
+          members={members}
+          lens={lens}
+          period={period}
+          rangeLabel={rangeLabel}
+        />
       </Card>
       <Card>
         <CashFlowChart
@@ -208,6 +212,7 @@ function CashFlowReport({
           />
         </Card>
       </div>
+      <p className="text-xs text-muted">Counts what’s visible to you.</p>
       {flow.unconverted.length ? (
         <p className="text-xs text-muted">
           Not included yet:{' '}
