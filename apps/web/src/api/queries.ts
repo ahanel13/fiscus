@@ -38,6 +38,7 @@ import type {
   NotificationSettingsView,
   PlaidAvailability,
   PossibleDuplicate,
+  RecurringMonth,
   RecurringSeries,
   ReviewCount,
   ServerInvite,
@@ -310,6 +311,14 @@ export const recurringQuery = (id: string) =>
   });
 
 /** The household's split rules for shared costs (#109). */
+/** A month of what's due, paid and late. */
+export const recurringMonthQuery = (id: string, month: string) =>
+  queryOptions({
+    queryKey: ['households', id, 'recurring', 'month', month],
+    queryFn: async () =>
+      (await api<Data<RecurringMonth>>('GET', `${hh(id)}/recurring/month?month=${month}`)).data,
+  });
+
 export const splitRulesQuery = (id: string) =>
   queryOptions({
     queryKey: ['households', id, 'split-rules'],
