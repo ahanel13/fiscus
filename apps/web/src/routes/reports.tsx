@@ -45,7 +45,7 @@ export function CashFlowReportPage() {
   const { householdId } = useParams({ strict: false }) as { householdId: string };
   const household = useSuspenseQuery(householdQuery(householdId)).data;
   const members = useQuery(membersQuery(householdId)).data ?? [];
-  const accounts = useQuery(accountsQuery(householdId, 'all')).data;
+  const accounts = useQuery(accountsQuery(householdId, 'all'));
   const search = useSearch({ strict: false }) as { lens?: string };
   const showLens = lensVisible(household, members.length);
   const lens: Lens = showLens ? parseLens(search.lens) : 'all';
@@ -63,7 +63,12 @@ export function CashFlowReportPage() {
     <>
       <PageHeader title="Cash flow" showLens={showLens} members={members} />
       <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 md:px-8">
-        {accounts?.length === 0 ? (
+        {accounts.isPending ? (
+          // Not the controls yet: with no accounts there's nothing for them to change.
+          <LoadingRegion label="Loading cash flow">
+            <Skeleton className="h-96" />
+          </LoadingRegion>
+        ) : accounts.data?.length === 0 ? (
           <EmptyState icon={BarChart3} title="Nothing to report yet">
             <p>
               Reports are made from your transactions. Add an account or import a file, and they
