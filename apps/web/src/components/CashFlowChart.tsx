@@ -1,16 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { type CashFlow, type CashFlowBucket, formatMoney, minorUnitExponent } from '@fiscus/shared';
+import {
+  type CashFlow,
+  type CashFlowBucket,
+  formatMoney,
+  type Granularity,
+  minorUnitExponent,
+} from '@fiscus/shared';
 import { clsx } from 'clsx';
 import { type KeyboardEvent, useRef } from 'react';
 import { useLocale } from 'react-aria-components';
 import { axisLabel, type FlowBar, flowBars, flowScale, showLabel } from '../lib/flow-chart.js';
-import { bucketLabel } from '../lib/ranges.js';
+import { periodLabel } from '../lib/ranges.js';
 
 /** A period that isn't over yet (ADR 0011 §3). */
 export const hatch = {
   backgroundImage:
     'repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in oklab, var(--surface) 55%, transparent) 4px 7px)',
 };
+
+/** Partial because it isn't over, or because the range starts or ends inside it. */
+export const partialNote = (b: Pick<CashFlowBucket, 'end'>, today: string) =>
+  b.end >= today ? 'so far' : 'part of it';
+
+export const periodName = (b: CashFlowBucket, granularity: Granularity, today: string) =>
+  periodLabel(b, granularity, { cutOff: b.partial && b.end < today });
 
 const COLORS: Record<FlowBar['key'], string> = {
   in: 'bg-positive',
@@ -29,6 +42,7 @@ export function CashFlowChart({
   onSelect,
   contributions,
   contributionsLabel,
+  today,
 }: {
   flow: CashFlow;
   /** The chosen period's start. */
@@ -36,6 +50,7 @@ export function CashFlowChart({
   onSelect: (start: string) => void;
   contributions: 'in' | 'out' | null;
   contributionsLabel: string | null;
+  today: string;
 }) {
   const { locale } = useLocale();
   const plot = useRef<HTMLDivElement>(null);
@@ -57,11 +72,13 @@ export function CashFlowChart({
       notation: 'compact',
       maximumFractionDigits: 1,
     }).format(minor / 10 ** minorUnitExponent(flow.currency));
+  const years = Date.parse(shown.at(-1)!.start) - Date.parse(shown[0]!.start) > 366 * 86_400_000;
+  const atEdge = (i: number) => i === shown.length - 1 && shown.length > 7;
   const center = (i: number) => ((i + 0.5) / shown.length) * 100;
 
   const describe = (b: CashFlowBucket) =>
     [
-      `${bucketLabel(b.start, b.end)}${b.partial ? ', so far' : ''}`,
+      `${periodName(b, granularity, today)}${b.partial ? `, ${partialNote(b, today)}` : ''}`,
       `in ${money(b.incomeMinor ?? 0)}`,
       ...(contributionsLabel
         ? [`${contributionsLabel} ${money(Math.abs(b.contributionsMinor ?? 0))}`]
@@ -189,13 +206,20 @@ export function CashFlowChart({
           </div>
           <div aria-hidden className="relative mt-1.5 h-4 text-xs text-muted">
             {shown.map((b, i) =>
-              showLabel(i, shown.length, 7) ? (
+              showLabel(i, shown.length, 7) || showLabel(i, shown.length, 4) ? (
                 <span
                   key={b.start}
-                  className="absolute -translate-x-1/2 whitespace-nowrap"
-                  style={{ left: `${center(i)}%` }}
+                  className={clsx(
+                    'absolute whitespace-nowrap',
+                    // The last of many narrow periods ends at the edge rather than past it.
+                    !atEdge(i) && '-translate-x-1/2',
+                    // Fewer on a phone, evenly spaced on both.
+                    !showLabel(i, shown.length, 4) && 'max-sm:hidden',
+                    !showLabel(i, shown.length, 7) && 'sm:hidden',
+                  )}
+                  style={atEdge(i) ? { right: 0 } : { left: `${center(i)}%` }}
                 >
-                  {axisLabel(b.start, granularity, locale)}
+                  {axisLabel(b.start, granularity, locale, years)}
                 </span>
               ) : null,
             )}
@@ -212,7 +236,7 @@ export function CashFlowChart({
         <span className="flex items-center gap-1.5">
           <span aria-hidden className="h-0.5 w-4 rounded bg-fg" /> Net
         </span>
-        {shown.some((b) => b.partial) ? <span>Striped: not over yet</span> : null}
+        {shown.some((b) => b.partial) ? <span>Striped: not a whole {granularity}</span> : null}
       </figcaption>
     </figure>
   );

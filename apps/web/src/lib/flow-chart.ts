@@ -40,13 +40,28 @@ export function flowScale(buckets: CashFlowBucket[]) {
 export const showLabel = (index: number, count: number, most: number) =>
   (count - 1 - index) % Math.ceil(count / most) === 0;
 
-/** A period on the axis: "Oct" (a quarter by the month it starts in), "2026", or the day it starts. */
-export function axisLabel(start: string, granularity: Granularity, locale?: string): string {
+/** A period on the axis: "Oct", "Oct–Dec", "2026", or the day it starts. */
+export function axisLabel(
+  start: string,
+  granularity: Granularity,
+  locale?: string,
+  /** The periods span more than a year, so a month needs saying which. */
+  years = false,
+): string {
   const d = new Date(`${start}T00:00:00Z`);
   if (granularity === 'year') return String(d.getUTCFullYear());
+  if (granularity === 'quarter') {
+    const month = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
+    const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 2, 1));
+    return `${month.format(d)}–${month.format(last)}${years ? ` ${last.getUTCFullYear()}` : ''}`;
+  }
   return new Intl.DateTimeFormat(locale, {
     month: 'short',
-    ...(granularity === 'day' || granularity === 'week' ? { day: 'numeric' } : {}),
+    ...(granularity === 'day' || granularity === 'week'
+      ? { day: 'numeric' }
+      : years
+        ? { year: 'numeric' }
+        : {}),
     timeZone: 'UTC',
   }).format(d);
 }

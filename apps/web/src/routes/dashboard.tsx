@@ -30,7 +30,7 @@ import {
   parseFirstRun,
 } from '../lib/first-run.js';
 import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
-import { bucketLabel, formatSpan, rangeParams } from '../lib/ranges.js';
+import { bucketLabel, formatSpan, granularityToAsk, rangeParams } from '../lib/ranges.js';
 import { useRange } from '../lib/use-range.js';
 import { NetWorthCard } from './accounts.js';
 import { invitesQueryKey } from './invites.js';
@@ -257,7 +257,11 @@ function CashFlowCard({
   range: ReturnType<typeof useRange>;
 }) {
   const query = useQuery(
-    cashFlowQuery(household.id, lens, rangeParams(range.selection, range.granularity)),
+    cashFlowQuery(
+      household.id,
+      lens,
+      rangeParams(range.selection, granularityToAsk(range.selection, range.granularity)),
+    ),
   );
   return (
     <Card className="space-y-4">
@@ -268,7 +272,9 @@ function CashFlowCard({
         <Link
           to={`/h/${household.id}/reports/cash-flow`}
           search={{
-            ...Object.fromEntries(rangeParams(range.selection, range.granularity)),
+            ...Object.fromEntries(
+              rangeParams(range.selection, granularityToAsk(range.selection, range.granularity)),
+            ),
             ...(lens !== 'all' ? { lens } : {}),
           }}
           className="inline-flex min-h-9 items-center text-sm font-medium text-accent-text underline"
@@ -276,7 +282,7 @@ function CashFlowCard({
           Report
         </Link>
         <PeriodStepper state={range} />
-        <GranularityToggle state={range} />
+        <GranularityToggle state={range} answered={query.data?.range} />
         <CompareSelect state={range} />
       </div>
       {query.isPending ? (

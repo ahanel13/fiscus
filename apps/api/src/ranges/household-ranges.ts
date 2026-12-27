@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { HouseholdRanges } from '@fiscus/ledger';
 import {
+  allowedGranularities,
   autoGranularity,
   comparisonRange,
   type Comparison,
@@ -55,7 +56,13 @@ export function resolveParams(
   const days = Math.round((Date.parse(range.to) - Date.parse(range.from)) / 86_400_000) + 1;
   if (days > MAX_DAYS)
     throw new Problem(422, 'window_too_long', 'Choose a period of 10 years or less');
-  const granularity = params.granularity ?? autoGranularity(range.from, range.to);
+  // Only here is it known how long "all time" is, so a granularity that doesn't suit it (three
+  // years by day) gives way to one that does.
+  const suits =
+    params.range !== 'all_time' ||
+    allowedGranularities(range.from, range.to).includes(params.granularity!);
+  const granularity =
+    params.granularity && suits ? params.granularity : autoGranularity(range.from, range.to);
   const comparison = comparisonRange(range, spec, params.compare ?? 'none');
   return {
     spec,

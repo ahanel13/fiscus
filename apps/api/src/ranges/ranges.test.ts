@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { startTestDatabase, type TestDatabase } from '@fiscus/db/testing';
-import { resolveRange, todayIn } from '@fiscus/shared';
+import { autoGranularity, resolveRange, todayIn } from '@fiscus/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, TestClient } from '../testing/test-app.js';
@@ -164,6 +164,18 @@ describe('time ranges', () => {
       contributionsMinor: 0,
       netMinor: 0,
     });
+  });
+
+  it('gives all time by a period that suits how long it is', async () => {
+    const by = async (g: string) =>
+      (await A.get(url(`/cash-flow?range=all_time${g}`))).body.data.range.granularity;
+    // From February on, that's months of days: too many for one bar each.
+    const days = Math.round((Date.now() - Date.parse('2026-02-03')) / 86_400_000) + 1;
+    expect(await by('&granularity=day')).toBe(
+      days <= 92 ? 'day' : autoGranularity('2026-02-03', todayIn('America/Denver')),
+    );
+    expect(await by('')).toBe(autoGranularity('2026-02-03', todayIn('America/Denver')));
+    if (days >= 45) expect(await by('&granularity=month')).toBe('month');
   });
 
   it('compares with the previous period', async () => {

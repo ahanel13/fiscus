@@ -42,6 +42,8 @@ describe('cash flow chart', () => {
 
   it('labels a period by its size', () => {
     expect(axisLabel('2026-10-01', 'month', 'en-US')).toBe('Oct');
+    expect(axisLabel('2026-10-01', 'quarter', 'en-US')).toBe('Oct–Dec');
+    expect(axisLabel('2025-12-01', 'month', 'en-US', true)).toBe('Dec 2025');
     expect(axisLabel('2026-10-05', 'week', 'en-US')).toBe('Oct 5');
     expect(axisLabel('2026-01-01', 'year', 'en-US')).toBe('2026');
   });
