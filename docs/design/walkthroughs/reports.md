@@ -63,6 +63,10 @@ in than going out, what's coming, what just happened. Each card opens the page i
 budget is a month and bills are the days ahead, whatever range is chosen. A card says which period
 it's showing, so two numbers side by side are never mistaken for the same one.
 
+*As built (#154):* in that order, with the recap first. Coming up is what Bills & recurring shows,
+whatever the lens, as that page has none; it leads with anything late. Under someone else's lens
+there's no budget and no goals: theirs are theirs alone (budgeting D3).
+
 A card shows only when the household uses what's behind it: no budget, no Budget card. In its
 place is nothing, not an advertisement. Net worth and cash flow are always there.
 
@@ -357,7 +361,7 @@ One PR each, in this order. **R3 goes first**: every later screen shows its numb
 | 2 (built) | The Reports page and Cash flow: bars, table, a period up close, links to transactions (R2, R6), with the shared chart parts (R11) | #157 |
 | 3 (built) | Spending and Income by category, merchant, tag and person, filters, comparison (R7, R8) | #158 |
 | 4 (built) | Net worth by type and by owner (R9, R10) | #156, #155 |
-| 5 | The dashboard's new cards (R1) | #154 |
+| 5 (built) | The dashboard's new cards (R1) | #154 |
 | 6 | Export: CSV and XLSX, then print (R12) | #162 |
 | 7 | Treemap, then the flow (R5) | #160, #159 |
 | 8 | Exchange rates and conversion (R13) | #43 |

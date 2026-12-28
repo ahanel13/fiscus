@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import type { CashFlow, CashFlowBucket, Household, HouseholdMember } from '@fiscus/shared';
+import type {
+  CashFlow,
+  CashFlowBucket,
+  Granularity,
+  Household,
+  HouseholdMember,
+} from '@fiscus/shared';
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearch } from '@tanstack/react-router';
 import { clsx } from 'clsx';
@@ -17,11 +23,26 @@ import {
 import { Amount } from '../components/Amount.js';
 import { BankConnections } from '../components/BankConnections.js';
 import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
-import { hatch } from '../components/PeriodChart.js';
+import { hatch, partialNote, periodName } from '../components/PeriodChart.js';
+import {
+  BudgetGlanceCard,
+  ComingUpCard,
+  GoalsGlanceCard,
+  RecentCard,
+  ToReview,
+} from '../components/DashboardCards.js';
 import { PageHeader } from '../components/PageHeader.js';
 import { WeeklyRecapCard } from '../components/WeeklyRecapCard.js';
 import { CompareSelect, GranularityToggle, PeriodStepper } from '../components/RangeControls.js';
-import { Alert, Button, ButtonLink, Card, LoadingRegion, Skeleton } from '../components/ui.js';
+import {
+  Alert,
+  Button,
+  ButtonLink,
+  Card,
+  LoadingRegion,
+  Skeleton,
+  useToday,
+} from '../components/ui.js';
 import {
   FIRST_RUN_KEY,
   type FirstRun,
@@ -30,12 +51,12 @@ import {
   parseFirstRun,
 } from '../lib/first-run.js';
 import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
-import { bucketLabel, formatSpan, granularityToAsk, rangeParams } from '../lib/ranges.js';
+import { formatSpan, granularityToAsk, rangeParams } from '../lib/ranges.js';
 import { useRange } from '../lib/use-range.js';
 import { NetWorthCard } from './accounts.js';
 import { invitesQueryKey } from './invites.js';
 
-/** Where you stand (IA): cash flow over the chosen range, and net worth, each with its report. */
+/** Where you stand (IA, reports walkthrough §1): what to do, what there is, and what's coming. */
 export function DashboardPage() {
   const { householdId } = useParams({ strict: false }) as { householdId: string };
   const household = useSuspenseQuery(householdQuery(householdId)).data;
@@ -51,9 +72,18 @@ export function DashboardPage() {
       <div className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:px-8">
         <FirstRunChecklist household={household} members={members} />
         <BrokenConnections householdId={householdId} members={members} />
+        <ToReview household={household} />
         <WeeklyRecapCard householdId={householdId} />
-        <CashFlowCard household={household} members={members} lens={lens} range={range} />
         <NetWorthCard household={household} lens={lens} range={range} />
+        <div className="grid items-start gap-6 md:grid-cols-2 empty:hidden">
+          <BudgetGlanceCard household={household} lens={lens} />
+          <GoalsGlanceCard household={household} lens={lens} />
+        </div>
+        <CashFlowCard household={household} members={members} lens={lens} range={range} />
+        <div className="grid items-start gap-6 md:grid-cols-2 empty:hidden">
+          <ComingUpCard household={household} />
+          <RecentCard household={household} members={members} lens={lens} showLens={showLens} />
+        </div>
       </div>
     </>
   );
@@ -371,6 +401,7 @@ function CashFlowBody({
               b={b}
               max={max}
               currency={c}
+              granularity={flow.range.granularity ?? 'month'}
               moved={contributed === null ? null : toOurs ? 'out' : 'in'}
             />
           ))}
@@ -397,14 +428,17 @@ function BucketRow({
   b,
   max,
   currency,
+  granularity,
   moved,
 }: {
   b: CashFlowBucket;
   max: number;
   currency: string;
+  granularity: Granularity;
   /** Contributions, where shown: with money in (Ours), or after money out (one person's). */
   moved: 'in' | 'out' | null;
 }) {
+  const today = useToday();
   const empty = b.incomeMinor === null;
   const contribution = (
     <td className="py-1.5 text-right">
@@ -419,8 +453,10 @@ function BucketRow({
   return (
     <tr className="border-t border-border">
       <th scope="row" className="py-1.5 pr-2 text-left font-normal">
-        {bucketLabel(b.start, b.end)}
-        {b.partial ? <span className="block text-xs text-muted">so far</span> : null}
+        {periodName(b, granularity, today)}
+        {b.partial ? (
+          <span className="block text-xs text-muted">{partialNote(b, today)}</span>
+        ) : null}
       </th>
       <td className="py-1.5">
         {empty ? (

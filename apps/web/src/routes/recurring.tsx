@@ -4,7 +4,6 @@ import {
   describeSchedule,
   type HouseholdMember,
   type RecurringKind,
-  type RecurringMonth,
   type RecurringOccurrence,
   paymentsPerYear,
   type RecurringSeries,
@@ -17,7 +16,13 @@ import { clsx } from 'clsx';
 import { Calendar, ChevronLeft, ChevronRight, MoreHorizontal, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { api, type ApiError } from '../api/client.js';
-import { accountsQuery, householdQuery, membersQuery, recurringQuery } from '../api/queries.js';
+import {
+  accountsQuery,
+  householdQuery,
+  membersQuery,
+  recurringQuery,
+  recurringMonthQuery,
+} from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { PageHeader } from '../components/PageHeader.js';
@@ -75,12 +80,6 @@ const addDays = (d: string, n: number) =>
 const fmt = (d: string, o: Intl.DateTimeFormatOptions) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, { ...o, timeZone: 'UTC' });
 const monthName = (month: string) => fmt(`${month}-01`, { month: 'long', year: 'numeric' });
-
-const monthQuery = (id: string, month: string) => ({
-  queryKey: ['households', id, 'recurring', 'month', month],
-  queryFn: async () =>
-    (await api<{ data: RecurringMonth }>('GET', `${base(id)}/recurring/month?month=${month}`)).data,
-});
 
 export function RecurringPage() {
   const { householdId } = useParams({ strict: false }) as { householdId: string };
@@ -314,8 +313,8 @@ function Upcoming({
   onSubscriptions: () => void;
 }) {
   const month = monthOf(today);
-  const now = useQuery(monthQuery(householdId, month));
-  const next = useQuery(monthQuery(householdId, shiftMonth(month, 1)));
+  const now = useQuery(recurringMonthQuery(householdId, month));
+  const next = useQuery(recurringMonthQuery(householdId, shiftMonth(month, 1)));
   const [showPaid, setShowPaid] = useState(false);
   if (now.isPending) return <Skeleton className="h-64" />;
   if (now.isError) return <Alert>Couldn’t work out this month. Try again in a moment.</Alert>;
@@ -775,7 +774,7 @@ function CalendarView({
 }) {
   const navigate = useNavigate();
   const wide = useMediaQuery(SMALL);
-  const data = useQuery(monthQuery(householdId, month));
+  const data = useQuery(recurringMonthQuery(householdId, month));
   const [picked, setPicked] = useState<string | null>(null);
   const go = (m: string) =>
     void navigate({
