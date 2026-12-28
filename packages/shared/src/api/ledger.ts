@@ -220,13 +220,22 @@ const csv = z
 export const transactionSortSchema = z.enum(['date', 'name', 'category', 'account', 'amount']);
 export type TransactionSort = z.infer<typeof transactionSortSchema>;
 
+/** What a list of transactions, or a report, can be narrowed to. */
+export const transactionFilterFields = {
+  accounts: csv.optional(),
+  categories: csv.optional(),
+  /** Any of these. */
+  tags: csv.optional(),
+  untagged: z.enum(['true', 'false']).optional(),
+  /** Exactly this name. */
+  merchant: z.string().min(1).max(500).optional(),
+};
+
 export const transactionsQuerySchema = z.object({
   lens: lensSchema.default('all'),
   /** A preset or `custom` (with from/to); plain from/to also work on their own. */
   range: optionalRangeFields.range,
-  accounts: csv.optional(),
-  categories: csv.optional(),
-  tags: csv.optional(),
+  ...transactionFilterFields,
   from: isoDateSchema.optional(),
   to: isoDateSchema.optional(),
   q: z.string().trim().min(1).max(100).optional(),
@@ -571,6 +580,56 @@ export interface CashFlowBreakdown {
     spendingMinor: number;
     transactions: number;
   }[];
+}
+
+/** The Spending (`out`) and Income (`in`) reports (reports walkthrough §2). */
+export const flowReportQuerySchema = cashFlowQuerySchema.and(
+  z.object({
+    ...transactionFilterFields,
+    side: z.enum(['in', 'out']),
+    by: z.enum(['category', 'merchant', 'tag', 'person']).default('category'),
+  }),
+);
+export type FlowReportBy = 'category' | 'merchant' | 'tag' | 'person';
+
+/** One side of cash flow over a range. Spending is positive, net of refunds. */
+export interface FlowReport {
+  currency: string;
+  range: RangeMeta;
+  buckets: {
+    start: string;
+    end: string;
+    partial: boolean;
+    /** Null before the first transaction in view: no data, not zero. */
+    amountMinor: number | null;
+  }[];
+  totals: {
+    amountMinor: number;
+    /** The comparison's, when there is one. */
+    beforeMinor: number | null;
+    /** Per period, over whole ones with data. */
+    averageMinor: number | null;
+    transactions: number;
+  };
+  rows: {
+    /** The category, tag or member id, the merchant's name, or `shared`; null: untagged. */
+    key: string | null;
+    /** Null for untagged, shared, and a member who's gone. */
+    name: string | null;
+    /** The category's group; null for Uncategorized. */
+    group: string | null;
+    amountMinor: number;
+    beforeMinor: number | null;
+    averageMinor: number | null;
+    transactions: number;
+    /** What's in each period that has any: its place in `buckets`, and the amount. */
+    periods: [number, number][];
+  }[];
+  /** By tag: counted under each of their tags, so rows come to more than the total (R7). */
+  severalTags: { transactions: number; amountMinor: number } | null;
+  /** How much of it goals paid for: budgets leave that out, reports don't (R3). */
+  fromGoalsMinor: number;
+  unconverted: { currency: string; transactions: number }[];
 }
 
 /** What a list filtered by `flow` comes to, over every page. */

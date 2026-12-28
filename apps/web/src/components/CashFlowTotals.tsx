@@ -11,7 +11,7 @@ import { Fragment } from 'react';
 import type { Lens } from '../lib/lens.js';
 import { formatSpan } from '../lib/ranges.js';
 import { Amount } from './Amount.js';
-import { partialNote, periodName } from './CashFlowChart.js';
+import { partialNote, periodName } from './PeriodChart.js';
 import { useToday } from './ui.js';
 
 /**

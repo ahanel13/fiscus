@@ -570,6 +570,24 @@ const FLOW_LABELS = { in: 'Money in', out: 'Money out', any: 'Counted in cash fl
 const parseFlow = (v: unknown): TransactionFilters['flow'] =>
   v === 'in' || v === 'out' || v === 'any' ? v : undefined;
 
+type Narrowed = Pick<TransactionFilters, 'accounts' | 'tags' | 'untagged' | 'merchant'>;
+const narrowedBy = (s: {
+  accounts?: string;
+  tag?: string;
+  untagged?: string | boolean;
+  merchant?: string | number;
+}): Narrowed => ({
+  ...(s.accounts ? { accounts: s.accounts.split(',') } : {}),
+  ...(s.tag ? { tags: s.tag.split(',') } : {}),
+  ...(String(s.untagged) === 'true' ? { untagged: true } : {}),
+  // A name that's all digits comes out of the URL as a number.
+  ...(s.merchant !== undefined ? { merchant: String(s.merchant) } : {}),
+});
+
+/** One's name, or how many: "Groceries", "5 categories". */
+const severalOf = (ids: string[], name: (id: string) => string | undefined, many: string) =>
+  ids.length === 1 ? (name(ids[0]!) ?? '1 chosen') : `${ids.length} ${many}`;
+
 /** What the list comes to: the number in the report that opened it. */
 function FlowTotal({ householdId, filters }: { householdId: string; filters: TransactionFilters }) {
   const totals = useInfiniteQuery(transactionsQuery(householdId, filters)).data?.pages[0]?.meta
@@ -601,6 +619,10 @@ export function TransactionsPage() {
     review?: string;
     category?: string;
     flow?: string;
+    accounts?: string;
+    tag?: string;
+    untagged?: string | boolean;
+    merchant?: string | number;
   };
   const showLens = lensVisible(household, members.length);
   const lens = showLens ? parseLens(search.lens) : 'all';
@@ -616,17 +638,23 @@ export function TransactionsPage() {
   const [account, setAccount] = useState<string>(ALL);
   // ?review=needs_review opens the list on what needs review.
   const [review, setReview] = useState(search.review === 'needs_review');
-  // ?category=<id> opens the list on one category (a budget category's "Open in Transactions").
+  // ?category=<id> opens the list on one category (a budget category's "Open in Transactions"),
+  // or several (a report's group).
   const [category, setCategory] = useState<string | null>(search.category ?? null);
+  // What else a report's number was narrowed to (reports walkthrough R6): chips to take off, not
+  // in the Filters panel.
+  const [narrowed, setNarrowed] = useState(() => narrowedBy(search));
+  const tagNames = useQuery({ ...tagsQuery(householdId), enabled: !!narrowed.tags }).data;
   // ?flow=in|out|any opens the list on what a report's number counted (reports walkthrough R6).
   const [flow, setFlow] = useState(parseFlow(search.flow));
   const filters: TransactionFilters = {
     lens,
     range: rangeParams(range.selection).toString(),
     ...(q ? { q } : {}),
+    ...narrowed,
     ...(account !== ALL ? { accounts: [account] } : {}),
     ...(review ? { review: 'needs_review' as const } : {}),
-    ...(category ? { categories: [category] } : {}),
+    ...(category ? { categories: category.split(',') } : {}),
     ...(flow ? { flow } : {}),
   };
   const activeFilters =
@@ -634,12 +662,14 @@ export function TransactionsPage() {
     Number(account !== ALL) +
     Number(review) +
     Number(category !== null) +
+    Object.keys(narrowed).length +
     Number(flow !== undefined);
   const clearFilters = () => {
     range.setRange('all_time');
     setAccount(ALL);
     setReview(false);
     setCategory(null);
+    setNarrowed({});
     setFlow(undefined);
   };
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -870,11 +900,44 @@ export function TransactionsPage() {
                   ) : null}
                   {category ? (
                     <FilterChip
-                      label={
-                        groups.flatMap((g) => g.categories).find((c) => c.id === category)?.name ??
-                        'Category'
-                      }
+                      label={severalOf(
+                        category.split(','),
+                        (id) => groups.flatMap((g) => g.categories).find((c) => c.id === id)?.name,
+                        'categories',
+                      )}
                       onRemove={() => setCategory(null)}
+                    />
+                  ) : null}
+                  {narrowed.accounts ? (
+                    <FilterChip
+                      label={severalOf(
+                        narrowed.accounts,
+                        (id) => accounts.find((a) => a.id === id)?.name,
+                        'accounts',
+                      )}
+                      onRemove={() => setNarrowed(({ accounts: _, ...rest }) => rest)}
+                    />
+                  ) : null}
+                  {narrowed.merchant !== undefined ? (
+                    <FilterChip
+                      label={narrowed.merchant}
+                      onRemove={() => setNarrowed(({ merchant: _, ...rest }) => rest)}
+                    />
+                  ) : null}
+                  {narrowed.tags ? (
+                    <FilterChip
+                      label={severalOf(
+                        narrowed.tags,
+                        (id) => tagNames?.find((t) => t.id === id)?.name,
+                        'tags',
+                      )}
+                      onRemove={() => setNarrowed(({ tags: _, ...rest }) => rest)}
+                    />
+                  ) : null}
+                  {narrowed.untagged ? (
+                    <FilterChip
+                      label="Untagged"
+                      onRemove={() => setNarrowed(({ untagged: _, ...rest }) => rest)}
                     />
                   ) : null}
                   {flow ? (

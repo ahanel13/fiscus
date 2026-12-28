@@ -13,10 +13,12 @@ import {
   membersQuery,
 } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
-import { CashFlowChart, partialNote, periodName } from '../components/CashFlowChart.js';
+import { CashFlowChart } from '../components/CashFlowChart.js';
+import { partialNote, periodName } from '../components/PeriodChart.js';
 import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { PageHeader } from '../components/PageHeader.js';
+import { ReportTabs } from '../components/ReportTabs.js';
 import { ReportControls } from '../components/ReportControls.js';
 import {
   Alert,
@@ -63,26 +65,14 @@ export function CashFlowReportPage() {
     <>
       <PageHeader title="Cash flow" showLens={showLens} members={members} />
       <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 md:px-8">
+        <ReportTabs householdId={householdId} />
         {accounts.isPending ? (
           // Not the controls yet: with no accounts there's nothing for them to change.
           <LoadingRegion label="Loading cash flow">
             <Skeleton className="h-96" />
           </LoadingRegion>
         ) : accounts.data?.length === 0 ? (
-          <EmptyState icon={BarChart3} title="Nothing to report yet">
-            <p>
-              Reports are made from your transactions. Add an account or import a file, and they
-              fill in.
-            </p>
-            <div className="flex flex-wrap justify-center gap-2">
-              <ButtonLink to="/h/$householdId/accounts" params={{ householdId }}>
-                Add an account
-              </ButtonLink>
-              <ButtonLink variant="secondary" to="/h/$householdId/import" params={{ householdId }}>
-                Import a file
-              </ButtonLink>
-            </div>
-          </EmptyState>
+          <NothingToReport householdId={householdId} />
         ) : (
           <>
             <ReportControls state={range} answered={query.data?.range} />
@@ -119,6 +109,25 @@ export function CashFlowReportPage() {
         )}
       </div>
     </>
+  );
+}
+
+/** What a report shows before there are any accounts. */
+export function NothingToReport({ householdId }: { householdId: string }) {
+  return (
+    <EmptyState icon={BarChart3} title="Nothing to report yet">
+      <p>
+        Reports are made from your transactions. Add an account or import a file, and they fill in.
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <ButtonLink to="/h/$householdId/accounts" params={{ householdId }}>
+          Add an account
+        </ButtonLink>
+        <ButtonLink variant="secondary" to="/h/$householdId/import" params={{ householdId }}>
+          Import a file
+        </ButtonLink>
+      </div>
+    </EmptyState>
   );
 }
 

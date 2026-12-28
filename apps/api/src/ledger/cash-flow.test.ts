@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { startTestDatabase, type TestDatabase } from '@fiscus/db/testing';
-import type { CashFlow, CashFlowBreakdown, FlowTotals, WeeklyRecap } from '@fiscus/shared';
+import type {
+  CashFlow,
+  CashFlowBreakdown,
+  FlowReport,
+  FlowTotals,
+  WeeklyRecap,
+} from '@fiscus/shared';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestApp, TestClient } from '../testing/test-app.js';
@@ -215,6 +221,114 @@ describe('cash flow: what counts', () => {
     expect(page.data).toHaveLength(1);
     expect(page.meta.totals!.count).toBeGreaterThan(1);
     expect((await list(A, 'lens=me')).meta.totals).toBeUndefined();
+  });
+
+  it('reports spending and income by category, merchant, tag and person, adding up (R6, R7)', async () => {
+    const tagOf = async (name: string) => {
+      const r = await A.post(url('/tags'), { name, color: '#0e7490' });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      return r.body.data.id as string;
+    };
+    const [trip, kids] = [await tagOf('Trip'), await tagOf('Kids')];
+    for (const [amount, tagIds] of [
+      [-4_000, [trip, kids]],
+      [-1_500, [trip]],
+    ] as const) {
+      const r = await A.post(url('/transactions'), {
+        accountId: joint,
+        date: day,
+        amountMinor: amount,
+        displayName: 'Museum, the “Big” one',
+        categoryId: cat.Entertainment,
+        tagIds,
+      });
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+    }
+    const report = async (c: TestClient, query: string) => {
+      const r = await c.get(url(`/cash-flow/report?range=this_month&granularity=month&${query}`));
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body.data as FlowReport;
+    };
+    const listed = async (c: TestClient, query: string) => {
+      const r = await c.get(url(`/transactions?range=this_month&${query}`));
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body.meta.totals as FlowTotals;
+    };
+    const drill = (by: string, key: string | null) =>
+      by === 'category'
+        ? `categories=${key}`
+        : by === 'merchant'
+          ? `merchant=${encodeURIComponent(key!)}`
+          : by === 'tag'
+            ? key
+              ? `tags=${key}`
+              : 'untagged=true'
+            : null;
+    for (const c of [A, B]) {
+      for (const lens of ['me', 'shared', 'all']) {
+        const { totals } = await flow(c, lens);
+        for (const side of ['in', 'out'] as const) {
+          const total = side === 'in' ? totals.incomeMinor : totals.spendingMinor;
+          for (const by of ['category', 'merchant', 'tag', 'person']) {
+            const r = await report(c, `lens=${lens}&side=${side}&by=${by}`);
+            expect(r.totals.amountMinor).toBe(total);
+            const sum = r.rows.reduce((s, x) => s + x.amountMinor, 0);
+            // Two tags on one purchase count it twice; nothing else does.
+            expect(sum, `${lens} ${side} ${by}`).toBe(total + (r.severalTags?.amountMinor ?? 0));
+            for (const x of r.rows) {
+              expect(x.periods.reduce((s, [, v]) => s + v, 0)).toBe(x.amountMinor);
+              const how =
+                drill(by, x.key) !== null
+                  ? `lens=${lens}&${drill(by, x.key)}`
+                  : lens === 'all'
+                    ? `lens=${x.key === 'shared' ? 'shared' : `member:${x.key}`}`
+                    : null;
+              if (!how) continue;
+              const t = await listed(c, `${how}&flow=${side}`);
+              expect([t.count, Math.abs(t.amountMinor)], `${by} ${x.name}`).toEqual([
+                x.transactions,
+                Math.abs(x.amountMinor),
+              ]);
+            }
+          }
+        }
+      }
+    }
+    const tagged = await report(A, 'lens=shared&side=out&by=tag');
+    expect(tagged.severalTags).toEqual({ transactions: 1, amountMinor: 4_000 });
+    expect(tagged.rows.find((x) => x.key === trip)!.amountMinor).toBe(5_500);
+    // Narrowed: the same filters as the list, and only the tags asked for.
+    const only = await report(A, `lens=all&side=out&by=tag&tags=${kids}`);
+    expect(only.rows.map((x) => x.name)).toEqual(['Kids']);
+    expect(only.totals.amountMinor).toBe(4_000);
+    expect(
+      (await report(A, `lens=all&side=out&by=merchant&categories=${cat.Entertainment}`)).rows,
+    ).toMatchObject([{ name: 'Museum, the “Big” one', amountMinor: 5_500 }]);
+    // Who it's for, under All: Ada's, and what's shared.
+    const people = await report(A, 'lens=all&side=out&by=person');
+    expect(people.rows.map((x) => x.key)).toEqual(['shared', ada]);
+  });
+
+  it('compares a report with the period before, keeping what’s gone', async () => {
+    const last = new Date(`${month}-01T00:00:00Z`);
+    last.setUTCMonth(last.getUTCMonth() - 1);
+    const r = await A.post(url('/transactions'), {
+      accountId: adas,
+      date: last.toISOString().slice(0, 10),
+      amountMinor: -7_000,
+      displayName: 'Dentist',
+      categoryId: cat.Medical,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const q = '/cash-flow/report?range=this_month&side=out&lens=me&compare=previous_period';
+    const f = (await A.get(url(q))).body.data as FlowReport;
+    expect(f.totals.beforeMinor).toBe(7_000);
+    expect(f.rows.find((x) => x.name === 'Medical')).toMatchObject({
+      amountMinor: 0,
+      beforeMinor: 7_000,
+      periods: [],
+    });
+    expect(f.rows.find((x) => x.name === 'Clothing')).toMatchObject({ beforeMinor: 0 });
   });
 
   it('nets refunds in the weekly recap, whose biggest purchase is still a purchase', async () => {

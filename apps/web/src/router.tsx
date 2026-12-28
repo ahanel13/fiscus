@@ -42,6 +42,7 @@ import { ReviewPage } from './routes/review.js';
 import { BudgetPage } from './routes/budget.js';
 import { GoalsPage } from './routes/goals.js';
 import { CashFlowReportPage, ReportsIndex } from './routes/reports.js';
+import { FlowReportPage } from './routes/reports-flow.js';
 import { InvestmentsPage } from './routes/investments.js';
 import { RecurringPage } from './routes/recurring.js';
 import { RulesSettings } from './routes/rules.js';
@@ -267,6 +268,16 @@ const cashFlowReportRoute = createRoute({
   path: '/reports/cash-flow',
   component: CashFlowReportPage,
 });
+const spendingReportRoute = createRoute({
+  getParentRoute: () => householdRoute,
+  path: '/reports/spending',
+  component: () => <FlowReportPage key="out" side="out" />,
+});
+const incomeReportRoute = createRoute({
+  getParentRoute: () => householdRoute,
+  path: '/reports/income',
+  component: () => <FlowReportPage key="in" side="in" />,
+});
 const importRoute = createRoute({
   getParentRoute: () => householdRoute,
   path: '/import',
@@ -328,6 +339,8 @@ const routeTree = rootRoute.addChildren([
       ...sectionRoutes,
       accountDetailRoute,
       cashFlowReportRoute,
+      spendingReportRoute,
+      incomeReportRoute,
       importRoute,
       reviewRoute,
       rulesRoute,

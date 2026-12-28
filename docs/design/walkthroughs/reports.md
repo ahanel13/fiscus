@@ -156,6 +156,15 @@ Choosing a group in the treemap zooms into its categories, then a category's mer
 way back above it. A block too small for its name shows it on hover or focus. Every one is in the
 table below.
 
+*As built (#158):* `/reports/spending` and `/reports/income`, one page for both, by category,
+merchant, tag or who it's for, from `GET cash-flow/report`. As in cash flow, the big number is the
+open period's, with the average and the range's total below. The bars stack the seven largest
+lines and the rest, so **Over time** isn't a separate view. Each line has the open period, the
+average and the range; a group opens to its categories in place, instead of a side panel, and
+Income lists its categories without a group. Filters are accounts, categories and tags; by
+merchant and by amount aren't built, nor a category's merchants. By tag, the bars are one color,
+since tags can overlap.
+
 **R6. Every number opens the transactions behind it, and they add up to it.** Any bar, block,
 band, row or total leads to Transactions with the same range, lens and filters, plus what was
 chosen. That page shows the total of what's listed, and a test for each report checks that it's
@@ -340,7 +349,7 @@ One PR each, in this order. **R3 goes first**: every later screen shows its numb
 |---|---|---|
 | 1 (built, #618) | One way to count: refunds and uncategorized (R3), contributions (R4), for the api, the recap and the MCP | #157, #155 |
 | 2 (built) | The Reports page and Cash flow: bars, table, a period up close, links to transactions (R2, R6), with the shared chart parts (R11) | #157 |
-| 3 | Spending and Income by category, merchant, tag and person, filters, comparison (R7, R8) | #158 |
+| 3 (built) | Spending and Income by category, merchant, tag and person, filters, comparison (R7, R8) | #158 |
 | 4 | Net worth by type and by owner (R9, R10) | #156, #155 |
 | 5 | The dashboard's new cards (R1) | #154 |
 | 6 | Export: CSV and XLSX, then print (R12) | #162 |

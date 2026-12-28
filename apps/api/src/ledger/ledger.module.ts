@@ -2,6 +2,7 @@
 import { Module } from '@nestjs/common';
 import { HouseholdsModule } from '../households/households.module.js';
 import { CashFlowService } from './cash-flow.service.js';
+import { FlowReportService } from './flow-report.service.js';
 import { CategoriesService } from './categories.service.js';
 import { CorrectionsService } from './corrections.service.js';
 import { DuplicatesService } from './duplicates.service.js';
@@ -28,6 +29,7 @@ import { TransactionsService } from './transactions.service.js';
     TransactionsService,
     TransactionHistoryService,
     CashFlowService,
+    FlowReportService,
     DuplicatesService,
     CorrectionsService,
   ],

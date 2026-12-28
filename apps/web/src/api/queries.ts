@@ -16,6 +16,7 @@ import type {
   GoalsOverview,
   CashFlow,
   CashFlowBreakdown,
+  FlowReport,
   FlowTotals,
   CategoryGroup,
   Connection,
@@ -342,6 +343,11 @@ export interface TransactionFilters {
   range?: string;
   accounts?: string[];
   categories?: string[];
+  /** Any of these. */
+  tags?: string[];
+  untagged?: boolean;
+  /** Exactly this name. */
+  merchant?: string;
   q?: string;
   review?: 'needs_review' | 'reviewed';
   /** Only what cash flow counts: money in, out, or both. */
@@ -366,6 +372,9 @@ export const transactionsQuery = (id: string, filters: TransactionFilters) =>
       params.set('limit', '50');
       if (filters.accounts?.length) params.set('accounts', filters.accounts.join(','));
       if (filters.categories?.length) params.set('categories', filters.categories.join(','));
+      if (filters.tags?.length) params.set('tags', filters.tags.join(','));
+      if (filters.untagged) params.set('untagged', 'true');
+      if (filters.merchant !== undefined) params.set('merchant', filters.merchant);
       if (filters.q) params.set('q', filters.q);
       if (filters.review) params.set('review', filters.review);
       if (filters.flow) params.set('flow', filters.flow);
@@ -444,6 +453,25 @@ export const cashFlowQuery = (id: string, lens: Lens, params: URLSearchParams) =
         await api<Data<CashFlow>>(
           'GET',
           `${hh(id)}/cash-flow?lens=${encodeURIComponent(lens)}&${params}`,
+        )
+      ).data,
+  });
+
+/** The Spending and Income reports; `params` has the range, side, breakdown and filters. */
+export const flowReportQuery = (id: string, lens: Lens, params: URLSearchParams) =>
+  queryOptions({
+    queryKey: [
+      'households',
+      id,
+      'cash-flow',
+      'report',
+      { lens, params: params.toString() },
+    ] as const,
+    queryFn: async () =>
+      (
+        await api<Data<FlowReport>>(
+          'GET',
+          `${hh(id)}/cash-flow/report?lens=${encodeURIComponent(lens)}&${params}`,
         )
       ).data,
   });

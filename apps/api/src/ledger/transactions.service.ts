@@ -95,6 +95,7 @@ import { Problem, problems } from '../common/problem.js';
 import type { HouseholdContext } from '../households/household-context.js';
 import { type HouseholdActivity, HouseholdScope } from '../households/household-scope.js';
 import { resolveParams } from '../ranges/household-ranges.js';
+import { ledgerFilters } from './filters.js';
 import { spendingLensFilter } from '../visibility/visibility-scope.js';
 
 type Row = typeof transactions.$inferSelect;
@@ -352,23 +353,8 @@ export class TransactionsService {
         isNull(transactions.deletedAt),
         // Split parents are represented by their parts, so totals and lists agree.
         eq(transactions.hasSplits, false),
-        q.accounts ? inArray(transactions.accountId, q.accounts) : undefined,
-        q.categories
-          ? or(
-              inArray(transactions.categoryId, q.categories),
-              // Having no category is being Uncategorized.
-              and(
-                isNull(transactions.categoryId),
-                sql`EXISTS (SELECT 1 FROM categories c WHERE c.system_key = 'uncategorized'
-                            AND c.id = ANY(${sql.param(q.categories)}::uuid[]))`,
-              ),
-            )
-          : undefined,
+        ...ledgerFilters(q),
         q.flow ? flowFilter(tx, ctx, q.flow) : undefined,
-        q.tags
-          ? sql`EXISTS (SELECT 1 FROM transaction_tags tt WHERE tt.transaction_id = ${transactions.id}
-                        AND tt.tag_id = ANY(${sql.param(q.tags)}::uuid[]))`
-          : undefined,
         from ? gte(dateColumn, from) : undefined,
         to ? lte(dateColumn, to) : undefined,
         q.q
