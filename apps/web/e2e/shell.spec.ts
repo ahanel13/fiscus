@@ -91,8 +91,8 @@ test('navigates with the command palette, shortcuts, and the range control', asy
   await page.keyboard.press('g');
   await page.keyboard.press('t');
   await expect(page).toHaveURL(/\/transactions/);
-  // Reports still shows the shared page header's range control (ranges reach the rest in Phase 3).
-  await page.goto(`${householdUrl}/reports`);
+  // The dashboard has the shared page header's range control, even with no accounts yet.
+  await page.goto(householdUrl);
   await page.getByRole('button', { name: /Time range/ }).click();
   await page.getByRole('option', { name: 'Year to date' }).click();
   await expect(page).toHaveURL(/range=ytd/);

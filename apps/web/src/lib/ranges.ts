@@ -161,6 +161,10 @@ export function formatSpan(
 export const selectionLabel = (s: RangeSelection) =>
   s.range === 'custom' ? formatSpan(s.from!, s.to!) : PRESET_LABELS[s.range];
 
+/** A range as a report's totals are headed: "This year so far", "Last 6 months", or its dates. */
+export const rangeName = (s: RangeSelection, partial: boolean) =>
+  `${selectionLabel(s)}${partial && s.range.startsWith('this_') ? ' so far' : ''}`;
+
 export const GRANULARITY_LABELS: Record<Granularity, string> = {
   day: 'Daily',
   week: 'Weekly',

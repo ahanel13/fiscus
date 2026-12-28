@@ -132,15 +132,19 @@ export function CashFlowTotalsRow({
   members,
   lens,
   period,
+  rangeLabel,
 }: {
   flow: CashFlow;
   members: HouseholdMember[];
   lens: Lens;
   period?: CashFlowBucket;
+  /** What the range is called ("This year so far"), above its totals. */
+  rangeLabel?: string;
 }) {
   const c = flow.currency;
   const today = useToday();
   const line = contributionLine(flow, lens);
+  const span = formatSpan(flow.range.from, flow.range.to);
   const nameOf = (id: string | null) => {
     const m = members.find((x) => x.id === id);
     return m ? (m.isYou ? 'you' : m.displayName) : 'someone else';
@@ -222,7 +226,14 @@ export function CashFlowTotalsRow({
       </section>
       <section aria-label="The whole range" className="space-y-2 border-t border-border pt-4">
         <h3 className="text-xs text-muted">
-          All of {formatSpan(flow.range.from, flow.range.to)}
+          {rangeLabel ? (
+            <>
+              <span className="font-medium text-fg">{rangeLabel}</span>
+              {rangeLabel === span ? '' : ` · ${span}`}
+            </>
+          ) : (
+            span
+          )}
           {flow.range.comparison
             ? `, compared with ${formatSpan(flow.range.comparison.from, flow.range.comparison.to)}`
             : ''}

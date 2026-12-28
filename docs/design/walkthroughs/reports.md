@@ -92,6 +92,8 @@ cash-flow/breakdown`), each opening Transactions. The chart is one tab stop: the
 between periods. Reports remember their own range. The tabs come with the second report.
 The big numbers are the open period's: the latest week, month or quarter, or the one chosen, each
 with the average per period. The whole range's are below them, and are what a comparison compares.
+The range and its slices sit side by side and read as one: "This year, by week". The totals below
+are headed by the range's name ("This year so far").
 A period the range cuts into says "part of it", not "so far". Nothing here is red: a refund, or a
 week with no paycheck, is below zero and nothing's wrong.
 
