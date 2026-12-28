@@ -20,10 +20,13 @@ const BY: Record<Granularity, string> = {
 export function ReportControls({
   state,
   answered,
+  compare = true,
 }: {
   state: RangeState;
   /** What the API resolved the range to: for "all time", only it knows how long that is. */
   answered: RangeMeta | undefined;
+  /** Whether the report can be compared with an earlier period. */
+  compare?: boolean;
 }) {
   // A dropdown on a phone, so "This year, by week" stays on one line.
   const wide = useMediaQuery(SMALL);
@@ -65,9 +68,11 @@ export function ReportControls({
         ) : null}
       </div>
       <PeriodStepper state={state} />
-      <div className="sm:ml-auto">
-        <CompareSelect state={state} />
-      </div>
+      {compare ? (
+        <div className="sm:ml-auto">
+          <CompareSelect state={state} />
+        </div>
+      ) : null}
     </div>
   );
 }

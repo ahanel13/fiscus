@@ -386,7 +386,17 @@ export function NetWorthCard({
     <Card className="grid gap-4 md:grid-cols-[1fr_auto] md:items-start">
       <div>
         <h2 className="text-sm font-medium text-muted">
-          Net worth <span className="font-normal">(visible to you)</span>
+          Net worth <span className="font-normal">(visible to you)</span>{' '}
+          <Link
+            to={`/h/${household.id}/reports/net-worth`}
+            search={{
+              ...Object.fromEntries(rangeParams(range.selection)),
+              ...(lens !== 'all' ? { lens } : {}),
+            }}
+            className="ml-2 inline-flex min-h-6 items-center text-accent-text underline"
+          >
+            Report
+          </Link>
         </h2>
         <Amount
           minor={data.netWorthMinor}

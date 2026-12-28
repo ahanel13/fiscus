@@ -353,7 +353,7 @@ function Report({
           )}
           legend={
             by === 'tag'
-              ? null
+              ? []
               : [
                   ...lines.slice(0, COLORED).map((l, i) => [l.name, colorOf(i)] as const),
                   ...(lines.length > COLORED

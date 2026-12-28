@@ -33,6 +33,7 @@ import type {
   MailStatus,
   Me,
   NetWorth,
+  NetWorthReport,
   NotificationList,
   NotificationSettingsView,
   PlaidAvailability,
@@ -485,6 +486,19 @@ export const cashFlowBreakdownQuery = (id: string, lens: Lens, from: string, to:
         await api<Data<CashFlowBreakdown>>(
           'GET',
           `${hh(id)}/cash-flow/breakdown?${new URLSearchParams({ lens, range: 'custom', from, to })}`,
+        )
+      ).data,
+  });
+
+/** Net worth period by period, account by account. */
+export const netWorthReportQuery = (id: string, lens: Lens, params: URLSearchParams) =>
+  queryOptions({
+    queryKey: ['households', id, 'net-worth', 'report', { lens, params: params.toString() }],
+    queryFn: async () =>
+      (
+        await api<Data<NetWorthReport>>(
+          'GET',
+          `${hh(id)}/net-worth/report?lens=${encodeURIComponent(lens)}&${params}`,
         )
       ).data,
   });

@@ -205,6 +205,12 @@ The line over the range, with the chips every balance chart has. Below it, **by 
 investments, credit cards, loans, homes and other things you own) at both ends of the range,
 opening to accounts; and **by owner**.
 
+*As built (#156, #155):* `/reports/net-worth`, from `GET net-worth/report`, which gives each account
+you see at the end of every period. The big number is the end of the open period, with its change
+and the range's. By type and by owner add up to it, and a line opens to its accounts. An account
+that starts inside the range is listed under the chart rather than marked on it. The ranges are
+the reports' shared ones, not chips, and there's no comparison.
+
 **R9. By owner shows each member's, and what's Ours, once each.** "Yours alone", "Sam's alone" and
 "Ours" add up to **Together**. **Mine** in the lens is a different question, what's yours counting
 your share of joint accounts, so the card says how one becomes the other. Hidden where the lens is
@@ -350,7 +356,7 @@ One PR each, in this order. **R3 goes first**: every later screen shows its numb
 | 1 (built, #618) | One way to count: refunds and uncategorized (R3), contributions (R4), for the api, the recap and the MCP | #157, #155 |
 | 2 (built) | The Reports page and Cash flow: bars, table, a period up close, links to transactions (R2, R6), with the shared chart parts (R11) | #157 |
 | 3 (built) | Spending and Income by category, merchant, tag and person, filters, comparison (R7, R8) | #158 |
-| 4 | Net worth by type and by owner (R9, R10) | #156, #155 |
+| 4 (built) | Net worth by type and by owner (R9, R10) | #156, #155 |
 | 5 | The dashboard's new cards (R1) | #154 |
 | 6 | Export: CSV and XLSX, then print (R12) | #162 |
 | 7 | Treemap, then the flow (R5) | #160, #159 |
