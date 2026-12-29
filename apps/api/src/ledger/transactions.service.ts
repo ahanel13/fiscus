@@ -377,7 +377,7 @@ export class TransactionsService {
       );
       const { privateNotes, ...filters } = q;
       const rows: ExportedTransaction[] = [];
-      let range: RangeMeta | null = null;
+      let range: RangeMeta | null;
       let cursor: string | undefined;
       do {
         const page = await this.#listPage(tx, ctx, access, {
