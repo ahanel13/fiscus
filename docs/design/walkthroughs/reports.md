@@ -140,6 +140,10 @@ What wasn't spent is **Left over**. When more went out than came in, the differe
 as **From savings**, so both sides are always equal. Groups under 1% are gathered into **Smaller
 groups**. It has no comparison: two flows can't be read on top of each other.
 
+*As built (#159):* **Flow** beside Bars, for the open period, with arrows to the one before and
+after. Its names open their transactions. A group that got back more than was spent is on the left,
+as **Back from** it. It uses the categories already loaded, so there's nothing new in the api.
+
 ### Spending, and Income
 
 ![Spending](reports/03-spending.png)
@@ -159,6 +163,10 @@ its merchants, and a link to its transactions. **Income** is the same report for
 Choosing a group in the treemap zooms into its categories, then a category's merchants, with the
 way back above it. A block too small for its name shows it on hover or focus. Every one is in the
 table below.
+
+*As built (#160):* **Treemap** beside Bars, for the open period. It starts with every category,
+each group's together in its color. By merchant or by who it's for it has one level. How far in
+you are is in the URL. Blocks are tinted rather than filled, so names read in light and dark.
 
 *As built (#158):* `/reports/spending` and `/reports/income`, one page for both, by category,
 merchant, tag or who it's for, from `GET cash-flow/report`. As in cash flow, the big number is the
@@ -243,7 +251,8 @@ component drawing SVG. Carrying on that way:
 - **The content security policy stays strict.** ECharts' ordinary tooltips are HTML with inline
   styles, which `style-src 'self'` blocks; it would need its canvas-drawn ones.
 - **The page stays small.** Only the layouts are hard, and `d3-sankey` and `d3-hierarchy` do just
-  those, as plain functions, loaded with the Reports page.
+  those, as plain functions, loaded with the Reports page. *As built:* both turned out small enough
+  to write and test here (`squarify.ts`, `money-flow.ts`), so there's no library at all.
 
 The cost is drawing axes and hover ourselves, which `BalanceChart` and `PerformanceChart` already
 do; the shared parts move into one module first. Every chart has a table of the same numbers on
@@ -371,7 +380,7 @@ One PR each, in this order. **R3 goes first**: every later screen shows its numb
 | 4 (built) | Net worth by type and by owner (R9, R10) | #156, #155 |
 | 5 (built) | The dashboard's new cards (R1) | #154 |
 | 6 (built) | Export: CSV and XLSX, then print (R12) | #162 |
-| 7 | Treemap, then the flow (R5) | #160, #159 |
+| 7 (built) | Treemap, then the flow (R5) | #160, #159 |
 | 8 | Exchange rates and conversion (R13) | #43 |
 | 9 | Later (P2): arranging the dashboard, saved reports, scheduled emails, the departure statement, sync range | #161, #163, #164, #259, #70 |
 

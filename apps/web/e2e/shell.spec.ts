@@ -657,6 +657,24 @@ test('the spending report breaks it down, and a line opens its transactions', as
   await expect(page.getByRole('status').filter({ hasText: 'coming to' })).toContainText(amount);
 });
 
+test('a report’s other views show the same period, and open what’s in it', async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${householdUrl}/reports/spending`);
+  await page.getByRole('radio', { name: 'Treemap' }).click();
+  await expect(page).toHaveURL(/view=treemap/);
+  const map = page.getByRole('group', { name: /^Spending, .*by size$/ });
+  await expect(map).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+
+  await page.goto(`${householdUrl}/reports/cash-flow?view=flow`);
+  const flow = page.getByRole('group', { name: /Where the money came from/ });
+  // Both sides come to the same, so one of these is always there.
+  await expect(flow.getByText(/^(Left over|From savings)$/)).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await flow.getByRole('link').first().click();
+  await expect(page.getByRole('status').filter({ hasText: 'coming to' })).toBeVisible();
+});
+
 test('exports a report as a file, from what’s on screen', async ({ page }) => {
   await signIn(page);
   await page.goto(`${householdUrl}/reports/spending`);

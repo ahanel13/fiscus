@@ -100,8 +100,8 @@ Milestones refer to [roadmap.md](roadmap.md).
 | Monarch | Fiscus | Status | Where |
 |---|---|---|---|
 | Cash flow, spending/income breakdowns, stacked bars | Built: cash flow, spending and income | ✅ | M7 |
-| Sankey | Planned | ✅ | M7 |
-| Treemap with drill-down | Planned | ✅ | M7 |
+| Sankey | Built | ✅ | M7 |
+| Treemap with drill-down | Built | ✅ | M7 |
 | Ownership grouping in reports | Lens | ✅ | M7 |
 | Filter-aware exports | CSV, XLSX, and PDF by printing: built | ✅ | M7 |
 | Dashboard widgets | Customizable per member | ✅ | M7 (P2) |
