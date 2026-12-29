@@ -50,6 +50,7 @@ import type {
   BulkUpdateResult,
   bulkUpdateTransactionsSchema,
   createTransactionSchema,
+  ExportedTransaction,
   FlowTotals,
   GoalSpendPreview,
   goalSpendSchema,
@@ -64,6 +65,8 @@ import type {
   RangeMeta,
   ReviewCount,
   Transaction,
+  TransactionsExport,
+  transactionsExportQuerySchema,
   TransferCounterpart,
   TransferReview,
   TransferReviewTransaction,
@@ -100,6 +103,10 @@ import { spendingLensFilter } from '../visibility/visibility-scope.js';
 
 type Row = typeof transactions.$inferSelect;
 type Query = z.infer<typeof transactionsQuerySchema>;
+type ExportQuery = z.infer<typeof transactionsExportQuerySchema>;
+
+/** The most rows one file holds: a household's many years, not a way to exhaust the server. */
+const MAX_EXPORT = 50_000;
 type CreateInput = z.infer<typeof createTransactionSchema>;
 type UpdateInput = z.infer<typeof updateTransactionSchema>;
 type BulkInput = z.infer<typeof bulkUpdateTransactionsSchema>;
@@ -341,81 +348,162 @@ export class TransactionsService {
     range: RangeMeta | null;
     totals?: FlowTotals;
   }> {
+    return this.scope.run(ctx, async (tx) =>
+      this.#listPage(tx, ctx, await this.#access(tx, ctx), q),
+    );
+  }
+
+  /**
+   * Every transaction the list has for these filters, all its pages (#162), with the names a file
+   * needs instead of ids. One database transaction, so the pages agree; what you can't see in the
+   * list isn't here either (HH-13). Your private notes only when asked for: files get forwarded.
+   */
+  async exportRows(ctx: HouseholdContext, q: ExportQuery): Promise<TransactionsExport> {
     return this.scope.run(ctx, async (tx) => {
       const access = await this.#access(tx, ctx);
-      const dateColumn = transactionDate(access.dateBasis);
-      const earliest = q.range === 'all_time' ? await this.#earliest(tx, dateColumn) : undefined;
-      const resolved = resolveParams(q, access.ranges, earliest);
-      const from = resolved?.range.from ?? q.from;
-      const to = resolved?.range.to ?? q.to;
-      const where: (SQL | undefined)[] = [
-        eq(transactions.householdId, ctx.householdId),
-        isNull(transactions.deletedAt),
-        // Split parents are represented by their parts, so totals and lists agree.
-        eq(transactions.hasSplits, false),
-        ...ledgerFilters(q),
-        q.flow ? flowFilter(tx, ctx, q.flow) : undefined,
-        from ? gte(dateColumn, from) : undefined,
-        to ? lte(dateColumn, to) : undefined,
-        q.q
-          ? or(
-              ilike(transactions.displayName, `%${likeEscape(q.q)}%`),
-              ilike(transactions.originalDescription, `%${likeEscape(q.q)}%`),
-            )
+      const named = async (table: typeof categoryGroups | typeof tags) =>
+        new Map((await tx.select().from(table)).map((r) => [r.id, r.name]));
+      const groups = await named(categoryGroups);
+      const tagNames = await named(tags);
+      const cats = new Map((await tx.select().from(categories)).map((c) => [c.id, c]));
+      const uncategorized = [...cats.values()].find((c) => c.systemKey === 'uncategorized');
+      const members = new Map(
+        (
+          await tx
+            .select({ id: householdMembers.id, name: householdMembers.displayName })
+            .from(householdMembers)
+            .where(eq(householdMembers.householdId, ctx.householdId))
+        ).map((m) => [m.id, m.name]),
+      );
+      const { privateNotes, ...filters } = q;
+      const rows: ExportedTransaction[] = [];
+      let range: RangeMeta | null;
+      let cursor: string | undefined;
+      do {
+        const page = await this.#listPage(tx, ctx, access, {
+          ...filters,
+          limit: 200,
+          ...(cursor ? { cursor } : {}),
+        });
+        range = page.range;
+        for (const t of page.data) {
+          if (rows.length === MAX_EXPORT) {
+            throw new Problem(
+              422,
+              'export_too_large',
+              'That’s too many transactions for one file',
+              `Choose a shorter range or a filter: a file holds ${MAX_EXPORT.toLocaleString('en-US')}.`,
+            );
+          }
+          const category = (t.categoryId ? cats.get(t.categoryId) : undefined) ?? uncategorized;
+          rows.push({
+            date: t.date,
+            name: t.displayName,
+            originalDescription: t.originalDescription,
+            amountMinor: t.amountMinor,
+            currency: t.currency,
+            account: t.account?.name ?? null,
+            category: category?.name ?? 'Uncategorized',
+            group: category ? (groups.get(category.groupId) ?? '') : '',
+            tags: t.tagIds.flatMap((id) => tagNames.get(id) ?? []),
+            people: t.attribution.map((a) => members.get(a.memberId) ?? 'Former member'),
+            sharedNote: t.sharedNote,
+            privateNote: privateNotes === 'true' ? t.myNote : null,
+            reviewed: t.reviewStatus === 'reviewed',
+            excluded: t.excluded,
+            transfer: t.transfer !== null,
+            pending: t.pending,
+          });
+        }
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor);
+      return { rows, range };
+    });
+  }
+
+  async #listPage(
+    tx: Executor,
+    ctx: HouseholdContext,
+    access: Access,
+    q: Query,
+  ): Promise<{
+    data: Transaction[];
+    nextCursor: string | null;
+    range: RangeMeta | null;
+    totals?: FlowTotals;
+  }> {
+    const dateColumn = transactionDate(access.dateBasis);
+    const earliest = q.range === 'all_time' ? await this.#earliest(tx, dateColumn) : undefined;
+    const resolved = resolveParams(q, access.ranges, earliest);
+    const from = resolved?.range.from ?? q.from;
+    const to = resolved?.range.to ?? q.to;
+    const where: (SQL | undefined)[] = [
+      eq(transactions.householdId, ctx.householdId),
+      isNull(transactions.deletedAt),
+      // Split parents are represented by their parts, so totals and lists agree.
+      eq(transactions.hasSplits, false),
+      ...ledgerFilters(q),
+      q.flow ? flowFilter(tx, ctx, q.flow) : undefined,
+      from ? gte(dateColumn, from) : undefined,
+      to ? lte(dateColumn, to) : undefined,
+      q.q
+        ? or(
+            ilike(transactions.displayName, `%${likeEscape(q.q)}%`),
+            ilike(transactions.originalDescription, `%${likeEscape(q.q)}%`),
+          )
+        : undefined,
+      q.minAmount !== undefined ? gte(transactions.amountMinor, q.minAmount) : undefined,
+      q.maxAmount !== undefined ? lte(transactions.amountMinor, q.maxAmount) : undefined,
+      q.review === 'needs_review'
+        ? waitingForReview()
+        : q.review
+          ? eq(transactions.reviewStatus, q.review)
           : undefined,
-        q.minAmount !== undefined ? gte(transactions.amountMinor, q.minAmount) : undefined,
-        q.maxAmount !== undefined ? lte(transactions.amountMinor, q.maxAmount) : undefined,
-        q.review === 'needs_review'
-          ? waitingForReview()
-          : q.review
-            ? eq(transactions.reviewStatus, q.review)
-            : undefined,
-        q.reviewer === 'me' ? inArray(transactions.accountId, yoursToReview(tx, ctx)) : undefined,
-        q.includeExcluded === 'false' ? eq(transactions.excluded, false) : undefined,
-        await spendingLensFilter(tx, ctx, q.lens),
-      ];
-      const totals = q.flow && !q.cursor ? await flowTotals(tx, ctx, and(...where)) : undefined;
-      if (q.sort !== 'date') {
-        const sorted = await this.#sortedPage(tx, ctx, access, q, where, dateColumn);
-        return {
-          data: await this.#present(tx, ctx, access, sorted.page),
-          nextCursor: sorted.nextCursor,
-          range: resolved?.meta ?? null,
-          ...(totals ? { totals } : {}),
-        };
-      }
-      const oldest = (q.direction ?? (q.order === 'oldest' ? 'asc' : 'desc')) === 'asc';
-      if (q.cursor) {
-        const [date, id] = decodeCursor(q.cursor);
-        where.push(
-          oldest
-            ? sql`(${dateColumn}, ${transactions.id}) > (${date}::date, ${id}::uuid)`
-            : sql`(${dateColumn}, ${transactions.id}) < (${date}::date, ${id}::uuid)`,
-        );
-      }
-      const direction = oldest ? asc : desc;
-      const rows = await tx
-        .select()
-        .from(transactions)
-        .where(and(...where))
-        .orderBy(direction(dateColumn), direction(transactions.id))
-        .limit(q.limit + 1);
-      const page = rows.slice(0, q.limit);
+      q.reviewer === 'me' ? inArray(transactions.accountId, yoursToReview(tx, ctx)) : undefined,
+      q.includeExcluded === 'false' ? eq(transactions.excluded, false) : undefined,
+      await spendingLensFilter(tx, ctx, q.lens),
+    ];
+    const totals = q.flow && !q.cursor ? await flowTotals(tx, ctx, and(...where)) : undefined;
+    if (q.sort !== 'date') {
+      const sorted = await this.#sortedPage(tx, ctx, access, q, where, dateColumn);
       return {
-        data: await this.#present(tx, ctx, access, page),
-        nextCursor:
-          rows.length > q.limit
-            ? encodeCursor(
-                access.dateBasis === 'authorized'
-                  ? page.at(-1)!.effectiveAuthorizedDate
-                  : page.at(-1)!.effectiveDate,
-                page.at(-1)!.id,
-              )
-            : null,
+        data: await this.#present(tx, ctx, access, sorted.page),
+        nextCursor: sorted.nextCursor,
         range: resolved?.meta ?? null,
         ...(totals ? { totals } : {}),
       };
-    });
+    }
+    const oldest = (q.direction ?? (q.order === 'oldest' ? 'asc' : 'desc')) === 'asc';
+    if (q.cursor) {
+      const [date, id] = decodeCursor(q.cursor);
+      where.push(
+        oldest
+          ? sql`(${dateColumn}, ${transactions.id}) > (${date}::date, ${id}::uuid)`
+          : sql`(${dateColumn}, ${transactions.id}) < (${date}::date, ${id}::uuid)`,
+      );
+    }
+    const direction = oldest ? asc : desc;
+    const rows = await tx
+      .select()
+      .from(transactions)
+      .where(and(...where))
+      .orderBy(direction(dateColumn), direction(transactions.id))
+      .limit(q.limit + 1);
+    const page = rows.slice(0, q.limit);
+    return {
+      data: await this.#present(tx, ctx, access, page),
+      nextCursor:
+        rows.length > q.limit
+          ? encodeCursor(
+              access.dateBasis === 'authorized'
+                ? page.at(-1)!.effectiveAuthorizedDate
+                : page.at(-1)!.effectiveDate,
+              page.at(-1)!.id,
+            )
+          : null,
+      range: resolved?.meta ?? null,
+      ...(totals ? { totals } : {}),
+    };
   }
 
   /**

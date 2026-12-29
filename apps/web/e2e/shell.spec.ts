@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { readFileSync } from 'node:fs';
+import type { BrowserContext } from '@playwright/test';
 import { expect, type Page, test } from './test.js';
 import { axeViolations } from './axe.js';
 import { breakConnections, rewriteHistory } from './database.js';
@@ -11,12 +12,24 @@ test.describe.configure({ mode: 'serial' });
 const admin = { email: 'admin@e2e.test', password: 'e2e long Password1!', name: 'Ada' };
 let householdUrl = '';
 
+/** The last form sign-in's session. Signing in for every test would run into the limit on them. */
+let session: Awaited<ReturnType<BrowserContext['cookies']>> = [];
+
+/** Signed in, at the household: with the last session while it's good, else through the form. */
 async function signIn(page: Page) {
-  await page.goto('/login');
-  await page.getByLabel('Email').fill(admin.email);
-  await page.getByLabel('Password').fill(admin.password);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).not.toHaveURL(/\/login/);
+  if (session.length) {
+    await page.context().addCookies(session);
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/(login|h\/)/);
+  }
+  if (!/\/h\//.test(page.url())) {
+    await page.goto('/login');
+    await page.getByLabel('Email').fill(admin.email);
+    await page.getByLabel('Password').fill(admin.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).not.toHaveURL(/\/login/);
+    session = await page.context().cookies();
+  }
   // Wait for the shell to render, so keyboard shortcuts are listening before tests press keys.
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }
@@ -642,6 +655,25 @@ test('the spending report breaks it down, and a line opens its transactions', as
   await first.getByRole('link').first().click();
   await expect(page.getByRole('group', { name: 'Filters on' })).toContainText(name.trim());
   await expect(page.getByRole('status').filter({ hasText: 'coming to' })).toContainText(amount);
+});
+
+test('exports a report as a file, from what’s on screen', async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${householdUrl}/reports/spending`);
+  await page.getByRole('button', { name: 'Export' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export this report' });
+  await expect(dialog).toContainText('Spending');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByText('CSV of the transactions').click();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Download' }).click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/^fiscus-spending-transactions-.*\.csv$/);
+  const text = readFileSync(await file.path(), 'utf8');
+  expect(text).toContain('Date,Name,Amount');
+  expect(text.split('\r\n').length).toBeGreaterThan(2);
+  await expect(dialog).toBeHidden();
 });
 
 test('the net worth report adds up by type and opens to accounts', async ({ page }) => {

@@ -120,7 +120,7 @@ export function AppShell() {
     .filter((s): s is Section => Boolean(s));
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full print:block print:h-auto">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2"
@@ -130,7 +130,9 @@ export function AppShell() {
 
       {/* Desktop sidebar: icons until you point at it or tab into it, unless it's kept open. The
           space it takes is the collapsed width; opened by hovering, it lies over the page. */}
-      <div className={clsx('relative hidden shrink-0 md:block', pinned ? 'w-64' : 'w-16')}>
+      <div
+        className={clsx('relative hidden shrink-0 md:block print:hidden', pinned ? 'w-64' : 'w-16')}
+      >
         <nav
           aria-label="Main"
           data-open={open || undefined}
@@ -286,7 +288,7 @@ export function AppShell() {
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Phone top bar: the page's name, the bell and Search. Switching households is a rare thing, so
             it's in Household settings rather than taking this space. */}
-        <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-2 md:hidden">
+        <div className="flex items-center gap-2 border-b border-border bg-surface px-4 py-2 md:hidden print:hidden">
           <p aria-hidden className="min-w-0 flex-1 truncate text-lg font-semibold">
             {pageTitle ?? sections.find(isActive)?.label ?? household.name}
           </p>
@@ -303,7 +305,10 @@ export function AppShell() {
 
         {/* relative: the containing block for anything absolutely positioned inside, so it's
             clipped by this scroll area instead of making the whole page scroll. */}
-        <main id="main" className="relative flex-1 overflow-y-auto pb-20 md:pb-0">
+        <main
+          id="main"
+          className="relative flex-1 overflow-y-auto pb-20 md:pb-0 print:overflow-visible print:pb-0"
+        >
           <TimeZoneProvider timeZone={household.timezone}>
             {/* This device's check of the household's history (#264), on every page. */}
             <HistoryBanner householdId={householdId} />
@@ -318,7 +323,7 @@ export function AppShell() {
         {/* Phone bottom tabs */}
         <nav
           aria-label="Main"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-surface md:hidden print:hidden"
         >
           {tabs.map((s) => (
             <Link

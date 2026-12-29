@@ -58,6 +58,7 @@ import { Amount } from '../components/Amount.js';
 import { CategoryName } from '../components/CategoryName.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { MerchantLogo } from '../components/MerchantLogo.js';
+import { ExportButton } from '../components/ExportDialog.js';
 import { PageHeader } from '../components/PageHeader.js';
 import { PaidFromGoal } from '../components/PaidFromGoal.js';
 import { RecurringDialog } from '../components/RecurringDialog.js';
@@ -116,6 +117,7 @@ import { type SuggestedRule, suggestRule } from '../lib/rules.js';
 import { andList, likelyOtherSide, lookAlikes } from '../lib/transfers.js';
 import { applyDensity, type Density, storedDensity } from '../lib/density.js';
 import { SMALL, useMediaQuery, WIDE } from '../lib/media.js';
+import { aboutReport } from '../lib/report-about.js';
 import { useRange } from '../lib/use-range.js';
 import { CountsIn } from './budget.js';
 
@@ -738,6 +740,28 @@ export function TransactionsPage() {
   });
   const ruleContext = useRuleSuggestionContext(householdId);
   const [suggestion, setSuggestion] = useState<SuggestedRule | null>(null);
+  const today = useToday();
+  const narrowedTo =
+    activeFilters - Number(range.selection.range !== 'all_time') + Number(q !== '');
+  const exporting =
+    accounts.length === 0 ? null : (
+      <ExportButton
+        householdId={householdId}
+        what="Transactions"
+        about={aboutReport({
+          household,
+          members,
+          lens,
+          showLens,
+          rangeLabel: selectionLabel(range.selection),
+          narrowed: narrowedTo
+            ? [narrowedTo === 1 ? 'what 1 filter shows' : `what ${narrowedTo} filters show`]
+            : [],
+          today,
+        })}
+        filters={filters}
+      />
+    );
 
   return (
     <>
@@ -746,9 +770,12 @@ export function TransactionsPage() {
         showLens={showLens}
         members={members}
         action={
-          household.you.role !== 'viewer' ? (
+          household.you.role === 'viewer' ? (
+            exporting
+          ) : (
             // Icons on phones, labels from small screens up.
             <>
+              {exporting}
               <ButtonLink
                 variant="ghost"
                 to="/h/$householdId/review"
@@ -791,7 +818,7 @@ export function TransactionsPage() {
                 </Menu>
               </MenuTrigger>
             </>
-          ) : undefined
+          )
         }
       />
       <div className="mx-auto max-w-5xl space-y-4 px-4 py-6 md:px-8">

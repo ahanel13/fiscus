@@ -5,11 +5,20 @@ import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { clsx } from 'clsx';
 import { ChevronRight } from 'lucide-react';
 import { useState } from 'react';
-import { accountsQuery, flowReportQuery, householdQuery, membersQuery } from '../api/queries.js';
+import {
+  accountsQuery,
+  categoriesQuery,
+  flowReportQuery,
+  householdQuery,
+  membersQuery,
+  tagsQuery,
+} from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
+import { ExportButton, PrintHeading } from '../components/ExportDialog.js';
 import { PageHeader } from '../components/PageHeader.js';
 import {
   hatch,
+  nameOfPeriod,
   partialNote,
   PeriodChart,
   periodName,
@@ -38,8 +47,16 @@ import {
   stackOf,
 } from '../lib/flow-report.js';
 import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
+import { aboutReport } from '../lib/report-about.js';
+import { flowSheet } from '../lib/report-sheets.js';
 import { SMALL, useMediaQuery } from '../lib/media.js';
-import { formatSpan, granularityToAsk, rangeName, rangeParams } from '../lib/ranges.js';
+import {
+  formatSpan,
+  customRange,
+  granularityToAsk,
+  rangeName,
+  rangeParams,
+} from '../lib/ranges.js';
 import { useRange } from '../lib/use-range.js';
 import { NothingToReport } from './reports.js';
 
@@ -86,6 +103,33 @@ export function FlowReportPage({ side }: { side: 'in' | 'out' }) {
     const m = members.find((x) => x.id === id);
     return m ? (m.isYou ? 'Mine' : m.displayName) : null;
   };
+  // Income is one group: its categories stand on their own.
+  const rows = query.data?.rows ?? [];
+  const lines = linesOf(
+    side === 'in' ? rows.map((x) => ({ ...x, group: null })) : rows,
+    by,
+    personName,
+  ).map((l) => (l.open?.lens === `member:${you}` ? { ...l, open: { lens: 'me' } } : l));
+  const today = useToday();
+  const categories = useQuery(categoriesQuery(householdId)).data ?? [];
+  const tags = useQuery(tagsQuery(householdId)).data ?? [];
+  const named = [...(accounts.data ?? []), ...categories.flatMap((g) => g.categories), ...tags] as {
+    id: string;
+    name: string;
+  }[];
+  const rangeLabel = rangeName(range.selection, query.data?.range.partial ?? false);
+  const about = aboutReport({
+    household,
+    members,
+    lens,
+    showLens,
+    rangeLabel,
+    range: query.data?.range,
+    narrowed: Object.values(filters.values)
+      .flat()
+      .map((id) => named.find((x) => x.id === id)?.name ?? 'a filter'),
+    today,
+  });
 
   return (
     <>
@@ -100,8 +144,36 @@ export function FlowReportPage({ side }: { side: 'in' | 'out' }) {
           <NothingToReport householdId={householdId} />
         ) : (
           <>
-            <ReportControls state={range} answered={query.data?.range} />
-            <div className="flex flex-wrap items-center gap-2.5">
+            <PrintHeading what={title} about={about} />
+            <ReportControls
+              state={range}
+              answered={query.data?.range}
+              action={
+                <ExportButton
+                  householdId={householdId}
+                  what={title}
+                  about={about}
+                  isDisabled={!query.data || query.isPlaceholderData}
+                  sheet={() =>
+                    flowSheet(
+                      query.data!,
+                      title,
+                      by,
+                      lines,
+                      (b) => nameOfPeriod(b, query.data!.range.granularity ?? 'month', today),
+                      [title, ...about],
+                    )
+                  }
+                  filters={{
+                    lens,
+                    flow: side,
+                    range: customRange(query.data?.range),
+                    ...filters.values,
+                  }}
+                />
+              }
+            />
+            <div className="flex flex-wrap items-center gap-2.5 print:hidden">
               <Select
                 aria-label="Break down by"
                 value={by}
@@ -148,17 +220,8 @@ export function FlowReportPage({ side }: { side: 'in' | 'out' }) {
                   report={query.data}
                   side={side}
                   by={by}
-                  lines={linesOf(
-                    // Income is one group: its categories stand on their own.
-                    side === 'in'
-                      ? query.data.rows.map((x) => ({ ...x, group: null }))
-                      : query.data.rows,
-                    by,
-                    personName,
-                  ).map((l) =>
-                    l.open?.lens === `member:${you}` ? { ...l, open: { lens: 'me' } } : l,
-                  )}
-                  rangeLabel={rangeName(range.selection, query.data.range.partial)}
+                  lines={lines}
+                  rangeLabel={rangeLabel}
                   onAllTime={
                     range.selection.range === 'all_time' ? null : () => range.setRange('all_time')
                   }

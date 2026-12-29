@@ -103,7 +103,7 @@ Milestones refer to [roadmap.md](roadmap.md).
 | Sankey | Planned | ✅ | M7 |
 | Treemap with drill-down | Planned | ✅ | M7 |
 | Ownership grouping in reports | Lens | ✅ | M7 |
-| Filter-aware exports | CSV/XLSX/PDF | ✅ | M7 |
+| Filter-aware exports | CSV, XLSX, and PDF by printing: built | ✅ | M7 |
 | Dashboard widgets | Customizable per member | ✅ | M7 (P2) |
 | Saved custom reports, scheduled report emails | Planned | ➕ | M7 (P2) |
 

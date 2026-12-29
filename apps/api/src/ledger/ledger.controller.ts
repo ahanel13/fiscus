@@ -41,6 +41,8 @@ import {
   type TransactionCorrection,
   type TransactionHistoryEntry,
   type TransferReview,
+  type TransactionsExport,
+  transactionsExportQuerySchema,
   transactionsQuerySchema,
   updateCategoryGroupSchema,
   updateCategorySchema,
@@ -234,6 +236,18 @@ export class TransactionsController {
       data,
       meta: { nextCursor, scope: 'visible_to_you', range, ...(totals ? { totals } : {}) },
     };
+  }
+
+  /** Every page of the list, with names, for a file the browser makes (#162, HH-13). */
+  @Get('export')
+  async export(
+    @Household() ctx: HouseholdContext,
+    @Query(new ZodPipe(transactionsExportQuerySchema))
+    query: z.infer<typeof transactionsExportQuerySchema>,
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<{ data: TransactionsExport }> {
+    void reply.header('cache-control', 'no-store');
+    return { data: await this.transactions.exportRows(ctx, query) };
   }
 
   @Post()

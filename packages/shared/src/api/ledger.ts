@@ -261,6 +261,39 @@ export const transactionsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
+/** The list's filters, for every page at once (#162). */
+export const transactionsExportQuerySchema = transactionsQuerySchema
+  .omit({ cursor: true, limit: true })
+  .extend({ privateNotes: z.enum(['true', 'false']).default('false') });
+
+/** A transaction as a file has it: names, not ids. */
+export interface ExportedTransaction {
+  date: string;
+  name: string;
+  originalDescription: string;
+  amountMinor: number;
+  currency: string;
+  /** Null when you see it only because it's for you (F1). */
+  account: string | null;
+  category: string;
+  group: string;
+  tags: string[];
+  /** Who it's for. */
+  people: string[];
+  sharedNote: string | null;
+  /** Yours, only when asked for. */
+  privateNote: string | null;
+  reviewed: boolean;
+  excluded: boolean;
+  transfer: boolean;
+  pending: boolean;
+}
+
+export interface TransactionsExport {
+  rows: ExportedTransaction[];
+  range: RangeMeta | null;
+}
+
 export interface Transaction {
   id: string;
   /** The day it counts on (override, else posted, else authorized). */

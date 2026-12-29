@@ -14,7 +14,10 @@ const KEPT = ['lens', 'range', 'from', 'to', 'granularity', 'compare', 'period']
 /** The reports, as links: each is a page of its own (reports walkthrough §2). */
 export function ReportTabs({ householdId }: { householdId: string }) {
   return (
-    <nav aria-label="Reports" className="flex gap-1 overflow-x-auto border-b border-border">
+    <nav
+      aria-label="Reports"
+      className="flex gap-1 overflow-x-auto border-b border-border print:hidden"
+    >
       {REPORTS.map(([path, label]) => (
         <Link
           key={path}

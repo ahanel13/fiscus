@@ -25,6 +25,10 @@ export const partialNote = (b: Pick<Period, 'end'>, today: string) =>
 export const periodName = (b: Period, granularity: Granularity, today: string) =>
   periodLabel(b, granularity, { cutOff: b.partial && b.end < today });
 
+/** "December so far", "Oct 1 – 4 part of it": a period where there's no room for a second line. */
+export const nameOfPeriod = (p: Period, granularity: Granularity, today: string) =>
+  `${periodName(p, granularity, today)}${p.partial ? ` ${partialNote(p, today)}` : ''}`;
+
 /**
  * The frame every report's chart by period shares (reports walkthrough R11): gridlines, labels, and
  * a button for each period that opens it. The arrow keys move between them, so the chart is one

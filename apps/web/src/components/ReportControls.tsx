@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { ReactNode } from 'react';
 import { allowedGranularities, type Granularity, type RangeMeta } from '@fiscus/shared';
 import { SMALL, useMediaQuery } from '../lib/media.js';
 import type { RangeState } from '../lib/use-range.js';
@@ -21,12 +22,15 @@ export function ReportControls({
   state,
   answered,
   compare = true,
+  action,
 }: {
   state: RangeState;
   /** What the API resolved the range to: for "all time", only it knows how long that is. */
   answered: RangeMeta | undefined;
   /** Whether the report can be compared with an earlier period. */
   compare?: boolean;
+  /** Export, at the end of the row. */
+  action?: ReactNode;
 }) {
   // A dropdown on a phone, so "This year, by week" stays on one line.
   const wide = useMediaQuery(SMALL);
@@ -35,7 +39,7 @@ export function ReportControls({
   const slices = known ? allowedGranularities(known.from, known.to) : [];
   const slice = (allTime ? answered?.granularity : undefined) ?? state.granularity;
   return (
-    <div className="flex flex-wrap items-start gap-x-4 gap-y-3">
+    <div className="flex flex-wrap items-start gap-x-4 gap-y-3 print:hidden">
       <div role="group" aria-label="What to show" className="flex flex-wrap items-start gap-2.5">
         <RangeSelect state={state} align="start" />
         {known ? (
@@ -68,11 +72,10 @@ export function ReportControls({
         ) : null}
       </div>
       <PeriodStepper state={state} />
-      {compare ? (
-        <div className="sm:ml-auto">
-          <CompareSelect state={state} />
-        </div>
-      ) : null}
+      <div className="flex items-start gap-2.5 sm:ml-auto">
+        {compare ? <CompareSelect state={state} /> : null}
+        {action}
+      </div>
     </div>
   );
 }
