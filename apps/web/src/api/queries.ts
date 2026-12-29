@@ -371,27 +371,33 @@ export interface TransactionFilters {
   direction?: 'asc' | 'desc';
 }
 
+/** The filters as the api takes them, without paging. */
+export function transactionParams(filters: TransactionFilters): URLSearchParams {
+  const params = new URLSearchParams(filters.range ?? '');
+  params.set('lens', filters.lens);
+  if (filters.accounts?.length) params.set('accounts', filters.accounts.join(','));
+  if (filters.categories?.length) params.set('categories', filters.categories.join(','));
+  if (filters.tags?.length) params.set('tags', filters.tags.join(','));
+  if (filters.untagged) params.set('untagged', 'true');
+  if (filters.merchant !== undefined) params.set('merchant', filters.merchant);
+  if (filters.q) params.set('q', filters.q);
+  if (filters.review) params.set('review', filters.review);
+  if (filters.flow) params.set('flow', filters.flow);
+  if (filters.reviewer) params.set('reviewer', filters.reviewer);
+  if (filters.order) params.set('order', filters.order);
+  if (filters.sort) params.set('sort', filters.sort);
+  if (filters.direction) params.set('direction', filters.direction);
+  return params;
+}
+
 /** Pages of transactions, newest first unless sorted otherwise, by cursor. */
 export const transactionsQuery = (id: string, filters: TransactionFilters) =>
   infiniteQueryOptions({
     queryKey: ['households', id, 'transactions', filters],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) => {
-      const params = new URLSearchParams(filters.range ?? '');
-      params.set('lens', filters.lens);
+      const params = transactionParams(filters);
       params.set('limit', '50');
-      if (filters.accounts?.length) params.set('accounts', filters.accounts.join(','));
-      if (filters.categories?.length) params.set('categories', filters.categories.join(','));
-      if (filters.tags?.length) params.set('tags', filters.tags.join(','));
-      if (filters.untagged) params.set('untagged', 'true');
-      if (filters.merchant !== undefined) params.set('merchant', filters.merchant);
-      if (filters.q) params.set('q', filters.q);
-      if (filters.review) params.set('review', filters.review);
-      if (filters.flow) params.set('flow', filters.flow);
-      if (filters.reviewer) params.set('reviewer', filters.reviewer);
-      if (filters.order) params.set('order', filters.order);
-      if (filters.sort) params.set('sort', filters.sort);
-      if (filters.direction) params.set('direction', filters.direction);
       if (pageParam) params.set('cursor', pageParam);
       return api<{ data: Transaction[]; meta: { nextCursor: string | null; totals?: FlowTotals } }>(
         'GET',

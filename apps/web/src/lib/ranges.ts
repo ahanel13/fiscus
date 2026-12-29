@@ -121,6 +121,10 @@ export function effectiveGranularity(s: RangeSelection, r: ResolvedRange): Granu
 export const granularityToAsk = (s: RangeSelection, effective: Granularity) =>
   s.range === 'all_time' ? s.granularity : effective;
 
+/** The dates a report resolved to, as a range of their own: what's behind it, exactly. */
+export const customRange = (r: { from: string; to: string } | undefined) =>
+  r ? new URLSearchParams({ range: 'custom', from: r.from, to: r.to }).toString() : '';
+
 /** Query-string parameters for the API (ADR 0011 §1). */
 export function rangeParams(s: RangeSelection, granularity?: Granularity): URLSearchParams {
   const p = new URLSearchParams({ range: s.range });

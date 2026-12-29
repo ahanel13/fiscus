@@ -12,8 +12,15 @@ import {
   netWorthReportQuery,
 } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
+import { ExportButton, PrintHeading } from '../components/ExportDialog.js';
 import { PageHeader } from '../components/PageHeader.js';
-import { partialNote, PeriodChart, periodName, useMoney } from '../components/PeriodChart.js';
+import {
+  nameOfPeriod,
+  partialNote,
+  PeriodChart,
+  periodName,
+  useMoney,
+} from '../components/PeriodChart.js';
 import { ReportControls } from '../components/ReportControls.js';
 import { ReportTabs } from '../components/ReportTabs.js';
 import {
@@ -26,6 +33,8 @@ import {
   useToday,
 } from '../components/ui.js';
 import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
+import { aboutReport } from '../lib/report-about.js';
+import { netWorthSheet } from '../lib/report-sheets.js';
 import { SMALL, useMediaQuery } from '../lib/media.js';
 import {
   byOwner,
@@ -56,6 +65,17 @@ export function NetWorthReportPage() {
     ...netWorthReportQuery(householdId, lens, params),
     placeholderData: keepPreviousData,
   });
+  const today = useToday();
+  const rangeLabel = rangeName(range.selection, query.data?.range.partial ?? false);
+  const about = aboutReport({
+    household,
+    members,
+    lens,
+    showLens,
+    rangeLabel,
+    range: query.data?.range,
+    today,
+  });
   return (
     <>
       <PageHeader title="Net worth" showLens={showLens} members={members} />
@@ -69,7 +89,32 @@ export function NetWorthReportPage() {
           <NothingToReport householdId={householdId} />
         ) : (
           <>
-            <ReportControls state={range} answered={query.data?.range} compare={false} />
+            <PrintHeading what="Net worth" about={about} />
+            <ReportControls
+              state={range}
+              answered={query.data?.range}
+              compare={false}
+              action={
+                <ExportButton
+                  householdId={householdId}
+                  what="Net worth"
+                  about={about}
+                  isDisabled={!query.data || query.isPlaceholderData}
+                  sheet={() =>
+                    netWorthSheet(
+                      query.data!,
+                      (owner) =>
+                        owner === 'shared'
+                          ? 'Ours'
+                          : (members.find((m) => m.id === owner)?.displayName ?? ''),
+                      (p) => nameOfPeriod(p, query.data!.range.granularity ?? 'month', today),
+                      totalsOf(query.data!),
+                      ['Net worth', ...about],
+                    )
+                  }
+                />
+              }
+            />
             {query.isPending ? (
               <LoadingRegion label="Loading net worth">
                 <Skeleton className="h-96" />
@@ -93,7 +138,7 @@ export function NetWorthReportPage() {
                   members={members}
                   // By owner asks the same thing as the lens, so only where the lens is All.
                   owners={showLens && lens === 'all'}
-                  rangeLabel={rangeName(range.selection, query.data.range.partial)}
+                  rangeLabel={rangeLabel}
                   onAllTime={
                     range.selection.range === 'all_time' ? null : () => range.setRange('all_time')
                   }

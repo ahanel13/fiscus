@@ -204,7 +204,7 @@ belongs to, or to the backlog.
 - [P1] Sankey income → spending flow
 - [P1] Treemap for spending/income (group → category → merchant → transactions drill-down)
 - [P2] Customizable dashboard widgets (add, remove, reorder per member)
-- [P1] Export: CSV/XLSX/PDF
+- [P1] Export: CSV/XLSX/PDF. Built (#162): on every report and on Transactions; PDF is the browser's print
 - [P2] Custom saved reports
 - [P2] Scheduled report emails
 - [P1] Multi-currency: daily FX rates (`FxRateProvider`), read-time conversion to the household base currency, original foreign amounts on converted purchases. Accounts and transactions already store their currency (#43)

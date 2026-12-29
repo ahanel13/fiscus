@@ -84,3 +84,39 @@ h2[tabindex='-1']:focus-visible,
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Reports on paper (#162): the page's own height, its colors kept, and rows and cards whole. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  /* White paper, not a gray page to ink. */
+  :root {
+    --bg: #ffffff;
+  }
+
+  html,
+  body,
+  #root {
+    height: auto;
+  }
+
+  * {
+    print-color-adjust: exact;
+  }
+
+  tr,
+  figure {
+    break-inside: avoid;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  /* Once, at the end: repeated at a page break, it would total only the rows above it. */
+  tfoot {
+    display: table-row-group;
+  }
+}

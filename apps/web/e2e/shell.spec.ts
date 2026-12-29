@@ -644,6 +644,25 @@ test('the spending report breaks it down, and a line opens its transactions', as
   await expect(page.getByRole('status').filter({ hasText: 'coming to' })).toContainText(amount);
 });
 
+test('exports a report as a file, from what’s on screen', async ({ page }) => {
+  await signIn(page);
+  await page.goto(`${householdUrl}/reports/spending`);
+  await page.getByRole('button', { name: 'Export' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export this report' });
+  await expect(dialog).toContainText('Spending');
+  expect(await axeViolations(page)).toEqual([]);
+  await dialog.getByText('CSV of the transactions').click();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('button', { name: 'Download' }).click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/^fiscus-spending-transactions-.*\.csv$/);
+  const text = readFileSync(await file.path(), 'utf8');
+  expect(text).toContain('Date,Name,Amount');
+  expect(text.split('\r\n').length).toBeGreaterThan(2);
+  await expect(dialog).toBeHidden();
+});
+
 test('the net worth report adds up by type and opens to accounts', async ({ page }) => {
   await signIn(page);
   await page.goto(`${householdUrl}/reports/net-worth`);

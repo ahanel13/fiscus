@@ -42,7 +42,7 @@ export function PageHeader({
   return (
     <header
       className={clsx(
-        'flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-8 md:py-5',
+        'flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 md:px-8 md:py-5 print:hidden',
         // Nothing else to show on a phone: no empty band under the top bar.
         !controls && !action && 'max-md:border-0 max-md:p-0',
       )}

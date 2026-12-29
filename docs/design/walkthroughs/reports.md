@@ -273,6 +273,14 @@ lines say so, with whose view it is and when it was made.
   name is someone else's text.
 - Private notes are left out unless asked for: files get forwarded.
 
+*As built (#162):* **Export** on every report and on Transactions. The files are made in the
+browser, from the report on screen and `GET transactions/export`: the list's own query, every
+page, up to 50,000 rows. A report's file has every period, not only the open one; its groups are a
+column, so adding up the rows gives the total. Text cells are only ever text in the spreadsheet,
+and in CSV one that would run gets an apostrophe. Cash flow's transactions are what it counts, so
+contributions, which are transfers, are in its table but not among them. Printing is in light
+colors whatever the theme, and only for reports: Transactions loads its list as you scroll.
+
 ---
 
 ## 7. Other currencies
@@ -362,7 +370,7 @@ One PR each, in this order. **R3 goes first**: every later screen shows its numb
 | 3 (built) | Spending and Income by category, merchant, tag and person, filters, comparison (R7, R8) | #158 |
 | 4 (built) | Net worth by type and by owner (R9, R10) | #156, #155 |
 | 5 (built) | The dashboard's new cards (R1) | #154 |
-| 6 | Export: CSV and XLSX, then print (R12) | #162 |
+| 6 (built) | Export: CSV and XLSX, then print (R12) | #162 |
 | 7 | Treemap, then the flow (R5) | #160, #159 |
 | 8 | Exchange rates and conversion (R13) | #43 |
 | 9 | Later (P2): arranging the dashboard, saved reports, scheduled emails, the departure statement, sync range | #161, #163, #164, #259, #70 |

@@ -14,9 +14,10 @@ import {
 } from '../api/queries.js';
 import { Amount } from '../components/Amount.js';
 import { CashFlowChart } from '../components/CashFlowChart.js';
-import { partialNote, periodName } from '../components/PeriodChart.js';
+import { nameOfPeriod, partialNote, periodName } from '../components/PeriodChart.js';
 import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
 import { EmptyState } from '../components/EmptyState.js';
+import { ExportButton, PrintHeading } from '../components/ExportDialog.js';
 import { PageHeader } from '../components/PageHeader.js';
 import { ReportTabs } from '../components/ReportTabs.js';
 import { ReportControls } from '../components/ReportControls.js';
@@ -30,7 +31,15 @@ import {
   useToday,
 } from '../components/ui.js';
 import { type Lens, lensVisible, parseLens } from '../lib/lens.js';
-import { formatSpan, granularityToAsk, rangeName, rangeParams } from '../lib/ranges.js';
+import {
+  customRange,
+  formatSpan,
+  granularityToAsk,
+  rangeName,
+  rangeParams,
+} from '../lib/ranges.js';
+import { aboutReport } from '../lib/report-about.js';
+import { cashFlowSheet } from '../lib/report-sheets.js';
 import { SMALL, useMediaQuery } from '../lib/media.js';
 import { useRange } from '../lib/use-range.js';
 
@@ -60,6 +69,17 @@ export function CashFlowReportPage() {
     ),
     placeholderData: keepPreviousData,
   });
+  const today = useToday();
+  const rangeLabel = rangeName(range.selection, query.data?.range.partial ?? false);
+  const about = aboutReport({
+    household,
+    members,
+    lens,
+    showLens,
+    rangeLabel,
+    range: query.data?.range,
+    today,
+  });
 
   return (
     <>
@@ -75,7 +95,28 @@ export function CashFlowReportPage() {
           <NothingToReport householdId={householdId} />
         ) : (
           <>
-            <ReportControls state={range} answered={query.data?.range} />
+            <PrintHeading what="Cash flow" about={about} />
+            <ReportControls
+              state={range}
+              answered={query.data?.range}
+              action={
+                <ExportButton
+                  householdId={householdId}
+                  what="Cash flow"
+                  about={about}
+                  isDisabled={!query.data || query.isPlaceholderData}
+                  sheet={() =>
+                    cashFlowSheet(
+                      query.data!,
+                      contributionLine(query.data!, lens).label,
+                      (b) => nameOfPeriod(b, query.data!.range.granularity ?? 'month', today),
+                      ['Cash flow', ...about],
+                    )
+                  }
+                  filters={{ lens, flow: 'any', range: customRange(query.data?.range) }}
+                />
+              }
+            />
             {query.isPending ? (
               <LoadingRegion label="Loading cash flow">
                 <Skeleton className="h-96" />
@@ -98,7 +139,7 @@ export function CashFlowReportPage() {
                   householdId={householdId}
                   members={members}
                   lens={lens}
-                  rangeLabel={rangeName(range.selection, query.data.range.partial)}
+                  rangeLabel={rangeLabel}
                   onAllTime={
                     range.selection.range === 'all_time' ? null : () => range.setRange('all_time')
                   }
