@@ -4,7 +4,7 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { clsx } from 'clsx';
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   accountsQuery,
   categoriesQuery,
@@ -24,6 +24,8 @@ import {
   periodName,
   useMoney,
 } from '../components/PeriodChart.js';
+import { PeriodPicker, useReportView, ViewToggle } from '../components/ReportView.js';
+import { type Tile, Treemap } from '../components/Treemap.js';
 import { ReportControls } from '../components/ReportControls.js';
 import { ReportFilters, useReportFilters } from '../components/ReportFilters.js';
 import { ReportTabs } from '../components/ReportTabs.js';
@@ -225,6 +227,13 @@ export function FlowReportPage({ side }: { side: 'in' | 'out' }) {
                   onAllTime={
                     range.selection.range === 'all_time' ? null : () => range.setRange('all_time')
                   }
+                  merchants={(category) => {
+                    const p = new URLSearchParams(params);
+                    p.set('by', 'merchant');
+                    p.set('categories', category);
+                    p.delete('compare');
+                    return flowReportQuery(householdId, lens, p);
+                  }}
                   link={{
                     to: `/h/${householdId}/transactions`,
                     search: {
@@ -263,6 +272,7 @@ function Report({
   rangeLabel,
   onAllTime,
   link,
+  merchants,
 }: {
   report: FlowReport;
   side: 'in' | 'out';
@@ -271,9 +281,12 @@ function Report({
   rangeLabel: string;
   onAllTime: (() => void) | null;
   link: Opening;
+  /** A category's merchants, asked for when the treemap goes into it. */
+  merchants: MerchantsOf;
 }) {
   const search = useSearch({ strict: false }) as { period?: string };
   const navigate = useNavigate();
+  const [view, setView] = useReportView('treemap');
   const today = useToday();
   const money = useMoney(report.currency);
   const granularity = report.range.granularity ?? 'month';
@@ -386,54 +399,79 @@ function Report({
           ) : null}
         </section>
       </Card>
-      <Card>
-        <PeriodChart
-          periods={shown}
-          granularity={granularity}
-          currency={report.currency}
-          scale={scale}
-          selected={period.start}
-          onSelect={select}
-          label={`${side === 'out' ? 'Spending' : 'Income'} by period`}
-          describe={(b) =>
-            `${periodName(b, granularity, today)}${b.partial ? `, ${partialNote(b, today)}` : ''}, ${money(b.amountMinor ?? 0)}`
-          }
-          bars={(b) => (
-            <span className="absolute inset-y-0 left-1/2 w-3/5 max-w-16 -translate-x-1/2">
-              {stacks[shown.indexOf(b)]!.map((s) => (
-                <span
-                  key={s.color}
-                  className={clsx('absolute inset-x-0', b.partial && 'opacity-70')}
-                  style={{
-                    top: `${Math.min(scale.y(s.from), scale.y(s.to))}%`,
-                    height: `${Math.abs(scale.y(s.from) - scale.y(s.to))}%`,
-                    backgroundColor: s.color,
-                    ...(b.partial ? hatch : {}),
-                  }}
-                />
-              ))}
-            </span>
-          )}
-          legend={
-            by === 'tag'
-              ? []
-              : [
-                  ...lines.slice(0, COLORED).map((l, i) => [l.name, colorOf(i)] as const),
-                  ...(lines.length > COLORED
-                    ? [['Everything else', colorOf(COLORED)] as const]
-                    : []),
-                ].map(([label, color]) => (
-                  <span key={label} className="flex items-center gap-1.5">
-                    <span
-                      aria-hidden
-                      className="size-2.5 rounded-[3px]"
-                      style={{ backgroundColor: color }}
-                    />
-                    {label}
-                  </span>
-                ))
-          }
-        />
+      <Card className="space-y-4">
+        {/* Tags overlap, so they don't make a whole to divide (R7). */}
+        {by === 'tag' ? null : (
+          <div className="flex min-h-9 flex-wrap items-center gap-3 print:hidden">
+            <ViewToggle
+              view={view}
+              onChange={setView}
+              other={{ value: 'treemap', label: 'Treemap' }}
+            />
+            {view === 'treemap' ? (
+              <PeriodPicker periods={shown} selected={period.start} name={name} onSelect={select} />
+            ) : null}
+          </div>
+        )}
+        {view === 'treemap' && by !== 'tag' ? (
+          <PeriodTreemap
+            lines={lines}
+            index={index}
+            title={side === 'out' ? 'Spending' : 'Income'}
+            name={name}
+            currency={report.currency}
+            merchants={merchants}
+            link={(extra) => ({ to: link.to, search: open(extra, period.start, period.end) })}
+          />
+        ) : (
+          <PeriodChart
+            periods={shown}
+            granularity={granularity}
+            currency={report.currency}
+            scale={scale}
+            selected={period.start}
+            onSelect={select}
+            label={`${side === 'out' ? 'Spending' : 'Income'} by period`}
+            describe={(b) =>
+              `${periodName(b, granularity, today)}${b.partial ? `, ${partialNote(b, today)}` : ''}, ${money(b.amountMinor ?? 0)}`
+            }
+            bars={(b) => (
+              <span className="absolute inset-y-0 left-1/2 w-3/5 max-w-16 -translate-x-1/2">
+                {stacks[shown.indexOf(b)]!.map((s) => (
+                  <span
+                    key={s.color}
+                    className={clsx('absolute inset-x-0', b.partial && 'opacity-70')}
+                    style={{
+                      top: `${Math.min(scale.y(s.from), scale.y(s.to))}%`,
+                      height: `${Math.abs(scale.y(s.from) - scale.y(s.to))}%`,
+                      backgroundColor: s.color,
+                      ...(b.partial ? hatch : {}),
+                    }}
+                  />
+                ))}
+              </span>
+            )}
+            legend={
+              by === 'tag'
+                ? []
+                : [
+                    ...lines.slice(0, COLORED).map((l, i) => [l.name, colorOf(i)] as const),
+                    ...(lines.length > COLORED
+                      ? [['Everything else', colorOf(COLORED)] as const]
+                      : []),
+                  ].map(([label, color]) => (
+                    <span key={label} className="flex items-center gap-1.5">
+                      <span
+                        aria-hidden
+                        className="size-2.5 rounded-[3px]"
+                        style={{ backgroundColor: color }}
+                      />
+                      {label}
+                    </span>
+                  ))
+            }
+          />
+        )}
       </Card>
       <Card>
         <Breakdown
@@ -471,6 +509,139 @@ function Report({
           : ''}
       </p>
     </>
+  );
+}
+
+type MerchantsOf = (category: string) => ReturnType<typeof flowReportQuery>;
+
+/**
+ * One period as a treemap (#160): every category in its group's color; opening one goes into its
+ * group, then into the category's merchants, then to the transactions. By merchant or person
+ * there's one level. Where it's gone to is in the URL.
+ */
+function PeriodTreemap({
+  lines,
+  index,
+  title,
+  name,
+  currency,
+  merchants,
+  link,
+}: {
+  lines: Line[];
+  index: number;
+  title: string;
+  name: string;
+  currency: string;
+  merchants: MerchantsOf;
+  link: (extra: Record<string, string>) => { to: string; search: Record<string, string> };
+}) {
+  const search = useSearch({ strict: false }) as { zoom?: string };
+  const navigate = useNavigate();
+  const zoomTo = (id: string | null) =>
+    void navigate({
+      to: '.',
+      resetScroll: false,
+      search: (prev: Record<string, unknown>) => {
+        const { zoom: _, ...rest } = prev;
+        return id ? { ...rest, zoom: id } : rest;
+      },
+    });
+  const colors = new Map(
+    lines.flatMap((l, i) => [l, ...l.children].map((x) => [x.id, colorOf(i)] as const)),
+  );
+  const group = lines.find(
+    (l) => l.id === search.zoom || l.children.some((c) => c.id === search.zoom),
+  );
+  const category = [...lines, ...lines.flatMap((l) => l.children)].find(
+    (l) => l.id === search.zoom && l.id.startsWith('category:'),
+  );
+  const query = useQuery({
+    ...merchants(category?.open?.category ?? ''),
+    enabled: category !== undefined,
+  });
+  const color = (id: string) => colors.get(id) ?? colorOf(0);
+  const tile = (l: Line): Tile => ({
+    id: l.id,
+    name: l.name,
+    minor: at(l, index),
+    color: color(l.id),
+    ...(l.id.startsWith('category:')
+      ? { onOpen: () => zoomTo(l.id) }
+      : l.open
+        ? { link: link(l.open) }
+        : {}),
+  });
+  const tiles: Tile[] = category
+    ? linesOf(query.data?.rows ?? [], 'merchant').map((l) => ({
+        ...tile(l),
+        color: color(category.id),
+        ...(l.open ? { link: link({ ...category.open, ...l.open }) } : {}),
+      }))
+    : group
+      ? group.children.map(tile)
+      : lines.flatMap((l) =>
+          l.children.length ? l.children.map((c) => ({ ...tile(c), group: l.id })) : [tile(l)],
+        );
+  // From everything, a category opens its group first, when that has more than one.
+  if (!search.zoom) {
+    for (const l of lines) {
+      if (l.children.length < 2) continue;
+      for (const t of tiles) {
+        if (l.children.some((c) => c.id === t.id)) t.onOpen = () => zoomTo(l.id);
+      }
+    }
+  }
+  const trail = [
+    { id: null, name: title },
+    ...(group && group.children.length > 0 ? [{ id: group.id, name: group.name }] : []),
+    ...(category ? [{ id: category.id, name: category.name }] : []),
+  ];
+  return (
+    <div className="space-y-3">
+      {trail.length > 1 ? (
+        <nav aria-label="Treemap" className="flex flex-wrap items-center gap-1 text-sm">
+          {trail.map((t, i) =>
+            i === trail.length - 1 ? (
+              <span key={t.name} aria-current="true" className="font-medium">
+                {t.name}
+              </span>
+            ) : (
+              <Fragment key={t.name}>
+                <button
+                  type="button"
+                  onClick={() => zoomTo(t.id)}
+                  className="min-h-6 rounded-sm text-accent-text underline outline-none focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  {t.name}
+                </button>
+                <ChevronRight aria-hidden className="size-4 text-muted" />
+              </Fragment>
+            ),
+          )}
+        </nav>
+      ) : null}
+      {category && query.isPending ? (
+        <LoadingRegion label="Loading its merchants">
+          <Skeleton className="h-[420px]" />
+        </LoadingRegion>
+      ) : category && query.isError ? (
+        <Alert>Couldn’t load its merchants. Try again in a moment.</Alert>
+      ) : (
+        <Treemap
+          tiles={tiles}
+          currency={currency}
+          label={`${trail.at(-1)!.name}, ${name}, by size`}
+        />
+      )}
+      {category ? (
+        <p className="text-xs text-muted">Each opens its transactions.</p>
+      ) : tiles.some((t) => t.minor < 0) ? (
+        <p className="text-xs text-muted">
+          What came back more than was spent isn’t drawn; it’s in the table below.
+        </p>
+      ) : null}
+    </div>
   );
 }
 

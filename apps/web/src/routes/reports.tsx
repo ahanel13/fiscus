@@ -18,8 +18,10 @@ import { nameOfPeriod, partialNote, periodName } from '../components/PeriodChart
 import { CashFlowTotalsRow, contributionLine } from '../components/CashFlowTotals.js';
 import { EmptyState } from '../components/EmptyState.js';
 import { ExportButton, PrintHeading } from '../components/ExportDialog.js';
+import { FlowDiagram } from '../components/FlowDiagram.js';
 import { PageHeader } from '../components/PageHeader.js';
 import { ReportTabs } from '../components/ReportTabs.js';
+import { PeriodPicker, useReportView, ViewToggle } from '../components/ReportView.js';
 import { ReportControls } from '../components/ReportControls.js';
 import {
   Alert,
@@ -40,6 +42,7 @@ import {
 } from '../lib/ranges.js';
 import { aboutReport } from '../lib/report-about.js';
 import { cashFlowSheet } from '../lib/report-sheets.js';
+import { moneyFlow } from '../lib/money-flow.js';
 import { SMALL, useMediaQuery } from '../lib/media.js';
 import { useRange } from '../lib/use-range.js';
 
@@ -191,6 +194,9 @@ function CashFlowReport({
   const navigate = useNavigate();
   const today = useToday();
   const granularity = flow.range.granularity ?? 'month';
+  // A phone has no room for the flow's names: its period's lists say the same (R5).
+  const wide = useMediaQuery(SMALL);
+  const [view, setView] = useReportView('flow');
   const { label: contributed, toOurs } = contributionLine(flow, lens);
   const contributions = contributed === null ? null : toOurs ? 'out' : 'in';
   const withData = flow.buckets.filter((b) => b.incomeMinor !== null);
@@ -234,15 +240,32 @@ function CashFlowReport({
           rangeLabel={rangeLabel}
         />
       </Card>
-      <Card>
-        <CashFlowChart
-          flow={flow}
-          selected={period.start}
-          onSelect={select}
-          contributions={contributions}
-          contributionsLabel={contributed}
-          today={today}
-        />
+      <Card className="space-y-4">
+        {wide ? (
+          <div className="flex min-h-9 flex-wrap items-center gap-3 print:hidden">
+            <ViewToggle view={view} onChange={setView} other={{ value: 'flow', label: 'Flow' }} />
+            {view === 'flow' ? (
+              <PeriodPicker
+                periods={withData}
+                selected={period.start}
+                name={nameOfPeriod(period, granularity, today)}
+                onSelect={select}
+              />
+            ) : null}
+          </div>
+        ) : null}
+        {wide && view === 'flow' ? (
+          <PeriodFlow householdId={householdId} period={period} lens={lens} />
+        ) : (
+          <CashFlowChart
+            flow={flow}
+            selected={period.start}
+            onSelect={select}
+            contributions={contributions}
+            contributionsLabel={contributed}
+            today={today}
+          />
+        )}
       </Card>
       <div className="grid items-start gap-5 lg:grid-cols-[1.25fr_1fr]">
         <Card className="min-w-0">
@@ -281,6 +304,53 @@ function CashFlowReport({
         </p>
       ) : null}
     </>
+  );
+}
+
+/** One period as a flow: the same categories as its lists, gathered into groups. */
+function PeriodFlow({
+  householdId,
+  period,
+  lens,
+}: {
+  householdId: string;
+  period: CashFlowBucket;
+  lens: Lens;
+}) {
+  const query = useQuery({
+    ...cashFlowBreakdownQuery(householdId, lens, period.start, period.end),
+    placeholderData: keepPreviousData,
+  });
+  if (query.isPending) {
+    return (
+      <LoadingRegion label="Loading the flow">
+        <Skeleton className="h-80" />
+      </LoadingRegion>
+    );
+  }
+  if (query.isError) return <Alert>Couldn’t load the flow. Try again in a moment.</Alert>;
+  return (
+    <div inert={query.isPlaceholderData} className={clsx(query.isPlaceholderData && 'opacity-60')}>
+      <FlowDiagram
+        flow={moneyFlow(query.data.rows, period.contributionsMinor ?? 0)}
+        currency={query.data.currency}
+        linkOf={(e) =>
+          e.categories === null
+            ? null
+            : {
+                to: `/h/${householdId}/transactions`,
+                search: {
+                  range: 'custom',
+                  from: period.start,
+                  to: period.end,
+                  flow: e.id.startsWith('in:') ? 'in' : 'out',
+                  category: e.categories,
+                  ...(lens !== 'all' ? { lens } : {}),
+                },
+              }
+        }
+      />
+    </div>
   );
 }
 
